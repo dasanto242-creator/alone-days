@@ -1,0 +1,564 @@
+class_name Bandit
+extends CharacterBody3D
+## Bandido com espada e escudo. Luta em duelo, como um espadachim de verdade:
+##
+## - Fica no acampamento (parado, andando em volta da fogueira) até ver ou ouvir o jogador.
+## - Alerta: grita, saca a espada e se aproxima com o escudo na frente.
+## - Rodeia o jogador a uma distância segura, esperando a abertura; às vezes finta.
+## - Ataca em sequências de 1 a 3 golpes; o golpe forte tem um brilho de aviso (dá para
+##   esquivar, mas não para defender sem perder o equilíbrio).
+## - Defende com o escudo (às vezes apara), recua com um passo atrás, cambaleia quando o
+##   jogador apara o golpe dele (janela para o contra-ataque).
+## - Só dois atacam ao mesmo tempo: os outros rodeiam esperando a vez.
+
+enum State { IDLE, PATROL, ALERT, APPROACH, CIRCLE, ATTACK, RECOVER, BACKSTEP, STAGGER, HIT, DEAD }
+const STATE_NAMES := ["Idle", "Patrol", "Alert", "Approach", "Circle", "Attack", "Recover", "Backstep",
+	"Stagger", "Hit", "Dead"]
+
+@export var max_health := 100.0
+@export var walk_speed := 1.3
+@export var run_speed := 3.4
+@export var sight_range := 24.0
+@export_range(10.0, 180.0) var sight_half_angle := 70.0
+@export var damage := 15.0
+## 0..1: quanto defende/apara e quão rápido reage.
+@export_range(0.0, 1.0) var skill := 0.5
+@export var patrol_radius := 5.0
+
+var health := 100.0
+var guard := 100.0
+var state: State = State.IDLE
+var awareness := 0.0
+
+static var _attackers := {}
+
+var _player: PlayerController
+var _anim: SurvivorAnimator
+var _visual: Node3D
+var _inv := Inventory.new()
+var _home := Vector3.ZERO
+var _target := Vector3.ZERO
+var _state_time := 0.0
+var _think := 0.0
+var _move: StringName = &""
+var _length := 0.0
+var _hit_done := false
+var _combo_left := 0
+var _circle_dir := 1.0
+var _circle_time := 0.0
+var _blocking := false
+var _block_time := 0.0
+var _last_seen := 0.0
+var _push := Vector3.ZERO
+var _lunge := 0.0
+var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
+var _reacted_to := &""
+var _drawn := false
+var _speed := 0.0
+
+const MOVES := MeleeCombat.MOVES
+const COMBOS := [[&"sw_atk1"], [&"sw_atk1", &"sw_atk2"], [&"sw_atk2", &"sw_atk3"],
+	[&"sw_atk1", &"sw_atk2", &"sw_atk3"], [&"sw_heavy"], [&"sw_atk3", &"sw_atk4"]]
+
+
+func _ready() -> void:
+	add_to_group("enemies")
+	add_to_group("bandits")
+	health = max_health
+	_home = global_position
+	_visual = $Visual
+	_anim = _visual as SurvivorAnimator
+	for id in [&"jacket", &"sword", &"shield"]:
+		_inv.add_item(id)
+		_inv.equip(_inv.index_of(id))
+	_anim.show_equipment(_inv)
+	_circle_dir = 1.0 if randf() < 0.5 else -1.0
+	_think = randf() * 0.3
+	Events.noise_emitted.connect(_on_noise)
+	_visual.rotation.y = randf() * TAU
+
+
+func is_dead() -> bool:
+	return state == State.DEAD
+
+
+func state_name() -> String:
+	return STATE_NAMES[state]
+
+
+func _physics_process(delta: float) -> void:
+	if _player == null:
+		_player = get_tree().get_first_node_in_group("player") as PlayerController
+		if _player == null:
+			return
+	_state_time += delta
+	if state == State.DEAD:
+		velocity.x = 0.0
+		velocity.z = 0.0
+		if not is_on_floor():
+			velocity.y -= _gravity * delta
+			move_and_slide()
+		return
+	var to_p := _player.global_position - global_position
+	to_p.y = 0.0
+	var dist := to_p.length()
+	# longe e sem ter visto: dorme (economiza CPU)
+	if dist > 70.0 and awareness < 0.5:
+		return
+	guard = minf(guard + (14.0 if not _blocking else 4.0) * delta, 100.0)
+	_think -= delta
+	if _think <= 0.0:
+		_think = 0.18
+		_perceive(dist)
+	var desired := Vector3.ZERO
+	var face := Vector3.ZERO
+	var speed := 0.0
+	var dir_to := to_p / maxf(dist, 0.001)
+	var player_down := _player.stats.is_dead
+	match state:
+		State.IDLE:
+			if _state_time > randf_range(4.0, 9.0):
+				_target = _home + Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU) * randf_range(1.5, patrol_radius)
+				_set_state(State.PATROL)
+		State.PATROL:
+			var tt := _target - global_position
+			tt.y = 0.0
+			if tt.length() < 0.6 or _state_time > 10.0:
+				_set_state(State.IDLE)
+			else:
+				desired = tt.normalized()
+				speed = walk_speed * 0.8
+				face = desired
+		State.ALERT:
+			face = dir_to
+			if _state_time > 0.9:
+				_set_state(State.APPROACH)
+		State.APPROACH:
+			face = dir_to
+			if player_down:
+				_give_up()
+			elif dist > 4.2:
+				desired = dir_to
+				speed = run_speed if dist > 8.0 else walk_speed * 1.4
+			else:
+				_set_state(State.CIRCLE)
+		State.CIRCLE:
+			face = dir_to
+			if player_down:
+				_give_up()
+			elif dist > 6.0:
+				_set_state(State.APPROACH)
+			else:
+				# rodeia mantendo ~3 m; se o jogador avança, recua um pouco
+				var side := dir_to.cross(Vector3.UP) * _circle_dir
+				var keep := clampf((dist - 3.0) * 0.8, -0.8, 0.8)
+				desired = (side * 0.8 + dir_to * keep).normalized()
+				speed = walk_speed * 0.75
+				_circle_time -= delta
+				if _circle_time <= 0.0:
+					_circle_dir = -_circle_dir
+					_circle_time = randf_range(1.2, 2.8)
+				# escudo alto quando o jogador está perto e virado para ele
+				var want_block := dist < 3.6 and randf() < 0.9 and skill > 0.2
+				_set_block(want_block)
+				if _state_time > randf_range(0.9, 2.2) and _can_attack():
+					_start_combo(dist)
+		State.ATTACK:
+			_attack_update(delta, dist, dir_to)
+			face = dir_to if _attack_tracking() else Vector3.ZERO
+			desired = Vector3.ZERO
+		State.RECOVER:
+			face = dir_to
+			if _state_time > 0.45:
+				_set_state(State.CIRCLE)
+		State.BACKSTEP:
+			face = dir_to
+			if _state_time > _length - 0.1:
+				_set_state(State.CIRCLE)
+		State.STAGGER, State.HIT:
+			if _state_time > _length - 0.1:
+				_set_state(State.CIRCLE if awareness > 0.5 else State.IDLE)
+	_react_to_player(dist, dir_to)
+	# movimento
+	var horizontal := Vector3(velocity.x, 0.0, velocity.z)
+	var target_v := _avoid(desired) * speed
+	if state == State.ATTACK:
+		target_v = _attack_motion(dir_to)
+	elif state in [State.HIT, State.STAGGER, State.BACKSTEP]:
+		target_v = _push * maxf(1.0 - _state_time * 2.5, 0.0)
+	horizontal = horizontal.lerp(target_v, 1.0 - exp(-10.0 * delta))
+	velocity.x = horizontal.x
+	velocity.z = horizontal.z
+	if not is_on_floor():
+		velocity.y -= _gravity * delta
+	move_and_slide()
+	if face != Vector3.ZERO:
+		var yaw := atan2(-face.x, -face.z)
+		var rate := 9.0 if state != State.ATTACK else 5.0
+		_visual.rotation.y = lerp_angle(_visual.rotation.y, yaw, 1.0 - exp(-rate * delta))
+	elif desired != Vector3.ZERO:
+		_visual.rotation.y = lerp_angle(_visual.rotation.y, atan2(-desired.x, -desired.z), 1.0 - exp(-8.0 * delta))
+	var gs := Vector2(velocity.x, velocity.z).length()
+	var fighting := state in [State.ATTACK, State.HIT, State.STAGGER, State.BACKSTEP]
+	var combat_stance := _drawn and state not in [State.IDLE, State.PATROL]
+	_anim.update_pose(0.0 if fighting else gs, run_speed, is_on_floor(), false, delta,
+		_local_dir() if combat_stance else Vector2(0, 1), combat_stance and dist < 7.0)
+
+
+func _local_dir() -> Vector2:
+	var v := Vector3(velocity.x, 0.0, velocity.z)
+	if v.length_squared() < 0.01:
+		return Vector2(0, 1)
+	var fwd := -_visual.global_basis.z
+	var right := fwd.cross(Vector3.UP)
+	return Vector2(v.dot(right), v.dot(fwd)).normalized()
+
+
+func _facing() -> Vector3:
+	return -_visual.global_basis.z
+
+
+# ---------------------------------------------------------------- percepção
+
+func _perceive(dist: float) -> void:
+	if _player.stats.is_dead:
+		return
+	var sees := false
+	if dist < sight_range:
+		var to := (_player.global_position - global_position)
+		to.y = 0.0
+		var ang := rad_to_deg(_facing().angle_to(to.normalized()))
+		var close := dist < 3.0
+		if close or (ang < sight_half_angle and not (_player.is_crouching and dist > 9.0)):
+			var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 1.6,
+				_player.global_position + Vector3.UP * 1.3, 1)
+			sees = get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+	if sees:
+		_last_seen = 0.0
+		awareness = minf(awareness + (0.6 if dist < 10.0 else 0.3), 1.0)
+		if awareness >= 1.0 and state in [State.IDLE, State.PATROL]:
+			_alert()
+	else:
+		_last_seen += 0.18
+		if _last_seen > 20.0 and state in [State.APPROACH, State.CIRCLE]:
+			_give_up()
+
+
+func _on_noise(at: Vector3, radius: float, source: Node) -> void:
+	if state == State.DEAD or source != _player:
+		return
+	if global_position.distance_to(at) < radius and state in [State.IDLE, State.PATROL]:
+		awareness = 1.0
+		_alert()
+
+
+func _alert() -> void:
+	awareness = 1.0
+	_set_state(State.ALERT)
+	Sfx.play_3d(&"player_effort", global_position + Vector3.UP * 1.6, 4.0, 0.05)
+	# avisa os companheiros do acampamento
+	for b in get_tree().get_nodes_in_group("bandits"):
+		var o := b as Bandit
+		if o != self and not o.is_dead() and o.global_position.distance_to(global_position) < 18.0 \
+				and o.state in [State.IDLE, State.PATROL]:
+			o.awareness = 1.0
+			o._set_state(State.ALERT)
+	if not _drawn:
+		_drawn = true
+		_anim.play_action(&"draw_sword")
+		Sfx.play_3d(&"sword_draw", global_position + Vector3.UP, 0.0)
+		get_tree().create_timer(0.27, false).timeout.connect(func() -> void:
+			if is_instance_valid(self) and not is_dead():
+				_anim.set_wielded(ItemData.Slot.MELEE, _inv))
+
+
+func _give_up() -> void:
+	awareness = 0.0
+	_set_block(false)
+	_release_token()
+	_target = _home
+	_set_state(State.PATROL)
+
+
+# ---------------------------------------------------------------- ataque
+
+func _can_attack() -> bool:
+	for k in _attackers.keys():
+		if not is_instance_valid(k) or (k as Bandit).state != State.ATTACK:
+			_attackers.erase(k)
+	return _attackers.size() < 2 and not _player.riding_dragon()
+
+
+func _release_token() -> void:
+	_attackers.erase(self)
+
+
+func _start_combo(dist: float) -> void:
+	var options: Array = COMBOS
+	var combo: Array = options[randi() % options.size()]
+	# longe demais para a sequência: abre com a estocada
+	if dist > 3.4:
+		combo = [&"sw_atk4"]
+	_combo_left = combo.size()
+	_queue = combo.duplicate()
+	_attackers[self] = true
+	_next_attack()
+
+
+var _queue: Array = []
+
+
+func _next_attack() -> void:
+	_set_block(false)
+	_move = _queue.pop_front()
+	_combo_left = _queue.size()
+	_set_state(State.ATTACK)
+	_hit_done = false
+	var m: Array = MOVES[_move]
+	_length = _anim.play_combat(_move, 0.92)
+	_lunge = m[3]
+	var heavy: bool = m[7]
+	if heavy:
+		# aviso do golpe forte: brilho vermelho na lâmina
+		get_tree().create_timer(m[1] * 0.35, false).timeout.connect(_warn_glint)
+	get_tree().create_timer(m[1] * 0.85 / 0.92, false).timeout.connect(func() -> void:
+		if state == State.ATTACK and is_instance_valid(self):
+			Sfx.play_3d(&"sword_swing", global_position + Vector3.UP * 1.3, 0.0, 0.1))
+	if randf() < 0.5:
+		Sfx.play_3d(&"player_effort", global_position + Vector3.UP * 1.6, -2.0, 0.08)
+
+
+func _warn_glint() -> void:
+	if state != State.ATTACK or not is_instance_valid(self):
+		return
+	var w := _anim.weapon_node(ItemData.Slot.MELEE)
+	if w == null:
+		return
+	var at := w.global_transform * Vector3(0, 0.75, 0)
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.25, 0.1)
+	light.light_energy = 4.0
+	light.omni_range = 1.6
+	get_parent().add_child(light)
+	light.global_position = at
+	SparkEffect.spawn(get_parent(), at, Vector3.UP, false)
+	var tw := light.create_tween()
+	tw.tween_property(light, "light_energy", 0.0, 0.35)
+	tw.tween_callback(light.queue_free)
+	Sfx.play_3d(&"parry", at, -14.0)
+
+
+func _attack_tracking() -> bool:
+	var m: Array = MOVES[_move]
+	return _state_time < m[1] * 0.75 / 0.92
+
+
+func _attack_update(_delta: float, dist: float, dir_to: Vector3) -> void:
+	var m: Array = MOVES[_move]
+	var t := _state_time * 0.92
+	if not _hit_done and t >= lerpf(m[1], m[2], 0.35):
+		_hit_done = true
+		var reach := 2.0 + (0.4 if _move == &"sw_atk4" else 0.0)
+		var front := _facing().dot(dir_to) > 0.45
+		if dist < reach and front and not _player.stats.is_dead:
+			var dmg := damage * float(m[4])
+			var result := _player.receive_attack(self, dmg, m[7])
+			match result:
+				"parried":
+					_staggered(1.4)
+					return
+				"blocked":
+					# bate no escudo e volta um pouco
+					_push = -dir_to * 1.0
+				"hit":
+					BloodEffect.spawn(get_parent(), _player.global_position + Vector3.UP * 1.2, dir_to)
+					Sfx.play_3d(&"sword_hit", _player.global_position + Vector3.UP * 1.2, 0.0)
+	if _state_time >= _length - 0.15:
+		if not _queue.is_empty() and dist < 3.6 and not _player.stats.is_dead:
+			_next_attack()
+		else:
+			_release_token()
+			_set_state(State.RECOVER)
+
+
+func _attack_motion(dir_to: Vector3) -> Vector3:
+	var m: Array = MOVES[_move]
+	var t := _state_time * 0.92
+	var a: float = m[1] * 0.4
+	var b: float = m[2]
+	if t < a or t > b or _lunge <= 0.0:
+		return _push * maxf(1.0 - _state_time * 3.0, 0.0)
+	var dist := global_position.distance_to(_player.global_position)
+	var lunge := clampf(dist - 1.15, 0.0, _lunge)
+	var u := (t - a) / (b - a)
+	return _facing() * (lunge / (b - a)) * 1.5 * sin(PI * u)
+
+
+# ---------------------------------------------------------------- defesa
+
+## Vê o golpe do jogador começando: decide defender, aparar ou dar um passo atrás.
+func _react_to_player(dist: float, _dir_to: Vector3) -> void:
+	if _player.combat == null or dist > 3.4:
+		return
+	var mv := _player.combat.current_attack()
+	if mv == &"":
+		_reacted_to = &""
+		return
+	if mv == _reacted_to or state not in [State.CIRCLE, State.RECOVER, State.APPROACH]:
+		return
+	_reacted_to = mv
+	if _player.combat.attack_time() > 0.25:
+		return  # viu tarde demais
+	var r := randf()
+	var heavy: bool = MOVES.get(mv, [0, 0, 0, 0, 0, 0, 0, false])[7]
+	# novato (skill 0) quase não reage; veterano defende ou recua na maioria das vezes
+	if heavy and r < skill * 0.6:
+		_backstep()
+	elif r < skill * 0.75:
+		_set_block(true)
+	elif r < skill * 0.95:
+		_backstep()
+
+
+func _backstep() -> void:
+	_set_block(false)
+	_set_state(State.BACKSTEP)
+	_length = _anim.play_combat(&"dodge_back")
+	_push = -(_player.global_position - global_position).normalized() * 3.0
+	_push.y = 0.0
+
+
+func _set_block(on: bool) -> void:
+	if on == _blocking:
+		return
+	_blocking = on
+	_block_time = 0.0
+	if _drawn:
+		_anim.set_guard(on)
+
+
+## O jogador acertou (ou tentou). Devolve "dodged", "parried", "blocked" ou "hit".
+func receive_attack(attacker: Node3D, amount: float, heavy: bool, point: Vector3) -> String:
+	if state == State.DEAD:
+		return "dodged"
+	if state == State.BACKSTEP and _state_time < 0.35:
+		return "dodged"
+	if awareness < 1.0:
+		# pego de surpresa (pelas costas, sem ter visto): golpe crítico
+		amount *= 2.0
+		_alert()
+	var to := attacker.global_position - global_position
+	to.y = 0.0
+	var front := _facing().dot(to.normalized()) > 0.3
+	if _blocking and front:
+		if not heavy and randf() < skill * 0.22:
+			# aparou o golpe do jogador
+			_set_block(false)
+			Sfx.play_3d(&"parry", point, 2.0)
+			return "parried"
+		guard -= amount * (2.2 if heavy else 1.2)
+		if guard <= 0.0:
+			guard = 30.0
+			_set_block(false)
+			_staggered(1.1)
+			Sfx.play_3d(&"shield_block", point, 3.0)
+			return "blocked"
+		_set_state(State.RECOVER)
+		_anim.play_combat(&"sw_block_hit")
+		_push = -to.normalized() * (1.8 if heavy else 1.0)
+		return "blocked"
+	_damage(amount, heavy, -to.normalized())
+	return "hit"
+
+
+## Dano genérico (fogueira, objetos): sem defesa.
+func apply_damage(amount: float, source: Node, point: Vector3) -> void:
+	var from := (source as Node3D).global_position if source is Node3D else global_position + _facing()
+	var d := global_position - from
+	d.y = 0.0
+	_damage(amount, false, d.normalized() if d.length() > 0.01 else -_facing())
+	if source == _player and state in [State.IDLE, State.PATROL]:
+		_alert()
+	Events.hit_landed.emit(self, amount, point)
+
+
+## Fogo: queima sem reação de golpe.
+func burn(amount: float) -> void:
+	if state == State.DEAD:
+		return
+	health -= amount
+	if health <= 0.0:
+		_die()
+
+
+func _damage(amount: float, heavy: bool, push_dir: Vector3) -> void:
+	health -= amount
+	awareness = 1.0
+	if health <= 0.0:
+		_die()
+		return
+	Sfx.play_3d(&"player_hurt", global_position + Vector3.UP * 1.6, -2.0, 0.15)
+	# golpe forte do próprio bandido: não para por um golpe leve (armadura de peso)
+	if state == State.ATTACK and _move == &"sw_heavy" and not heavy and _state_time < 0.55:
+		return
+	_release_token()
+	_set_block(false)
+	_set_state(State.HIT)
+	_queue.clear()
+	_length = _anim.play_combat(&"hit_heavy" if heavy else &"hit_light")
+	_push = push_dir * (2.6 if heavy else 1.2)
+
+
+func _staggered(duration: float) -> void:
+	_release_token()
+	_set_block(false)
+	_queue.clear()
+	_set_state(State.STAGGER)
+	_length = maxf(_anim.play_combat(&"sw_stagger", 1.0 / duration * 1.0), duration)
+	_push = -_facing() * 1.6
+
+
+func _die() -> void:
+	health = 0.0
+	_release_token()
+	_set_state(State.DEAD)
+	collision_layer = 0
+	collision_mask = 1
+	velocity = Vector3.ZERO
+	_anim.stop_combat()
+	_anim.play_death()
+	Sfx.play_3d(&"player_hurt", global_position + Vector3.UP * 1.4, 2.0, 0.2)
+	# às vezes deixa algo para trás
+	var drops := [&"can_beans", &"bandage", &"cereal_bar", &"soda_can"]
+	if randf() < 0.7:
+		var id: StringName = drops.pick_random()
+		get_tree().create_timer(1.2, false).timeout.connect(func() -> void:
+			if is_instance_valid(self):
+				ItemPickup.spawn(get_parent(), id, 1, 100.0, global_position + Vector3.UP * 0.6 + _facing() * 0.4))
+	Events.notify.emit("Bandido derrotado")
+
+
+func _set_state(s: State) -> void:
+	state = s
+	_state_time = 0.0
+	if s == State.CIRCLE:
+		_circle_time = randf_range(1.0, 2.5)
+
+
+## Desvia de obstáculos (raio à frente na direção desejada).
+func _avoid(dir: Vector3) -> Vector3:
+	if dir == Vector3.ZERO:
+		return dir
+	var from := global_position + Vector3.UP * 0.8
+	var q := PhysicsRayQueryParameters3D.create(from, from + dir * 1.4, 1 | 32)
+	q.exclude = [get_rid()]
+	var space := get_world_3d().direct_space_state
+	if space.intersect_ray(q).is_empty():
+		return dir
+	for a in [0.8, -0.8, 1.5, -1.5]:
+		var d2 := dir.rotated(Vector3.UP, a)
+		var q2 := PhysicsRayQueryParameters3D.create(from, from + d2 * 1.4, 1 | 32)
+		q2.exclude = [get_rid()]
+		if space.intersect_ray(q2).is_empty():
+			return d2
+	return Vector3.ZERO

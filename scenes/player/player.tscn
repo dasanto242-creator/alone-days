@@ -1,50 +1,54 @@
 [gd_scene format=3]
 
-[ext_resource type="Script" path="res://scripts/player/player_controller.gd" id="1_75vfm"]
-[ext_resource type="Script" path="res://scripts/survival/survival_stats.gd" id="2_0owmy"]
-[ext_resource type="Script" path="res://scripts/player/weapon_handler.gd" id="3_qek5x"]
-[ext_resource type="Script" path="res://scripts/player/parkour.gd" id="4_5gtgg"]
-[ext_resource type="Script" path="res://scripts/player/survivor_animator.gd" id="5_h17s1"]
-[ext_resource type="PackedScene" path="res://assets/models/survivor/survivor.glb" id="6_je7p5"]
+[ext_resource type="Script" path="res://scripts/player/player_controller.gd" id="1_0owmy"]
+[ext_resource type="Script" path="res://scripts/survival/survival_stats.gd" id="2_qek5x"]
+[ext_resource type="Script" path="res://scripts/player/weapon_handler.gd" id="3_5gtgg"]
+[ext_resource type="Script" path="res://scripts/player/parkour.gd" id="4_h17s1"]
+[ext_resource type="Script" path="res://scripts/combat/melee_combat.gd" id="5_je7p5"]
+[ext_resource type="Script" path="res://scripts/player/survivor_animator.gd" id="6_fm80t"]
+[ext_resource type="PackedScene" path="res://assets/models/survivor/survivor.glb" id="7_gx1jg"]
 
-[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_fm80t"]
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_ugbui"]
 radius = 0.28
 height = 1.8
 
-[sub_resource type="SphereShape3D" id="SphereShape3D_gx1jg"]
+[sub_resource type="SphereShape3D" id="SphereShape3D_fcs02"]
 radius = 1.1
 
-[node name="Player" type="CharacterBody3D" unique_id=1296367603]
+[node name="Player" type="CharacterBody3D" unique_id=1825353534]
 collision_layer = 2
 collision_mask = 49
 floor_max_angle = 0.80285144
 floor_snap_length = 0.35
-script = ExtResource("1_75vfm")
+script = ExtResource("1_0owmy")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=722401790]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=794722544]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
-shape = SubResource("CapsuleShape3D_fm80t")
+shape = SubResource("CapsuleShape3D_ugbui")
 
-[node name="Survival" type="Node" parent="." unique_id=53242447]
-script = ExtResource("2_0owmy")
+[node name="Survival" type="Node" parent="." unique_id=1873107890]
+script = ExtResource("2_qek5x")
 
-[node name="Weapons" type="Node" parent="." unique_id=116838012]
-script = ExtResource("3_qek5x")
+[node name="Weapons" type="Node" parent="." unique_id=1278225193]
+script = ExtResource("3_5gtgg")
 
-[node name="Parkour" type="Node" parent="." unique_id=1851828682]
-script = ExtResource("4_5gtgg")
+[node name="Parkour" type="Node" parent="." unique_id=1962289539]
+script = ExtResource("4_h17s1")
 
-[node name="Visual" type="Node3D" parent="." unique_id=1599357401]
-script = ExtResource("5_h17s1")
+[node name="Combat" type="Node" parent="." unique_id=1079635687]
+script = ExtResource("5_je7p5")
 
-[node name="Model" parent="Visual" unique_id=1416415804 instance=ExtResource("6_je7p5")]
+[node name="Visual" type="Node3D" parent="." unique_id=1686459733]
+script = ExtResource("6_fm80t")
+
+[node name="Model" parent="Visual" unique_id=818130193 instance=ExtResource("7_gx1jg")]
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 0, 0, 0)
 
-[node name="InteractionArea" type="Area3D" parent="Visual" unique_id=2118002117]
+[node name="InteractionArea" type="Area3D" parent="Visual" unique_id=1721203062]
 collision_layer = 0
 collision_mask = 4
 monitorable = false
 
-[node name="Shape" type="CollisionShape3D" parent="Visual/InteractionArea" unique_id=366495486]
+[node name="Shape" type="CollisionShape3D" parent="Visual/InteractionArea" unique_id=1683435849]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, -0.7)
-shape = SubResource("SphereShape3D_gx1jg")
+shape = SubResource("SphereShape3D_fcs02")

@@ -52,7 +52,7 @@ var _pickup_timer := -1.0
 ## Arma que estava na mão antes de beber/comer/pegar: volta para a mão no fim da ação.
 var _rewield_slot := -1
 
-## Raio (m) do barulho dos passos em cada postura: zumbis dentro dele ouvem.
+## Raio (m) do barulho dos passos em cada postura: inimigos dentro dele ouvem.
 const STEP_NOISE := {"crouch": 1.5, "walk": 4.0, "jog": 9.0, "sprint": 16.0}
 
 @onready var stats: SurvivalStats = $Survival
@@ -63,12 +63,15 @@ const STEP_NOISE := {"crouch": 1.5, "walk": 4.0, "jog": 9.0, "sprint": 16.0}
 @onready var _interaction_area: Area3D = $Visual/InteractionArea
 @onready var parkour: Parkour = $Parkour
 
-## Carro em que está (null = a pé) e etapa: "enter", "drive", "exit".
-var vehicle: Vehicle = null
-var _vehicle_stage := ""
-var _vehicle_time := 0.0
 var _approach_from := Vector3.ZERO
-const VEHICLE_MASK := 32
+const MOUNT_MASK := 32
+## Cavalo em que está montado e etapa: "approach", "mount", "ride", "dismount".
+var horse: Horse = null
+var _horse_stage := ""
+var _horse_time := 0.0
+const HORSE_MOUNT_TIME := 46.0 / 30.0
+## Combate corpo a corpo (espada e escudo): golpes, defesa, esquiva, alvo travado.
+var combat: MeleeCombat
 ## Dragão em que está montado e etapa: "approach", "mount", "ride", "lower", "dismount".
 var dragon: Dragon = null
 var _dragon_stage := ""
@@ -93,14 +96,15 @@ func _ready() -> void:
 	inventory.changed.connect(func() -> void: _animator.show_equipment(inventory))
 	_animator.show_equipment(inventory)
 	stats.died.connect(_on_died)
+	combat = get_node_or_null("Combat") as MeleeCombat
 	if not camera_rig_path.is_empty():
 		_camera_rig = get_node(camera_rig_path) as CameraRig
 		_camera_rig.set_target(self)
 
 
 func _physics_process(delta: float) -> void:
-	if vehicle != null:
-		_vehicle_process(delta)
+	if horse != null:
+		_horse_process(delta)
 		return
 	if dragon != null:
 		_dragon_process(delta)
@@ -120,11 +124,12 @@ func _physics_process(delta: float) -> void:
 		_jump_timer -= delta
 		if _jump_timer < 0.0 and is_on_floor():
 			velocity.y = jump_velocity
-	if _busy <= 0.0 and _jump_timer < 0.0:
+	var fighting := combat != null and combat.is_locked()
+	if _busy <= 0.0 and _jump_timer < 0.0 and not fighting:
 		_handle_actions()
 
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back", 0.05)
-	if _busy > 0.0 or stats.is_dead or _jump_timer >= 0.0:
+	if _busy > 0.0 or stats.is_dead or _jump_timer >= 0.0 or fighting:
 		input = Vector2.ZERO
 	var strength := minf(input.length(), 1.0)
 	var yaw := _camera_rig.get_yaw() if _camera_rig else 0.0
@@ -140,7 +145,12 @@ func _physics_process(delta: float) -> void:
 		_set_sprinting(false)
 		Events.notify.emit("Sem fôlego")
 
+	if combat and combat.blocking and is_sprinting:
+		_set_sprinting(false)
 	var target_velocity := direction * _target_speed(strength) * _direction_factor(direction)
+	if fighting:
+		# golpe/esquiva: o corpo é levado pelo movimento do golpe (avanço, rolamento, tranco)
+		target_velocity = combat.motion_velocity()
 	# ao pegar algo um pouco longe, dá um passo curto até o item enquanto abaixa
 	if _pending_pickup and is_instance_valid(_pending_pickup) and _pickup_timer > 0.12:
 		var to := (_pending_pickup as Node3D).global_position - global_position
@@ -150,6 +160,8 @@ func _physics_process(delta: float) -> void:
 			target_velocity = to.normalized() * minf(gap / 0.3, 1.6)
 	var horizontal := Vector3(velocity.x, 0.0, velocity.z)
 	var rate := acceleration if target_velocity.length_squared() > 0.0 else deceleration
+	if fighting:
+		rate = 30.0
 	if not is_on_floor():
 		rate *= air_control
 	horizontal = horizontal.lerp(target_velocity, 1.0 - exp(-rate * delta))
@@ -162,7 +174,15 @@ func _physics_process(delta: float) -> void:
 	_try_step_up(delta)
 	move_and_slide()
 
-	if _aiming() and _camera_rig:
+	if fighting:
+		# golpe mirado: o corpo gira rápido para o alvo nos primeiros instantes
+		if combat.face_dir.length_squared() > 0.01:
+			var fy := atan2(-combat.face_dir.x, -combat.face_dir.z)
+			_visual.rotation.y = lerp_angle(_visual.rotation.y, fy, 1.0 - exp(-22.0 * delta))
+	elif _lock_target() and not is_sprinting:
+		var to := _lock_target().global_position - global_position
+		_visual.rotation.y = lerp_angle(_visual.rotation.y, atan2(-to.x, -to.z), 1.0 - exp(-turn_speed * 1.5 * delta))
+	elif _aiming() and _camera_rig:
 		_visual.rotation.y = lerp_angle(_visual.rotation.y, _camera_rig.get_yaw(), 1.0 - exp(-turn_speed * 1.5 * delta))
 	elif direction.length_squared() > 0.0:
 		var target_yaw := atan2(-direction.x, -direction.z)
@@ -175,8 +195,8 @@ func _physics_process(delta: float) -> void:
 	stats.tick(delta, _exertion(ground_speed))
 	_emit_step_noise(delta, ground_speed)
 	_footsteps(delta, ground_speed)
-	_animator.update_pose(ground_speed, sprint_speed, is_on_floor(), is_crouching, delta, _local_move_dir(),
-		_aiming())
+	_animator.update_pose(0.0 if fighting else ground_speed, sprint_speed, is_on_floor(), is_crouching, delta,
+		_local_move_dir(), _aiming())
 	_update_interaction_focus()
 
 
@@ -185,120 +205,11 @@ func _finish_action() -> void:
 	if _rewield_slot != -1 and held == null:
 		var weapons := get_node_or_null("Weapons") as WeaponHandler
 		if weapons and inventory.equipped(_rewield_slot) != null and weapons.wielded_slot == -1:
-			weapons.set_wielded(_rewield_slot)
+			weapons.set_wielded(_rewield_slot, false)
 		_rewield_slot = -1
 
 
-# ---------------------------------------------------------------- carro
-
-## Entra no carro pela porta do motorista: vai até a porta, abre, senta, fecha e põe as mãos no volante.
-func enter_vehicle(v: Vehicle) -> void:
-	if vehicle != null or v.is_occupied() or _busy > 0.0 or stats.is_dead or parkour.is_active():
-		return
-	if held != null and not store_held():
-		return
-	_lower_weapon()
-	_rewield_slot = -1
-	_set_sprinting(false)
-	if is_crouching:
-		_set_crouching(false)
-	vehicle = v
-	v.set_driver(self)
-	_vehicle_stage = "approach"
-	_vehicle_time = 0.0
-	_approach_from = global_position
-	velocity = Vector3.ZERO
-	collision_layer = 0
-	collision_mask = 0
-	Events.interaction_target_changed.emit("", "")
-	Events.interaction_alt_changed.emit("")
-
-
-## Sai do carro (só parado ou quase parado).
-func exit_vehicle() -> bool:
-	if vehicle == null or _vehicle_stage != "drive":
-		return false
-	if vehicle.speed_kmh > 6.0:
-		Events.notify.emit("Pare o carro para sair")
-		return false
-	var out := vehicle.exit_position()
-	var shape := CapsuleShape3D.new()
-	shape.radius = _capsule.radius
-	shape.height = stand_height
-	var q := PhysicsShapeQueryParameters3D.new()
-	q.shape = shape
-	q.transform = Transform3D(Basis(), out + Vector3.UP * (stand_height * 0.5 + 0.05))
-	q.collision_mask = 1 | VEHICLE_MASK | 16
-	q.exclude = [vehicle.get_rid()]
-	if not get_world_3d().direct_space_state.intersect_shape(q, 1).is_empty():
-		Events.notify.emit("Sem espaço para abrir a porta")
-		return false
-	_vehicle_stage = "exit"
-	_vehicle_time = 0.0
-	_last_prompt = ""
-	Events.interaction_target_changed.emit("", "")
-	Events.interaction_alt_changed.emit("")
-	vehicle.throttle = 0.0
-	vehicle.steer_input = 0.0
-	vehicle.handbrake = true
-	_animator.set_driving(false)
-	_animator.play_use(&"car_exit")
-	vehicle.play_door(true)
-	if _camera_rig:
-		_camera_rig.set_vehicle(null)
-	Events.vehicle_changed.emit(null)
-	return true
-
-
-func in_vehicle() -> bool:
-	return vehicle != null
-
-
-func _vehicle_process(delta: float) -> void:
-	_vehicle_time += delta
-	var seat := vehicle.seat_transform()
-	match _vehicle_stage:
-		"approach":
-			# anda até ao lado da porta, já virado para a frente do carro
-			var out := vehicle.exit_position()
-			var t := clampf(_vehicle_time / 0.35, 0.0, 1.0)
-			global_position = _approach_from.lerp(Vector3(out.x, out.y, out.z), t)
-			_visual.rotation.y = lerp_angle(_visual.rotation.y, vehicle.global_rotation.y, 1.0 - exp(-14.0 * delta))
-			_animator.update_pose(1.0 if t < 1.0 else 0.0, sprint_speed, true, false, delta)
-			if t >= 1.0:
-				_vehicle_stage = "enter"
-				_vehicle_time = 0.0
-				_place_in_seat(seat)
-				_animator.play_use(&"car_enter")
-				vehicle.play_door(false)
-		"enter":
-			_place_in_seat(seat)
-			if _vehicle_time >= float(Vehicle.ENTER_FRAMES) / 30.0 - 0.05:
-				_vehicle_stage = "drive"
-				_animator.set_driving(true)
-				if _camera_rig:
-					_camera_rig.set_vehicle(vehicle)
-				vehicle.handbrake = false
-				Events.vehicle_changed.emit(vehicle)
-				Events.notify.emit("Acelerar / Freio-Ré (ou joystick) · joystick vira o volante · Freio de mão")
-		"drive":
-			_place_in_seat(seat)
-			vehicle.throttle = maxf(Input.get_action_strength("move_forward"), Input.get_action_strength("car_gas"))
-			vehicle.brake = maxf(Input.get_action_strength("move_back"), Input.get_action_strength("car_brake"))
-			vehicle.steer_input = Input.get_action_strength("move_right") - Input.get_action_strength("move_left")
-			vehicle.handbrake = Input.is_action_pressed("jump")
-			_animator.set_drive_steer(vehicle.steer_amount())
-			if Input.is_action_just_pressed("interact"):
-				exit_vehicle()
-			var prompt := "Sair" if vehicle.speed_kmh <= 6.0 else ""
-			if prompt != _last_prompt:
-				_last_prompt = prompt
-				Events.interaction_target_changed.emit(prompt, "")
-		"exit":
-			_place_in_seat(seat)
-			if _vehicle_time >= float(Vehicle.ENTER_FRAMES) / 30.0 - 0.05:
-				_leave_vehicle()
-
+# ---------------------------------------------------------------- montaria
 
 func _place_in_seat(seat: Transform3D) -> void:
 	global_transform = Transform3D(seat.basis.orthonormalized(), seat.origin)
@@ -306,27 +217,157 @@ func _place_in_seat(seat: Transform3D) -> void:
 	velocity = Vector3.ZERO
 
 
-func _leave_vehicle() -> void:
-	var v := vehicle
-	var yaw := v.global_rotation.y
-	var out := v.exit_position()
-	vehicle = null
-	_vehicle_stage = ""
-	global_transform = Transform3D(Basis(), out + Vector3.UP * 0.05)
-	_visual.rotation = Vector3(0, yaw, 0)
+func in_vehicle() -> bool:
+	return horse != null
+
+
+## Vai até o lado esquerdo do cavalo, põe o pé esquerdo no estribo e passa a perna por cima.
+func mount_horse(h: Horse) -> void:
+	if horse != null or dragon != null or h.is_occupied() or _busy > 0.0 or stats.is_dead \
+			or parkour.is_active():
+		return
+	if held != null and not store_held():
+		return
+	if combat:
+		combat.set_lock(null)
+	_lower_weapon()
+	_rewield_slot = -1
+	_set_sprinting(false)
+	if is_crouching:
+		_set_crouching(false)
+	horse = h
+	h.set_rider(self)
+	_horse_stage = "approach"
+	_horse_time = 0.0
+	_approach_from = global_position
+	velocity = Vector3.ZERO
+	collision_layer = 0
+	collision_mask = 0
+	_last_prompt = ""
+	Events.interaction_target_changed.emit("", "")
+	Events.interaction_alt_changed.emit("")
+
+
+func riding_horse() -> bool:
+	return horse != null
+
+
+func _horse_process(delta: float) -> void:
+	_horse_time += delta
+	match _horse_stage:
+		"approach":
+			var spot := horse.mount_position()
+			var t := clampf(_horse_time / 0.4, 0.0, 1.0)
+			global_position = _approach_from.lerp(spot, t)
+			_visual.rotation.y = lerp_angle(_visual.rotation.y, horse.global_rotation.y, 1.0 - exp(-14.0 * delta))
+			_animator.update_pose(1.0 if t < 1.0 else 0.0, sprint_speed, true, false, delta)
+			if t >= 1.0:
+				_horse_stage = "mount"
+				_horse_time = 0.0
+				_place_in_seat(horse.seat_transform())
+				_animator.play_use(&"horse_mount")
+				Sfx.play_3d(&"horse_snort", horse.global_position + Vector3.UP * 1.6, -2.0)
+		"mount":
+			_place_in_seat(horse.seat_transform())
+			if _horse_time >= HORSE_MOUNT_TIME - 0.05:
+				_horse_stage = "ride"
+				_animator.set_riding_horse(true)
+				if _camera_rig:
+					_camera_rig.set_mount(horse)
+				Events.horse_changed.emit(horse)
+				Events.notify.emit("Joystick guia · Galopar acelera (toque de novo: galope) · solte para parar")
+		"ride":
+			_place_in_seat(horse.seat_transform())
+			var mv := Input.get_vector("move_left", "move_right", "move_forward", "move_back", 0.05)
+			var yaw := _camera_rig.get_yaw() if _camera_rig else 0.0
+			var dir := Vector3(mv.x, 0.0, mv.y).rotated(Vector3.UP, yaw)
+			horse.steer_strength = minf(mv.length(), 1.0)
+			horse.steer_dir = dir.normalized() if horse.steer_strength > 0.05 else Vector3.ZERO
+			if Input.is_action_just_pressed("sprint"):
+				horse.spur()
+			if Input.is_action_just_pressed("jump"):
+				horse.rear()
+			# cavaleiro: pose pelo andamento, trote "postado" (sobe a cada passada) e inclina na curva
+			var g := horse.rider_gait()
+			var trot := clampf(1.0 - absf(g - 1.0) * 1.4, 0.0, 1.0)
+			var post := 0.065 * maxf(sin(TAU * horse.stride_phase()), 0.0) * trot
+			_animator.set_horse_gait(g, post, horse.lean * 0.5)
+			if Input.is_action_just_pressed("interact") and horse.is_standing():
+				dismount_horse()
+			var prompt := "Desmontar" if horse.is_standing() else ""
+			if prompt != _last_prompt:
+				_last_prompt = prompt
+				Events.interaction_target_changed.emit(prompt, "")
+		"dismount":
+			_place_in_seat(horse.seat_transform())
+			if _horse_time >= HORSE_MOUNT_TIME - 0.05:
+				_leave_horse()
+
+
+## Desmonta (cavalo parado): passa a perna por cima da garupa e desce pelo lado esquerdo.
+func dismount_horse() -> bool:
+	if horse == null or _horse_stage != "ride" or not horse.is_standing():
+		return false
+	_horse_stage = "dismount"
+	_horse_time = 0.0
+	horse.steer_strength = 0.0
+	horse.steer_dir = Vector3.ZERO
+	_animator.set_riding_horse(false)
+	_animator.play_use(&"horse_dismount")
+	_last_prompt = ""
+	Events.interaction_target_changed.emit("", "")
+	if _camera_rig:
+		_camera_rig.set_mount(null)
+	Events.horse_changed.emit(null)
+	return true
+
+
+func _leave_horse() -> void:
+	var h := horse
+	var spot := h.mount_position()
+	var q := PhysicsRayQueryParameters3D.create(spot + Vector3.UP * 2.0, spot + Vector3.DOWN * 3.0, 1)
+	q.exclude = [h.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit:
+		spot.y = (hit.position as Vector3).y
+	horse = null
+	_horse_stage = ""
+	global_transform = Transform3D(Basis(), spot + Vector3.UP * 0.05)
+	_visual.rotation = Vector3(0, h.global_rotation.y, 0)
 	reset_physics_interpolation()
 	collision_layer = 2
-	collision_mask = 1 | 16 | VEHICLE_MASK
-	v.set_driver(null)
+	collision_mask = 1 | 16 | MOUNT_MASK
+	h.set_rider(null)
 	_last_prompt = ""
 	Events.interaction_target_changed.emit("", "")
 
+
+## Assobio: o cavalo mais próximo (livre) vem correndo.
+func call_horse() -> void:
+	var best: Horse = null
+	var best_d := 220.0
+	for n in get_tree().get_nodes_in_group("horses"):
+		var h := n as Horse
+		if h == null or h.is_occupied():
+			continue
+		var d := h.global_position.distance_to(global_position)
+		if d < best_d:
+			best_d = d
+			best = h
+	Sfx.play_3d(&"whistle", global_position + Vector3.UP * 1.6, 2.0)
+	if best == null:
+		Events.notify.emit("Nenhum cavalo ouviu")
+		return
+	if best_d < 4.0:
+		return
+	best.call_to(self)
+	Events.notify.emit("%s está vindo" % best.horse_name)
 
 # ---------------------------------------------------------------- dragão
 
 ## Vai até o lado esquerdo do dragão deitado, sobe pela asa dobrada e senta na sela.
 func mount_dragon(d: Dragon) -> void:
-	if dragon != null or vehicle != null or d.is_occupied() or not d.is_lying() or _busy > 0.0 \
+	if dragon != null or horse != null or d.is_occupied() or not d.is_lying() or _busy > 0.0 \
 			or stats.is_dead or parkour.is_active():
 		return
 	if held != null and not store_held():
@@ -441,34 +482,13 @@ func _leave_dragon() -> void:
 	_visual.rotation = Vector3(0, d.global_rotation.y - PI * 0.5, 0)
 	reset_physics_interpolation()
 	collision_layer = 2
-	collision_mask = 1 | 16 | VEHICLE_MASK
+	collision_mask = 1 | 16 | MOUNT_MASK
 	d.set_rider(null)
 	_last_prompt = ""
 	Events.interaction_target_changed.emit("", "")
 
 
-# ---------------------------------------------------------------- porta-malas e fogueira
-
-## Vai até a traseira do carro e abre (ou fecha) a tampa com as duas mãos.
-func use_trunk(v: Vehicle, open: bool) -> void:
-	if _busy > 0.0 or stats.is_dead or vehicle != null:
-		return
-	_lower_weapon()
-	_set_sprinting(false)
-	# fica de frente para a traseira do carro
-	var to := v.global_position - global_position
-	to.y = 0.0
-	if to.length_squared() > 0.01:
-		_visual.rotation.y = atan2(-to.x, -to.z)
-	var length := _animator.play_use(&"trunk_open" if open else &"trunk_close")
-	_busy = maxf(length - 0.15, 0.6)
-	v.set_trunk_open(open)
-	if open:
-		# assim que a tampa sobe, já mostra o que tem dentro
-		get_tree().create_timer(length).timeout.connect(func() -> void:
-			if is_instance_valid(v) and v.trunk_open and global_position.distance_to(v.global_position) < 4.0:
-				open_container(v.trunk, "Porta-malas"))
-
+# ---------------------------------------------------------------- baú e fogueira
 
 func open_container(inv: Inventory, title: String) -> void:
 	if stats.is_dead:
@@ -478,7 +498,7 @@ func open_container(inv: Inventory, title: String) -> void:
 
 ## Monta uma fogueira à frente com 3 lenhas: ajoelha, arruma as pedras e as toras e acende.
 func build_campfire() -> bool:
-	if _busy > 0.0 or stats.is_dead or vehicle != null:
+	if _busy > 0.0 or stats.is_dead or horse != null:
 		return false
 	if inventory.count_of(&"firewood") < 3:
 		Events.notify.emit("Precisa de 3 lenhas para a fogueira")
@@ -537,7 +557,7 @@ func _lower_weapon() -> void:
 	var weapons := get_node_or_null("Weapons") as WeaponHandler
 	if weapons and weapons.wielded_slot != -1:
 		_rewield_slot = weapons.wielded_slot
-		weapons.set_wielded(-1)
+		weapons.set_wielded(-1, false)
 
 
 func is_busy() -> bool:
@@ -572,7 +592,22 @@ func _emit_step_noise(delta: float, ground_speed: float) -> void:
 	Events.noise_emitted.emit(global_position, STEP_NOISE[key], self)
 
 
-## Ataque recebido (ex.: zumbi). Flash vermelho, vibração e um tranco na câmera.
+## Golpe de um inimigo: o combate decide se esquivou, aparou, defendeu ou levou o golpe.
+## Devolve "dodged", "parried", "blocked" ou "hit".
+func receive_attack(attacker: Node3D, damage: float, heavy := false, _point := Vector3.ZERO) -> String:
+	if stats.is_dead:
+		return "hit"
+	if combat and horse == null and dragon == null:
+		return combat.receive(attacker, damage, heavy)
+	take_hit(damage, attacker)
+	return "hit"
+
+
+func is_dead() -> bool:
+	return stats.is_dead
+
+
+## Dano direto (golpe que passou, queda, fogo). Flash vermelho, vibração e um tranco na câmera.
 func take_hit(amount: float, from: Node3D = null) -> void:
 	if stats.is_dead:
 		return
@@ -700,10 +735,16 @@ func _on_landed(drop: float) -> void:
 		Events.notify.emit("Queda feia")
 
 
-## Postura de combate: arma em mãos e sem estar em sprint (no sprint a arma abaixa e o corpo
-## vira para onde corre).
+## Postura de combate: alvo travado, escudo alto ou arma de mira; sem sprint (no sprint o corpo
+## vira para onde corre). Nela o corpo fica de frente e anda de lado/de costas.
 func _aiming() -> bool:
-	return face_camera and not is_sprinting
+	if is_sprinting:
+		return false
+	return face_camera or _lock_target() != null or (combat != null and combat.blocking)
+
+
+func _lock_target() -> Node3D:
+	return combat.lock_target if combat and is_instance_valid(combat.lock_target) else null
 
 
 ## Com arma em mãos (corpo virado para a câmera) andar de lado ou de costas é mais lento.
@@ -800,6 +841,8 @@ func _handle_actions() -> void:
 		elif Input.is_action_just_pressed("interact_alt"):
 			store_held()
 		return
+	if Input.is_action_just_pressed("call_horse"):
+		call_horse()
 	if Input.is_action_just_pressed("interact") and _focused_interactable:
 		_focused_interactable.interact(self)
 	elif Input.is_action_just_pressed("interact_alt") and _focused_interactable \
@@ -814,6 +857,12 @@ func _target_speed(strength: float) -> float:
 		return crouch_speed * clampf(strength / jog_threshold, 0.4, 1.0)
 	if is_sprinting:
 		return sprint_speed
+	if combat and combat.blocking:
+		# escudo alto: passos curtos e firmes
+		return walk_speed * 0.85
+	if _lock_target():
+		# travado no inimigo: anda/trota rodeando sem perder a guarda
+		return walk_speed if strength < jog_threshold else jog_speed * 0.78
 	var weapons_node := get_node_or_null("Weapons") as WeaponHandler
 	if weapons_node and weapons_node.aiming:
 		# mirando de verdade (arma na linha dos olhos): só passos lentos e firmes
@@ -938,13 +987,18 @@ func snap_to_camera() -> void:
 ## (arma branca nas costas, pistola no coldre).
 func auto_equip(item_id: StringName) -> void:
 	var d := Items.get_item(item_id)
+	if d and d.equip_slot == ItemData.Slot.SHIELD and inventory.equipped(ItemData.Slot.SHIELD) == null:
+		var si := inventory.index_of(item_id)
+		if si >= 0 and inventory.equip(si):
+			Events.notify.emit("%s nas costas" % d.display_name)
+		return
 	if d == null or not d.is_weapon() or d.equip_slot == ItemData.Slot.NONE:
 		return
 	if inventory.equipped(d.equip_slot) != null:
 		return
 	var index := inventory.index_of(item_id)
 	if index >= 0 and inventory.equip(index):
-		Events.notify.emit("%s %s" % [d.display_name, "nas costas" if d.equip_slot == ItemData.Slot.MELEE else "no coldre"])
+		Events.notify.emit("%s %s" % [d.display_name, "na cintura" if d.equip_slot == ItemData.Slot.MELEE else "no coldre"])
 
 
 ## Come, bebe ou usa o item da pilha `index`.

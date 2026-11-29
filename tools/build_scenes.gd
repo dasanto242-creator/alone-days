@@ -10,8 +10,15 @@ const HUD_SCENE := "res://scenes/ui/hud.tscn"
 const SANDBOX_SCENE := "res://scenes/world/test_sandbox.tscn"
 const PICKUP_SCENE := "res://scenes/world/item_pickup.tscn"
 const SURVIVOR_MODEL := "res://assets/models/survivor/survivor.glb"
-const ZOMBIE_MODEL := "res://assets/models/zombie/zombie.glb"
-const ZOMBIE_SCENE := "res://scenes/characters/zombie.tscn"
+const BANDIT_MODEL := "res://assets/models/bandit/bandit.glb"
+const BANDIT_SCENE := "res://scenes/characters/bandit.tscn"
+const HORSE_SCENE := "res://scenes/characters/horse.tscn"
+## Cavalos soltos no campo: posição, rumo, pelagem (cor que multiplica a baia) e nome.
+const HORSES := [[Vector3(-4.0, 0.0, 12.0), 200.0, Color(1, 1, 1), "Cavalo baio"],
+	[Vector3(22.0, 0.0, 18.0), 70.0, Color(0.3, 0.27, 0.27), "Cavalo negro"],
+	[Vector3(-26.0, 0.0, -6.0), 130.0, Color(1.08, 0.8, 0.64), "Cavalo alazão"]]
+## Acampamento de bandidos (fogueira no centro, barracas, pontos de nascimento).
+const CAMP_SPOT := Vector3(24.0, 0.0, -30.0)
 const DRAGON_SCENE := "res://scenes/characters/dragon.tscn"
 const DRAGON_SPOT := Vector3(30.0, 0.0, 4.0)
 const WORLD_SCENE := "res://scenes/world/world_terrain.scn"
@@ -34,7 +41,8 @@ func _ready() -> void:
 	ok = _save(_build_pickup(), PICKUP_SCENE) and ok
 	ok = _save(_build_player(), PLAYER_SCENE) and ok
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://scenes/characters"))
-	ok = _save(_build_zombie(), ZOMBIE_SCENE) and ok
+	ok = _save(_build_bandit(), BANDIT_SCENE) and ok
+	ok = _save(_build_horse(), HORSE_SCENE) and ok
 	ok = _save(_build_dragon(), DRAGON_SCENE) and ok
 	ok = _save(_build_camera_rig(), CAMERA_SCENE) and ok
 	ok = _save(_build_hud(), HUD_SCENE) and ok
@@ -172,7 +180,7 @@ func _block(parent: Node, node_name: String, size: Vector3, pos: Vector3, color:
 func _build_player() -> Node:
 	var player := _node(CharacterBody3D, "Player", null, "res://scripts/player/player_controller.gd") as CharacterBody3D
 	player.collision_layer = LAYER_PLAYER
-	player.collision_mask = LAYER_WORLD | LAYER_ENEMY | 32  # não atravessa zumbis nem carros
+	player.collision_mask = LAYER_WORLD | LAYER_ENEMY | 32  # não atravessa inimigos nem montarias
 	player.floor_max_angle = deg_to_rad(46.0)
 	player.floor_snap_length = 0.35
 
@@ -187,6 +195,7 @@ func _build_player() -> Node:
 	_node(Node, "Survival", player, "res://scripts/survival/survival_stats.gd")
 	_node(Node, "Weapons", player, "res://scripts/player/weapon_handler.gd")
 	_node(Node, "Parkour", player, "res://scripts/player/parkour.gd")
+	_node(Node, "Combat", player, "res://scripts/combat/melee_combat.gd")
 
 	# Modelo 3D do sobrevivente (gerado no Blender por tools/character/build_survivor.py)
 	var visual := _node(Node3D, "Visual", player, "res://scripts/player/survivor_animator.gd")
@@ -208,25 +217,60 @@ func _build_player() -> Node:
 	return player
 
 
-# ---------------------------------------------------------------- zumbi
+# ---------------------------------------------------------------- bandido e cavalo
 
-func _build_zombie() -> Node:
-	var z := _node(CharacterBody3D, "Zombie", null, "res://scripts/ai/zombie.gd") as CharacterBody3D
+## Bandido: o mesmo esqueleto e animações do jogador (modelo próprio: gibão vermelho, capuz).
+func _build_bandit() -> Node:
+	var z := _node(CharacterBody3D, "Bandit", null, "res://scripts/ai/bandit.gd") as CharacterBody3D
 	z.collision_layer = LAYER_ENEMY
 	z.collision_mask = LAYER_WORLD | LAYER_PLAYER | LAYER_ENEMY | 32
 	z.floor_snap_length = 0.3
+	z.floor_max_angle = deg_to_rad(46.0)
 	var capsule := CapsuleShape3D.new()
-	capsule.radius = 0.28
-	capsule.height = 1.75
+	capsule.radius = 0.3
+	capsule.height = 1.8
 	var col := _node(CollisionShape3D, "CollisionShape3D", z) as CollisionShape3D
 	col.shape = capsule
-	col.position.y = 0.875
-	var visual := _node(Node3D, "Visual", z)
-	var model := (load(ZOMBIE_MODEL) as PackedScene).instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE) as Node3D
+	col.position.y = 0.9
+	var visual := _node(Node3D, "Visual", z, "res://scripts/player/survivor_animator.gd")
+	var model := (load(BANDIT_MODEL) as PackedScene).instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE) as Node3D
 	model.name = "Model"
 	model.rotation_degrees.y = 180.0
 	visual.add_child(model)
 	return z
+
+
+## Cavalo: colisão (pés + tronco), modelo num pivô que acompanha a rampa e inclina nas curvas,
+## área "Montar" do lado esquerdo.
+func _build_horse() -> Node:
+	var h := _node(CharacterBody3D, "Horse", null, "res://scripts/mounts/horse.gd") as CharacterBody3D
+	h.collision_layer = 32
+	h.collision_mask = LAYER_WORLD | LAYER_ENEMY | 32
+	var foot := SphereShape3D.new()
+	foot.radius = 0.4
+	var fcol := _node(CollisionShape3D, "FootShape", h) as CollisionShape3D
+	fcol.shape = foot
+	fcol.position = Vector3(0, 0.4, 0)
+	var body := CapsuleShape3D.new()
+	body.radius = 0.42
+	body.height = 2.3
+	var bcol := _node(CollisionShape3D, "BodyShape", h) as CollisionShape3D
+	bcol.shape = body
+	bcol.position = Vector3(0, 1.35, -0.05)
+	bcol.rotation_degrees.x = 90.0
+	var pivot := _node(Node3D, "Pivot", h) as Node3D
+	pivot.position = Vector3(0, 1.35, 0)
+	var model := (load("res://assets/models/horse/horse.glb") as PackedScene).instantiate(
+		PackedScene.GEN_EDIT_STATE_INSTANCE) as Node3D
+	model.name = "Model"
+	pivot.add_child(model)
+	model.position = Vector3(0, -1.35, 0)
+	var mount := _node(Area3D, "MountArea", h, "res://scripts/mounts/horse_mount.gd") as Area3D
+	mount.position = Vector3(-0.8, 1.0, -0.3)
+	var sphere := SphereShape3D.new()
+	sphere.radius = 0.9
+	(_node(CollisionShape3D, "Shape", mount) as CollisionShape3D).shape = sphere
+	return h
 
 
 # ---------------------------------------------------------------- câmera
@@ -279,11 +323,12 @@ func _build_hud() -> Node:
 	_button(safe, "ReloadButton", "reload", "Recarregar", 34.0, Vector2(-196, -262))
 	_button(safe, "InteractButton", "interact", "", 44.0, Vector2(-420, -120))
 	_button(safe, "AltInteractButton", "interact_alt", "Guardar", 36.0, Vector2(-420, -238))
-	# dirigindo: pedais à direita, freio de mão acima
 	_button(safe, "AimButton", "aim", "Mirar", 36.0, Vector2(-318, -182))
-	_button(safe, "GasButton", "car_gas", "Acelerar", 56.0, Vector2(-100, -110))
-	_button(safe, "BrakeButton", "car_brake", "Freio / Ré", 46.0, Vector2(-238, -82))
-	_button(safe, "HandbrakeButton", "jump", "Freio de mão", 38.0, Vector2(-150, -262))
+	# combate: Defender (segurar) ao lado de Atacar, Esquivar acima, Travar alvo
+	_button(safe, "BlockButton", "block", "Defender", 44.0, Vector2(-322, -166))
+	_button(safe, "DodgeButton", "dodge", "Esquivar", 40.0, Vector2(-200, -270))
+	_button(safe, "LockButton", "lock_on", "Travar", 30.0, Vector2(-306, -292))
+	_button(safe, "CallHorseButton", "call_horse", "Cavalo", 30.0, Vector2(-70, -322))
 	_button(safe, "DragonFlapButton", "dragon_flap", "Voar", 58.0, Vector2(-100, -110))
 	_button(safe, "DragonLandButton", "dragon_land", "Pousar", 42.0, Vector2(-240, -78))
 	_button(safe, "DragonRoarButton", "dragon_roar", "Rugir", 36.0, Vector2(-150, -262))
@@ -433,8 +478,16 @@ func _build_sandbox() -> Node:
 	_build_props(root)
 	_build_choppable_trees(root)
 	_build_loot(root)
-	_build_zombies(root)
-	_build_vehicles(root)
+	_build_camp(root)
+	for i in HORSES.size():
+		var hc: Array = HORSES[i]
+		var horse := (load(HORSE_SCENE) as PackedScene).instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE) as Node3D
+		horse.name = "Horse%d" % i
+		root.add_child(horse)
+		horse.position = hc[0]
+		horse.rotation_degrees.y = hc[1]
+		horse.set("coat_tint", hc[2])
+		horse.set("horse_name", hc[3])
 	var dragon := (load(DRAGON_SCENE) as PackedScene).instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE) as Node3D
 	root.add_child(dragon)
 	dragon.position = DRAGON_SPOT
@@ -452,34 +505,21 @@ func _build_sandbox() -> Node:
 
 
 func _build_ground(root: Node) -> void:
-	# estrada de asfalto com faixa central tracejada e calçadas de concreto (degrau de 15 cm)
+	# estrada de terra batida (carroças e cavalos)
 	var road := BoxMesh.new()
-	road.size = Vector3(6, 0.04, 176)
-	_mesh(root, "Road", road, wg.materials["asphalt"], Vector3(-12, 0.0, 0))
-	var dash := BoxMesh.new()
-	dash.size = Vector3(0.14, 0.012, 3.0)
-	var paint := StandardMaterial3D.new()
-	paint.albedo_color = Color(0.78, 0.7, 0.42)
-	paint.roughness = 0.7
-	dash.material = paint
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = dash
-	mm.instance_count = 29
-	for i in 29:
-		mm.set_instance_transform(i, Transform3D(Basis(), Vector3(-12, 0.025, -84 + i * 6.0)))
-	var lines := _node(MultiMeshInstance3D, "RoadLines", root) as MultiMeshInstance3D
-	lines.multimesh = mm
-	lines.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	for sx in [-1.0, 1.0]:
-		_block(root, "Sidewalk%s" % ("L" if sx < 0 else "R"), Vector3(1.6, 0.15, 176),
-			Vector3(-12 + sx * 3.8, 0.075, 0), wg.materials["concrete"])
+	road.size = Vector3(5, 0.03, 176)
+	_mesh(root, "Road", road, wg.materials["dirt_road"], Vector3(-12, 0.0, 0))
+	# calçamento de pedra antigo ao lado da estrada (degrau de 15 cm)
+	_block(root, "StonePaving", Vector3(1.6, 0.15, 10), Vector3(-8.2, 0.075, -4), wg.materials["rock"])
 
 
 ## Áreas onde o gerador não põe árvores, pedras nem grama.
 func _setup_world_gen() -> void:
 	wg.keep_clear = [
-		[-12.0, 0.0, 4.8, 200.0],       # estrada e calçadas
+		[-12.0, 0.0, 3.0, 200.0],       # estrada de terra
+		[-8.2, -4.0, 1.2, 5.6],         # calçamento de pedra
+		[-16.3, 5.0, 2.2, 2.2],         # carroça quebrada
+		[CAMP_SPOT.x, CAMP_SPOT.z, 6.5, 6.5],   # acampamento dos bandidos
 		[0.0, -14.0, 4.6, 3.6],         # casa
 		[12.0, -1.6, 2.6, 4.6],         # plataforma e escada
 		[16.5, -9.0, 1.3, 1.1], [16.5, 3.0, 1.8, 1.8],   # blocos de escalada
@@ -620,31 +660,31 @@ func _build_props(root: Node) -> void:
 			Vector3(-6, 0.5, -4), Vector3(8, 0.5, -10), Vector3(-3, 0.5, -22)]
 	for i in crates.size():
 		_block(props, "Crate%d" % i, Vector3.ONE, crates[i], crate, LAYER_WORLD, Vector3(0, i * 17 % 40, 0))
-	_block(props, "LowWall", Vector3(3, 0.6, 0.4), Vector3(-4, 0.3, 2), wg.materials["concrete"])
+	_block(props, "LowWall", Vector3(3, 0.6, 0.4), Vector3(-4, 0.3, 2), wg.materials["rock"])
 	# área de treino de escalada: bloco baixo (0,8 m) e muro alto (2,2 m)
-	_block(props, "LowBlock", Vector3(2.0, 0.8, 1.5), Vector3(16.5, 0.4, -9), wg.materials["concrete"])
-	_block(props, "ClimbWall", Vector3(3.0, 2.2, 3.0), Vector3(16.5, 1.1, 3), wg.materials["concrete"])
+	_block(props, "LowBlock", Vector3(2.0, 0.8, 1.5), Vector3(16.5, 0.4, -9), wg.materials["rock"])
+	_block(props, "ClimbWall", Vector3(3.0, 2.2, 3.0), Vector3(16.5, 1.1, 3), wg.materials["rock"])
 	_block(props, "Fence", Vector3(0.15, 1.2, 10), Vector3(7, 0.6, 12), wg.materials["wood_dark"])
 
-	# Carro abandonado na estrada
-	var car := _node(Node3D, "CarWreck", props) as Node3D
-	car.position = Vector3(-12, 0, 4)
-	car.rotation_degrees.y = 12
-	# o visual é o mesmo modelo do carro dirigível (sem rodas: abandonado, apoiado no chão)
-	var body := _block(car, "Body", Vector3(1.9, 0.8, 4.2), Vector3(0, 0.6, 0), Color.BLACK)
-	var cabin := _block(car, "Cabin", Vector3(1.7, 0.6, 2.2), Vector3(0, 1.3, -0.2), Color.BLACK)
-	body.get_node("Mesh").free()
-	cabin.get_node("Mesh").free()
-	var wreck := (load("res://assets/models/vehicles/hatch.glb") as PackedScene).instantiate(
-		PackedScene.GEN_EDIT_STATE_INSTANCE) as Node3D
-	wreck.name = "Model"
-	car.add_child(wreck)
-	wreck.position.y = -0.12
-	wreck.rotation_degrees = Vector3(0, 180, 2.5)
-	for wn in ["Wheel_FL", "Wheel_FR", "Wheel_RL", "Wheel_RR"]:
-		var wheel := wreck.find_child(wn, true, false) as Node3D
-		if wheel:
-			wheel.visible = false
+	# Carroça quebrada na estrada (no lugar do carro abandonado)
+	var cart := _node(Node3D, "BrokenCart", props) as Node3D
+	cart.position = Vector3(-16.3, 0, 5.0)
+	cart.rotation_degrees.y = 70
+	var wood: Material = wg.materials["wood"]
+	_block(cart, "Bed", Vector3(1.5, 0.12, 2.6), Vector3(0, 0.62, 0), wood)
+	_block(cart, "SideL", Vector3(0.08, 0.45, 2.6), Vector3(-0.71, 0.9, 0), wood)
+	_block(cart, "SideR", Vector3(0.08, 0.45, 2.6), Vector3(0.71, 0.82, 0), wood, LAYER_WORLD, Vector3(0, 0, -14))
+	_block(cart, "Front", Vector3(1.5, 0.45, 0.08), Vector3(0, 0.9, -1.26), wood)
+	_block(cart, "Shaft", Vector3(0.1, 0.1, 2.2), Vector3(-0.4, 0.25, -2.1), wood, LAYER_WORLD, Vector3(-12, 0, 0))
+	var wheel := CylinderMesh.new()
+	wheel.top_radius = 0.48
+	wheel.bottom_radius = 0.48
+	wheel.height = 0.1
+	wheel.radial_segments = 14
+	var w1 := _mesh(cart, "Wheel", wheel, wood, Vector3(-0.82, 0.48, 0.3))
+	w1.rotation_degrees.z = 90.0
+	var w2 := _mesh(cart, "WheelOff", wheel, wood, Vector3(1.3, 0.06, 1.1))  # roda solta caída
+	w2.rotation_degrees.x = 4.0
 
 
 ## Pequeno bosque perto do início com árvores que podem ser cortadas com o machado.
@@ -689,53 +729,44 @@ func _build_items() -> bool:
 	var C := ItemData.Category
 	var W := ItemData.WorldShape
 	var items: Array[ItemData] = [
-		_item("can_beans", "Lata de feijão", "Comida enlatada. Ainda está dentro da validade, ou quase.",
-			C.FOOD, 0.45, 4, W.CYLINDER, Vector3(0.09, 0.12, 0.09), Color(0.6, 0.45, 0.3),
-			{"use_verb": "Comer", "restore_food": 35.0, "restore_water": 5.0}),
-		_item("cereal_bar", "Barra de cereal", "Leve e prática. Mata a fome por pouco tempo.",
-			C.FOOD, 0.1, 6, W.BOX, Vector3(0.14, 0.03, 0.05), Color(0.72, 0.6, 0.35),
+		# os nomes internos (ids) continuam os mesmos; o conteúdo agora é medieval
+		_item("can_beans", "Pão", "Pão de centeio, um pouco duro. Sustenta bem.",
+			C.FOOD, 0.45, 4, W.CYLINDER, Vector3(0.16, 0.08, 0.16), Color(0.66, 0.46, 0.25),
+			{"use_verb": "Comer", "restore_food": 35.0, "restore_water": 2.0}),
+		_item("cereal_bar", "Carne seca", "Tira de carne salgada e seca ao sol. Leve e dura semanas.",
+			C.FOOD, 0.1, 6, W.BOX, Vector3(0.14, 0.02, 0.05), Color(0.38, 0.16, 0.1),
 			{"use_verb": "Comer", "restore_food": 18.0}),
-		_item("water_bottle", "Garrafa de água", "Água potável lacrada.",
-			C.DRINK, 0.6, 3, W.CYLINDER, Vector3(0.08, 0.26, 0.08), Color(0.45, 0.62, 0.75),
+		_item("water_bottle", "Odre de água", "Bolsa de couro com água fresca do riacho.",
+			C.DRINK, 0.6, 3, W.BAG, Vector3(0.14, 0.24, 0.1), Color(0.4, 0.27, 0.15),
 			{"use_verb": "Beber", "restore_water": 40.0}),
-		_item("soda_can", "Refrigerante", "Quente e sem gás, mas hidrata e dá um pouco de energia.",
-			C.DRINK, 0.4, 4, W.CYLINDER, Vector3(0.07, 0.12, 0.07), Color(0.7, 0.2, 0.18),
-			{"use_verb": "Beber", "restore_water": 25.0, "restore_food": 5.0, "restore_stamina": 20.0}),
-		_item("bandage", "Bandagem", "Faixa limpa para ferimentos.",
-			C.MEDICAL, 0.05, 6, W.BOX, Vector3(0.1, 0.05, 0.1), Color(0.85, 0.85, 0.8),
+		_item("soda_can", "Maçã", "Maçã vermelha e suculenta. Mata a sede e dá um pouco de energia.",
+			C.FOOD, 0.2, 6, W.CYLINDER, Vector3(0.08, 0.08, 0.08), Color(0.62, 0.12, 0.08),
+			{"use_verb": "Comer", "restore_water": 18.0, "restore_food": 8.0, "restore_stamina": 20.0}),
+		_item("bandage", "Atadura de linho", "Faixa de linho limpa para estancar ferimentos.",
+			C.MEDICAL, 0.05, 6, W.BOX, Vector3(0.1, 0.05, 0.1), Color(0.82, 0.78, 0.68),
 			{"use_verb": "Usar", "restore_health": 15.0}),
-		_item("backpack", "Mochila de lona", "Mochila resistente. Aumenta muito o que você consegue carregar.",
-			C.BACKPACK, 1.2, 1, W.BAG, Vector3(0.36, 0.46, 0.2), Color(0.3, 0.27, 0.2),
+		_item("backpack", "Bolsa de viagem", "Bolsa de couro com alças. Aumenta muito o que você consegue carregar.",
+			C.BACKPACK, 1.2, 1, W.BAG, Vector3(0.36, 0.46, 0.2), Color(0.33, 0.22, 0.13),
 			{"equip_slot": ItemData.Slot.BACK, "capacity_bonus": 16.0, "max_durability": 100.0}),
-		_item("jacket", "Jaqueta de campo", "Jaqueta verde militar com bolsos. Aquece e carrega um pouco mais.",
-			C.CLOTHING, 1.5, 1, W.BOX, Vector3(0.45, 0.08, 0.35), Color(0.29, 0.33, 0.2),
+		_item("jacket", "Gibão acolchoado", "Gibão de linho em camadas costuradas. Amortece golpes e aquece.",
+			C.CLOTHING, 1.5, 1, W.BOX, Vector3(0.45, 0.08, 0.35), Color(0.36, 0.29, 0.2),
 			{"equip_slot": ItemData.Slot.BODY, "capacity_bonus": 4.0, "max_durability": 100.0}),
-		_item("baseball_bat", "Taco de beisebol", "Madeira maciça. Pesado e lento, mas derruba qualquer coisa.",
-			C.WEAPON, 1.0, 1, W.BOX, Vector3(0.07, 0.07, 0.85), Color(0.62, 0.45, 0.28),
-			{"equip_slot": ItemData.Slot.MELEE, "weapon_kind": ItemData.WeaponKind.MELEE, "damage": 35.0,
-			"attack_range": 1.7, "attack_stamina": 14.0, "attack_cooldown": 0.8, "max_durability": 100.0,
-			"world_rotation": Vector3(90, 35, 0)}),
-		_item("pipe_wrench", "Chave grifo", "Chave de cano de aço. Lenta, mas cada golpe conta.",
-			C.WEAPON, 1.6, 1, W.BOX, Vector3(0.05, 0.05, 0.45), Color(0.55, 0.08, 0.06),
-			{"equip_slot": ItemData.Slot.MELEE, "weapon_kind": ItemData.WeaponKind.MELEE, "damage": 45.0,
-			"attack_range": 1.5, "attack_stamina": 18.0, "attack_cooldown": 0.95, "max_durability": 140.0,
-			"world_rotation": Vector3(90, -20, 0)}),
+		_item("sword", "Espada", "Espada de mão com guarda reta. Rápida, equilibrada, mortal nas mãos certas.",
+			C.WEAPON, 1.3, 1, W.BOX, Vector3(0.04, 0.22, 0.95), Color(0.6, 0.6, 0.62),
+			{"equip_slot": ItemData.Slot.MELEE, "weapon_kind": ItemData.WeaponKind.MELEE, "damage": 26.0,
+			"attack_range": 1.9, "attack_stamina": 11.0, "attack_cooldown": 0.5, "max_durability": 400.0,
+			"world_rotation": Vector3(90, 20, 0)}),
+		_item("shield", "Escudo redondo", "Escudo de tábuas com aro e umbo de ferro. Defende e apara golpes.",
+			C.WEAPON, 3.5, 1, W.BOX, Vector3(0.76, 0.1, 0.76), Color(0.42, 0.3, 0.18),
+			{"equip_slot": ItemData.Slot.SHIELD, "max_durability": 300.0, "world_rotation": Vector3(-90, 0, 0)}),
 		_item("axe", "Machado", "Machado de lenhador. Corta árvores e é uma arma brutal, mas pesada.",
 			C.WEAPON, 1.8, 1, W.BOX, Vector3(0.05, 0.25, 0.75), Color(0.55, 0.38, 0.22),
-			{"equip_slot": ItemData.Slot.MELEE, "weapon_kind": ItemData.WeaponKind.MELEE, "damage": 55.0,
-			"attack_range": 1.6, "attack_stamina": 20.0, "attack_cooldown": 1.0, "max_durability": 160.0,
+			{"equip_slot": ItemData.Slot.MELEE, "weapon_kind": ItemData.WeaponKind.MELEE, "damage": 34.0,
+			"attack_range": 1.6, "attack_stamina": 16.0, "attack_cooldown": 0.7, "max_durability": 160.0,
 			"chop_power": 1.0, "world_rotation": Vector3(90, 10, 0)}),
 		_item("firewood", "Lenha", "Madeira de árvore cortada. Três lenhas fazem uma fogueira; uma mantém o fogo aceso.",
 			C.MISC, 1.0, 10, W.BOX, Vector3(0.42, 0.13, 0.13), Color(0.5, 0.35, 0.2),
 			{"world_rotation": Vector3(0, 30, 0)}),
-		_item("pistol", "Pistola 9 mm", "Semiautomática, carregador de 15 tiros. O barulho atrai atenção.",
-			C.WEAPON, 0.9, 1, W.BOX, Vector3(0.03, 0.14, 0.2), Color(0.1, 0.1, 0.1),
-			{"equip_slot": ItemData.Slot.SIDEARM, "weapon_kind": ItemData.WeaponKind.PISTOL, "damage": 40.0,
-			"attack_range": 60.0, "attack_cooldown": 0.22, "magazine_size": 15, "ammo_item": &"ammo_9mm",
-			"max_durability": 100.0, "world_rotation": Vector3(0, 30, 90)}),
-		_item("ammo_9mm", "Munição 9 mm", "Cartuchos para pistola.",
-			C.AMMO, 0.012, 60, W.BOX, Vector3(0.08, 0.04, 0.055), Color(0.42, 0.3, 0.16),
-			{"world_rotation": Vector3(0, 20, 0)}),
 	]
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://data/items"))
 	var catalog := ItemCatalog.new()
@@ -759,39 +790,6 @@ func _pickup(parent: Node, id: String, pos: Vector3, qty := 1) -> void:
 	p.position = pos + Vector3.UP * 0.06  # nasce um pouco acima e assenta com a física
 	p.set("item_id", StringName(id))
 	p.set("quantity", qty)
-
-
-## Carro abandonado na estrada (faixa da direita), perto do início.
-func _build_vehicles(root: Node) -> void:
-	var car := _node(RigidBody3D, "Car", root, "res://scripts/vehicles/vehicle.gd") as RigidBody3D
-	car.position = Vector3(-11.0, 0.75, 30.0)
-	car.rotation_degrees.y = 0.0
-	var model := (load("res://assets/models/vehicles/hatch.glb") as PackedScene).instantiate(
-		PackedScene.GEN_EDIT_STATE_INSTANCE) as Node3D
-	model.name = "Model"
-	car.add_child(model)
-	# colisão: chassi (abaixo da linha da cintura) + cabine; as rodas são raios (não colidem)
-	for part in [["Chassis", Vector3(1.72, 0.52, 4.0), Vector3(0, 0.6, 0)],
-			["Cabin", Vector3(1.5, 0.62, 2.2), Vector3(0, 1.17, 0.2)]]:
-		var shape := BoxShape3D.new()
-		shape.size = part[1]
-		var col := _node(CollisionShape3D, part[0], car) as CollisionShape3D
-		col.shape = shape
-		col.position = part[2]
-	# área atrás do carro: porta-malas
-	var trunk := _node(Area3D, "TrunkArea", car, "res://scripts/vehicles/vehicle_trunk.gd") as Area3D
-	trunk.position = Vector3(0, 0.9, 2.45)
-	var tsphere := SphereShape3D.new()
-	tsphere.radius = 0.75
-	var tcol := _node(CollisionShape3D, "Shape", trunk) as CollisionShape3D
-	tcol.shape = tsphere
-	# área ao lado da porta do motorista: "Entrar"
-	var door := _node(Area3D, "DriverDoor", car, "res://scripts/vehicles/vehicle_door.gd") as Area3D
-	door.position = Vector3(-1.05, 0.9, 0.3)
-	var sphere := SphereShape3D.new()
-	sphere.radius = 0.7
-	var dcol := _node(CollisionShape3D, "Shape", door) as CollisionShape3D
-	dcol.shape = sphere
 
 
 ## Dragão de montaria: colisão nivelada (pé + corpo), modelo num pivô que arfa/inclina no voo,
@@ -827,11 +825,39 @@ func _build_dragon() -> Node:
 	return d
 
 
-func _build_zombies(root: Node) -> void:
-	var spawner := _node(Node3D, "ZombieSpawner", root, "res://scripts/ai/zombie_spawner.gd")
+## Acampamento de bandidos: fogueira, duas barracas de lona, toras para sentar e um baú.
+func _build_camp(root: Node) -> void:
+	var camp := _node(Node3D, "BanditCamp", root, "res://scripts/ai/bandit_camp.gd") as Node3D
+	camp.position = CAMP_SPOT
 	for i in 3:
-		var m := _node(Marker3D, "Spawn%d" % i, spawner) as Marker3D
-		m.position = [Vector3(20, 0, -6), Vector3(-22, 0, -22), Vector3(14, 0, 24)][i]
+		var m := _node(Marker3D, "Spawn%d" % i, camp) as Marker3D
+		m.position = [Vector3(2.0, 0, 1.0), Vector3(-2.2, 0, 0.6), Vector3(0.4, 0, -2.4)][i]
+	var fire := _node(StaticBody3D, "Campfire", camp, "res://scripts/world/campfire.gd") as Node3D
+	fire.set("endless", true)
+	var wood: Material = wg.materials["wood"]
+	var dark: Material = wg.materials["wood_dark"]
+	for i in 3:
+		var a := i * TAU / 3.0 + 0.4
+		var lg := _block(camp, "Log%d" % i, Vector3(1.6, 0.32, 0.32), Vector3(cos(a) * 2.0, 0.16, sin(a) * 2.0),
+			wood, LAYER_WORLD, Vector3(0, -rad_to_deg(a) + 90.0, 0))
+		lg.name = "Log%d" % i
+	var canvas := StandardMaterial3D.new()
+	canvas.albedo_color = Color(0.55, 0.47, 0.36)
+	canvas.roughness = 0.95
+	canvas.cull_mode = BaseMaterial3D.CULL_DISABLED
+	for t in [[Vector3(-4.2, 0, -2.6), 30.0], [Vector3(3.6, 0, -3.4), -25.0]]:
+		var tent := PrismMesh.new()
+		tent.size = Vector3(2.4, 1.7, 2.8)
+		var ti := _mesh(camp, "Tent", tent, canvas, (t[0] as Vector3) + Vector3(0, 0.85, 0))
+		ti.rotation_degrees.y = t[1]
+		var body := _node(StaticBody3D, "TentBody", camp) as StaticBody3D
+		body.position = (t[0] as Vector3) + Vector3(0, 0.6, 0)
+		body.rotation_degrees.y = t[1]
+		var bs := BoxShape3D.new()
+		bs.size = Vector3(1.8, 1.2, 2.8)
+		(_node(CollisionShape3D, "Shape", body) as CollisionShape3D).shape = bs
+	_block(camp, "Crate", Vector3(0.9, 0.6, 0.6), Vector3(4.6, 0.3, 0.8), dark, LAYER_WORLD, Vector3(0, 20, 0))
+	_block(camp, "Barrel", Vector3(0.55, 0.85, 0.55), Vector3(-4.6, 0.42, 1.2), dark)
 
 
 func _build_loot(root: Node) -> void:
@@ -850,13 +876,11 @@ func _build_loot(root: Node) -> void:
 	_pickup(loot, "can_beans", Vector3(11.3, 1.5, -5.2))
 	# Na estrada
 	_pickup(loot, "soda_can", Vector3(-12.6, 0.02, -8.0))
-	# Armas e munição
-	_pickup(loot, "baseball_bat", Vector3(6.6, 0.04, 4.8))
-	_pickup(loot, "pipe_wrench", Vector3(10.4, 0.03, 1.0))
+	# Armas
+	_pickup(loot, "sword", Vector3(6.6, 0.04, 4.8))
+	_pickup(loot, "shield", Vector3(10.4, 0.06, 1.0))
 	_pickup(loot, "axe", Vector3(-15.0, 0.03, 13.0))
-	_pickup(loot, "pistol", Vector3(2.5, 0.87, -15.3))
-	_pickup(loot, "ammo_9mm", Vector3(-11.0, 0.0, 7.2), 15)
-	_pickup(loot, "ammo_9mm", Vector3(-2.6, 0.1, -15.6), 15)
+	_pickup(loot, "sword", Vector3(2.5, 0.87, -15.3))
 	_build_targets(root)
 
 

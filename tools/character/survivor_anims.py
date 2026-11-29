@@ -1427,6 +1427,8 @@ def create_all(arm):
     drive_pose(rig, "drive_right", 90.0)
     ride(rig)
     mount_dragon(rig)
+    import combat_anims
+    combat_anims.create_all(rig)
     for pb in rig.pb:
         pb.rotation_quaternion = Quaternion()
         pb.location = Vector()

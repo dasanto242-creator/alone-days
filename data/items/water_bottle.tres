@@ -6,14 +6,14 @@
 [resource]
 script = ExtResource("2_8odmt")
 id = &"water_bottle"
-display_name = "Garrafa de água"
-description = "Água potável lacrada."
+display_name = "Odre de água"
+description = "Bolsa de couro com água fresca do riacho."
 icon = ExtResource("1_o8yyb")
 category = 1
 weight = 0.6
 max_stack = 3
 use_verb = "Beber"
 restore_water = 40.0
-world_shape = 1
-world_size = Vector3(0.08, 0.26, 0.08)
-world_color = Color(0.45, 0.62, 0.75, 1)
+world_shape = 2
+world_size = Vector3(0.14, 0.24, 0.1)
+world_color = Color(0.4, 0.27, 0.15, 1)

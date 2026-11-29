@@ -51,3 +51,8 @@ signal container_requested(inventory: Inventory, title: String)
 
 ## Montou (dragão) ou desmontou (null) do dragão.
 signal dragon_changed(dragon: Node)
+
+## Alvo travado mudou (null = destravou).
+signal lock_changed(target: Node)
+## Montou num cavalo (ou desmontou: null).
+signal horse_changed(horse: Node)

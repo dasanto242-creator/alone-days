@@ -31,13 +31,14 @@ var _target_label: Label
 @onready var _alt_button: ActionButton = %AltInteractButton
 @onready var _jump_button: ActionButton = %JumpButton
 @onready var _aim_button: ActionButton = %AimButton
-@onready var _gas_button: ActionButton = %GasButton
-@onready var _brake_button: ActionButton = %BrakeButton
-@onready var _handbrake_button: ActionButton = %HandbrakeButton
+@onready var _block_button: ActionButton = %BlockButton
+@onready var _dodge_button: ActionButton = %DodgeButton
+@onready var _lock_button: ActionButton = %LockButton
+@onready var _horse_button: ActionButton = %CallHorseButton
 @onready var _flap_button: ActionButton = %DragonFlapButton
 @onready var _land_button: ActionButton = %DragonLandButton
 @onready var _roar_button: ActionButton = %DragonRoarButton
-var _driving := false
+var _driving := false   # montado a cavalo
 var _dragon: Dragon = null
 var _weapon_kind := 0
 
@@ -66,9 +67,10 @@ func _ready() -> void:
 	Events.weapon_state_changed.connect(_on_weapon_state_changed)
 	_on_weapon_state_changed(ItemData.WeaponKind.NONE, "", false)
 	Events.player_movement_state_changed.connect(_on_player_movement_state_changed)
-	Events.vehicle_changed.connect(_on_vehicle_changed)
+	Events.horse_changed.connect(_on_horse_changed)
 	Events.aim_changed.connect(func(on: bool) -> void: _aim_button.highlighted = on)
-	for b in [_gas_button, _brake_button, _handbrake_button, _flap_button, _land_button, _roar_button]:
+	Events.lock_changed.connect(func(t: Node) -> void: _lock_button.highlighted = t != null)
+	for b in [_flap_button, _land_button, _roar_button, _reload_button, _aim_button, _block_button, _lock_button]:
 		b.visible = false
 	Events.dragon_changed.connect(_on_dragon_changed)
 	get_viewport().size_changed.connect(_apply_safe_area)
@@ -183,12 +185,15 @@ func _on_interaction_target_changed(verb: String, target_name: String) -> void:
 ## Botões de arma só aparecem quando fazem sentido.
 func _on_weapon_state_changed(kind: int, _ammo: String, _has_weapons: bool) -> void:
 	_weapon_kind = kind
-	if _driving:
+	if _driving or _dragon:
 		return
+	var melee := kind == ItemData.WeaponKind.MELEE
 	_set_button_visible(_attack_button, kind != ItemData.WeaponKind.NONE)
 	_attack_button.label = "Atirar" if kind == ItemData.WeaponKind.PISTOL else "Atacar"
 	_set_button_visible(_reload_button, kind == ItemData.WeaponKind.PISTOL)
 	_set_button_visible(_aim_button, kind == ItemData.WeaponKind.PISTOL)
+	_set_button_visible(_block_button, melee)
+	_set_button_visible(_lock_button, melee)
 
 
 func _set_button_visible(button: ActionButton, value: bool) -> void:
@@ -202,20 +207,17 @@ func _set_button_visible(button: ActionButton, value: bool) -> void:
 				_button_fingers.erase(finger)
 
 
-## Dirigindo: some tudo que é de quem está a pé e aparecem os pedais e o freio de mão.
-## O joystick vira o volante (e também acelera/freia, para quem preferir um dedo só).
-func _on_vehicle_changed(vehicle: Node) -> void:
-	_driving = vehicle != null
-	for b in [_jump_button, _crouch_button, _sprint_button]:
-		_set_button_visible(b, not _driving)
+## A cavalo: "Correr" vira Galopar, "Pular" vira Empinar; somem os botões de luta a pé.
+func _on_horse_changed(horse: Node) -> void:
+	_driving = horse != null
+	_set_button_visible(_crouch_button, not _driving)
+	_set_button_visible(_horse_button, not _driving)
+	_set_button_visible(_dodge_button, not _driving)
+	_sprint_button.label = "Galopar" if _driving else "Correr"
+	_jump_button.label = "Empinar" if _driving else "Pular"
 	if _driving:
-		_set_button_visible(_alt_button, false)
-	for b in [_gas_button, _brake_button, _handbrake_button]:
-		_set_button_visible(b, _driving)
-	if _driving:
-		_set_button_visible(_attack_button, false)
-		_set_button_visible(_reload_button, false)
-		_set_button_visible(_aim_button, false)
+		for b in [_alt_button, _attack_button, _reload_button, _aim_button, _block_button, _lock_button]:
+			_set_button_visible(b, false)
 	else:
 		_on_weapon_state_changed(_weapon_kind, "", false)
 
@@ -224,7 +226,7 @@ func _on_vehicle_changed(vehicle: Node) -> void:
 func _on_dragon_changed(dragon: Node) -> void:
 	_dragon = dragon as Dragon
 	var riding := _dragon != null
-	for b in [_jump_button, _crouch_button, _sprint_button]:
+	for b in [_jump_button, _crouch_button, _sprint_button, _dodge_button, _horse_button]:
 		_set_button_visible(b, not riding)
 	for b in [_flap_button, _roar_button]:
 		_set_button_visible(b, riding)
@@ -234,6 +236,8 @@ func _on_dragon_changed(dragon: Node) -> void:
 		_set_button_visible(_attack_button, false)
 		_set_button_visible(_reload_button, false)
 		_set_button_visible(_aim_button, false)
+		_set_button_visible(_block_button, false)
+		_set_button_visible(_lock_button, false)
 	else:
 		_on_weapon_state_changed(_weapon_kind, "", false)
 

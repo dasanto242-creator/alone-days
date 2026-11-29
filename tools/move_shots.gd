@@ -11,8 +11,8 @@ func _ready() -> void:
 	var visual := player.get_node("Visual") as Node3D
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://build/screenshots"))
 	await _wait(20)
-	world.get_node("ZombieSpawner").process_mode = Node.PROCESS_MODE_DISABLED
-	for z in get_tree().get_nodes_in_group("zombies"):
+	world.get_node("BanditCamp").process_mode = Node.PROCESS_MODE_DISABLED
+	for z in get_tree().get_nodes_in_group("bandits"):
 		z.free()
 	# muro alto de 2,2 m
 	await _place(player, rig, Vector3(16.5, 0.05, 5.4), 0.0, 60.0, -6.0)

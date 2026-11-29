@@ -6,8 +6,8 @@
 [resource]
 script = ExtResource("2_rb3w3")
 id = &"backpack"
-display_name = "Mochila de lona"
-description = "Mochila resistente. Aumenta muito o que você consegue carregar."
+display_name = "Bolsa de viagem"
+description = "Bolsa de couro com alças. Aumenta muito o que você consegue carregar."
 icon = ExtResource("1_lb64i")
 category = 3
 weight = 1.2
@@ -16,4 +16,4 @@ equip_slot = 1
 capacity_bonus = 16.0
 world_shape = 2
 world_size = Vector3(0.36, 0.46, 0.2)
-world_color = Color(0.3, 0.27, 0.2, 1)
+world_color = Color(0.33, 0.22, 0.13, 1)

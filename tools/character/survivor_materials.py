@@ -29,16 +29,30 @@ Z_GARMENTS = {
     "Boots": (lin((0.18, 0.14, 0.1)), 0.6, "leather", 120.0, 0.7, 512),
 }
 
+# Medieval: gibão acolchoado (o "Jacket"), túnica de linho, calça de lã, botas e capuz de couro,
+# bolsa de viagem de couro.
 GARMENTS = {
     #           cor base               rugosidade  padrão   escala  sujeira  textura
-    "Jacket": (lin((0.33, 0.36, 0.24)), 0.85, "canvas", 900.0, 0.35, 1024),
-    "Shirt": (lin((0.24, 0.24, 0.25)), 0.9, "cotton", 600.0, 0.2, 512),
-    "Pants": (lin((0.25, 0.27, 0.3)), 0.85, "twill", 700.0, 0.35, 1024),
-    "Boots": (lin((0.2, 0.15, 0.11)), 0.55, "leather", 120.0, 0.4, 512),
-    "Beanie": (lin((0.2, 0.2, 0.2)), 0.95, "knit", 160.0, 0.15, 512),
-    "Backpack": (lin((0.4, 0.36, 0.27)), 0.85, "canvas", 800.0, 0.45, 1024),
+    "Jacket": (lin((0.36, 0.29, 0.2)), 0.85, "quilted", 26.0, 0.35, 1024),
+    "Shirt": (lin((0.58, 0.53, 0.43)), 0.9, "cotton", 600.0, 0.25, 512),
+    "Pants": (lin((0.24, 0.2, 0.16)), 0.88, "twill", 500.0, 0.4, 1024),
+    "Boots": (lin((0.2, 0.13, 0.08)), 0.6, "leather", 120.0, 0.45, 512),
+    "Beanie": (lin((0.26, 0.18, 0.12)), 0.7, "leather", 150.0, 0.2, 512),
+    "Backpack": (lin((0.33, 0.22, 0.13)), 0.65, "leather", 140.0, 0.4, 1024),
     "Holster": (lin((0.14, 0.11, 0.08)), 0.55, "leather", 150.0, 0.2, 256),
 }
+BANDIT = False
+# Bandido: gibão vermelho-escuro surrado, capuz preto, calça escura
+B_GARMENTS = {
+    "Jacket": (lin((0.3, 0.09, 0.07)), 0.85, "quilted", 22.0, 0.55, 1024),
+    "Shirt": (lin((0.32, 0.29, 0.24)), 0.9, "cotton", 600.0, 0.5, 512),
+    "Pants": (lin((0.13, 0.12, 0.11)), 0.88, "twill", 500.0, 0.55, 1024),
+    "Boots": (lin((0.14, 0.1, 0.07)), 0.6, "leather", 120.0, 0.55, 512),
+    "Beanie": (lin((0.08, 0.075, 0.07)), 0.9, "knit", 160.0, 0.35, 512),
+    "Backpack": (lin((0.33, 0.22, 0.13)), 0.65, "leather", 140.0, 0.4, 512),
+    "Holster": (lin((0.14, 0.11, 0.08)), 0.55, "leather", 150.0, 0.2, 256),
+}
+B_SKIN = lin((0.55, 0.39, 0.29))
 
 
 # ---------------------------------------------------------------- pele
@@ -55,7 +69,7 @@ def paint_skin_features(body, used, base, skel, joint):
     for li, vi in enumerate(used):
         co = body.data.vertices[li].co
         w = raw.get(vi, {})
-        color = Vector(Z_SKIN if ZOMBIE else SKIN)
+        color = Vector(Z_SKIN if ZOMBIE else (B_SKIN if BANDIT else SKIN))
         lips = sum(x for b, x in w.items() if b.startswith("oris"))
         stubble = w.get("jaw", 0.0) + w.get("special04", 0.0) * 0.5
         brow = 0.0
@@ -172,6 +186,17 @@ def _pattern(nt, kind, scale):
         h = _wave(nt, vec, scale, "X", "SAW", 2.0)
     elif kind == "leather":
         h = _noise(nt, vec, scale, 8.0, 0.7)
+    elif kind == "quilted":
+        # gibão acolchoado: losangos costurados (duas diagonais) estufados entre as costuras
+        a = _wave(nt, vec, scale, "DIAGONAL")
+        sep = nt.nodes.new("ShaderNodeSeparateXYZ")
+        nt.links.new(vec, sep.inputs[0])
+        comb = nt.nodes.new("ShaderNodeCombineXYZ")
+        nt.links.new(_math(nt, "MULTIPLY", sep.outputs["X"], -1.0), comb.inputs[0])
+        nt.links.new(sep.outputs["Y"], comb.inputs[1])
+        nt.links.new(sep.outputs["Z"], comb.inputs[2])
+        b2 = _wave(nt, comb.outputs[0], scale, "DIAGONAL")
+        h = _math(nt, "MULTIPLY", a, b2)
     else:  # cotton
         h = _noise(nt, vec, scale, 4.0, 0.5)
     return h, h
@@ -312,9 +337,9 @@ def apply_all(meshes, base, region):
         elif name == "Eyes":
             _build_eyes(mat)
         else:
-            color, rough, kind, scale, dirt, size = (Z_GARMENTS if ZOMBIE else GARMENTS)[name]
+            color, rough, kind, scale, dirt, size = (Z_GARMENTS if ZOMBIE else B_GARMENTS if BANDIT else GARMENTS)[name]
             _smart_uv(ob)
-            nt, _ = _build_fabric(mat, color, rough, kind, scale, dirt, zipper=(name == "Jacket"))
+            nt, _ = _build_fabric(mat, color, rough, kind, scale, dirt, zipper=False)
             _bake(ob, nt, size, name.lower(), rough)
         for poly in ob.data.polygons:
             poly.use_smooth = True

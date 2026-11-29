@@ -6,7 +6,7 @@ func _ready() -> void:
 	add_child(world)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://build/screenshots"))
 	await _wait(5)
-	world.get_node("ZombieSpawner").process_mode = Node.PROCESS_MODE_DISABLED
+	world.get_node("BanditCamp").process_mode = Node.PROCESS_MODE_DISABLED
 	var hud := world.find_child("HUD", true, false) as CanvasLayer
 	if hud:
 		hud.visible = false

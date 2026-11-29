@@ -69,7 +69,7 @@ class Builder:
         self._finish_part(vs, mat, bevel)
         return vs
 
-    def lathe(self, profile, mat, segments=16, axis_rot=None, offset=Vector()):
+    def lathe(self, profile, mat, segments=16, axis_rot=None, offset=Vector(), cap=True):
         """profile: lista de (raio, z). Gira em torno de Z."""
         rings = []
         for r, z in profile:
@@ -86,7 +86,7 @@ class Builder:
             for i in range(segments):
                 j = (i + 1) % segments
                 self.bm.faces.new((a[i], a[j], b[j], b[i]))
-        for ring, flip in ((rings[0], True), (rings[-1], False)):
+        for ring, flip in ((rings[0], True), (rings[-1], False)) if cap else ():
             f = self.bm.faces.new(list(reversed(ring)) if flip else ring)
         self.bm.normal_update()
         self._finish_part(allv, mat)
@@ -300,6 +300,94 @@ def ammo_box():
     return b.build()
 
 
+def sword():
+    """Espada de mão (arming sword): pomo, punho de couro, guarda reta, lâmina de 76 cm com sulco.
+    Origem = centro do punho; +Z = lâmina; +Y = um dos fios (frente do golpe)."""
+    steel = material("Lamina", (0.62, 0.63, 0.66), 0.22, 1.0)
+    dark_steel = material("AcoEscuro", (0.25, 0.25, 0.27), 0.4, 1.0)
+    leather = material("PunhoCouro", (0.22, 0.13, 0.07), 0.75)
+    brass = material("Latao", (0.55, 0.42, 0.2), 0.35, 1.0)
+    b = Builder("Sword")
+    b.lathe([(0.0, -0.105), (0.02, -0.1), (0.026, -0.088), (0.022, -0.072), (0.011, -0.066)], brass, 16)  # pomo
+    b.lathe([(0.013, -0.068), (0.0145, -0.04), (0.0155, 0.0), (0.0145, 0.04), (0.013, 0.062)], leather, 12)  # punho
+    for k in range(5):  # tiras de couro enroladas (relevo)
+        b.lathe([(0.0158, -0.05 + k * 0.025), (0.0165, -0.045 + k * 0.025), (0.0158, -0.04 + k * 0.025)], leather, 12)
+    b.box((0, 0, 0.072), (0.024, 0.22, 0.02), dark_steel, 0.004)          # guarda
+    b.box((0, 0.11, 0.075), (0.026, 0.02, 0.028), dark_steel, 0.006)
+    b.box((0, -0.11, 0.075), (0.026, 0.02, 0.028), dark_steel, 0.006)
+    # lâmina: losango achatado que afina até a ponta
+    rows = []
+    n_rows = 9
+    for i in range(n_rows + 1):
+        t = i / n_rows
+        z = 0.082 + t * 0.76
+        half_w = 0.024 * (1 - t) ** 0.6 + 0.0015 if i < n_rows else 0.0005
+        th = 0.0045 * (1 - t * 0.7)
+        if i == n_rows:
+            z += 0.015
+        ring = [b.bm.verts.new((0, half_w, z)), b.bm.verts.new((th, 0, z)),
+                b.bm.verts.new((0, -half_w, z)), b.bm.verts.new((-th, 0, z))]
+        rows.append(ring)
+    verts = [v for r in rows for v in r]
+    for a, c in zip(rows, rows[1:]):
+        for k in range(4):
+            j = (k + 1) % 4
+            b.bm.faces.new((a[k], a[j], c[j], c[k]))
+    b.bm.faces.new(list(reversed(rows[0])))
+    b.bm.faces.new(rows[-1])
+    b._finish_part(verts, steel)
+    for f in {f for v in verts for f in v.link_faces}:
+        f.smooth = False
+    b.box((0.0042, 0, 0.32), (0.0012, 0.006, 0.42), dark_steel, 0.0)      # sulco (fuller) dos dois lados
+    b.box((-0.0042, 0, 0.32), (0.0012, 0.006, 0.42), dark_steel, 0.0)
+    return b.build()
+
+
+def shield():
+    """Escudo redondo de madeira (tábuas), aro e umbo de ferro, alças de couro atrás.
+    Origem = antebraço (alças); +Y = frente do escudo; +Z = direção da mão."""
+    wood = material("TabuasEscudo", (0.42, 0.3, 0.18), 0.75)
+    paint = material("PinturaEscudo", (0.42, 0.12, 0.08), 0.8)
+    iron = material("FerroEscudo", (0.22, 0.22, 0.23), 0.5, 0.9)
+    leather = material("AlcaCouro", (0.2, 0.12, 0.07), 0.8)
+    b = Builder("Shield")
+    face_y = 0.075
+    rot = Matrix.Rotation(-math.pi / 2, 3, "X")   # lathe em Z -> disco virado para +Y
+    r = 0.38
+    geom = bmesh.ops.create_cone(b.bm, cap_ends=True, cap_tris=True, segments=36, radius1=r, radius2=r, depth=0.018)
+    disc = geom["verts"]
+    rot_disc = Matrix.Rotation(-math.pi / 2, 3, "X")
+    for v in disc:
+        v.co = rot_disc @ v.co + Vector((0, face_y - 0.003, 0))
+    b._finish_part(disc, wood)
+    # faixa pintada (cruz de cor) e juntas das tábuas
+    b.box((0, face_y + 0.0065, 0), (r * 1.9, 0.002, 0.14), paint, 0.0)
+    b.box((0, face_y + 0.0065, 0), (0.14, 0.002, r * 1.9), paint, 0.0)
+    for k in (-0.21, -0.07, 0.07, 0.21):
+        b.box((k, face_y + 0.0072, 0), (0.006, 0.002, 2 * math.sqrt(max(r * r - k * k, 0.0)) * 0.96), wood, 0.0)
+    # aro de ferro
+    b.lathe([(r - 0.012, -0.016), (r + 0.006, -0.016), (r + 0.008, 0.0), (r + 0.004, 0.006), (r - 0.012, 0.006)],
+            iron, 40, rot, Vector((0, face_y, 0)), cap=False)
+    # umbo (domo central) e rebites
+    b.lathe([(0.0, 0.0), (0.085, 0.0), (0.082, 0.012), (0.07, 0.04), (0.045, 0.062), (0.0, 0.07)], iron, 20, rot,
+            Vector((0, face_y + 0.004, 0)))
+    for k in range(10):
+        a = 2 * math.pi * k / 10
+        b.lathe([(0.0, 0.0), (0.009, 0.0), (0.006, 0.006), (0.0, 0.008)], iron, 8, rot,
+                Vector((math.cos(a) * (r - 0.035), face_y + 0.006, math.sin(a) * (r - 0.035))))
+    # alças atrás (antebraço passa por elas) e o pegador
+    b.box((0, face_y - 0.03, 0.0), (0.16, 0.012, 0.035), leather, 0.004)
+    b.box((0, face_y - 0.03, 0.17), (0.05, 0.03, 0.03), leather, 0.004)
+    b.box((0, 0.02, -0.08), (0.12, 0.012, 0.045), leather, 0.004)
+    b.box((0.07, 0.045, -0.08), (0.012, 0.05, 0.045), leather, 0.002)
+    b.box((-0.07, 0.045, -0.08), (0.012, 0.05, 0.045), leather, 0.002)
+    ob = b.build()
+    for poly in ob.data.polygons:   # faces planas da frente/trás sem suavização (sombreado limpo)
+        if abs(poly.normal.y) > 0.9:
+            poly.use_smooth = False
+    return ob
+
+
 # ---------------------------------------------------------------- exportação e ícones
 
 def export(ob, path):
@@ -359,6 +447,8 @@ def main():
         ("axe", axe, (1.0, -0.2, 0.15)),
         ("firewood", firewood, (0.8, -0.6, 0.6)),
         ("campfire", campfire, (0.8, -0.8, 0.9)),
+        ("sword", sword, (1.0, -0.2, 0.15)),
+        ("shield", shield, (0.25, 1.0, 0.2)),
     ]
     only = os.environ.get("ONLY")
     for name, fn, view in items:
@@ -369,7 +459,7 @@ def main():
         tris = sum(len(p.vertices) - 2 for p in ob.data.polygons)
         print(f"{name}: {tris} triângulos")
         export(ob, os.path.join(OUT, f"{name}.glb"))
-        if name in ("baseball_bat", "pipe_wrench", "axe"):
+        if name in ("baseball_bat", "pipe_wrench", "axe", "sword"):
             ob.rotation_euler = (math.radians(-50), 0, 0)  # na diagonal, fica melhor no ícone
             bpy.context.view_layer.update()
         render_icon(ob, os.path.abspath(os.path.join(ICONS, f"{name}.png")), view)

@@ -7,7 +7,8 @@ func _ready() -> void:
 	var path := args[0] if args.size() > 0 else "res://assets/models/survivor/survivor.glb"
 	var prefix := args[1] if args.size() > 1 else "model"
 	var anim_name := args[2] if args.size() > 2 else ""
-	_close = args.size() > 3 and args[3] == "close"
+	_close = args.size() > 3 and args[3] in ["close", "sword"]
+	_sword = args.size() > 3 and args[3] == "sword"
 
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
@@ -60,6 +61,7 @@ func _ready() -> void:
 
 
 var _close := false
+var _sword := false
 
 
 ## Captura 6 quadros da animação, de lado e de frente.
@@ -75,7 +77,12 @@ func _anim_sheet(model: Node3D, player: AnimationPlayer, anim_name: String, pref
 	if _close:
 		# garrafa de teste na mão direita (eixo +Y = polegar), para conferir a orientação
 		var hand := model.find_child("Socket_Hand_R", true, false) as Node3D
-		if hand:
+		if hand and _sword:
+			hand.add_child((load("res://assets/models/weapons/sword.glb") as PackedScene).instantiate())
+			var sh := model.find_child("Socket_Shield", true, false) as Node3D
+			if sh:
+				sh.add_child((load("res://assets/models/weapons/shield.glb") as PackedScene).instantiate())
+		elif hand:
 			var bottle := MeshInstance3D.new()
 			var cyl := CylinderMesh.new()
 			cyl.top_radius = 0.02

@@ -346,6 +346,33 @@ def snow(n=512):
     save("snow_normal", normal_map(fine * 0.5 + mid * 0.5, 1.5))
 
 
+def horse_hair(w=256, h=512):
+    """Mechas de crina/cauda (pretas com brilho castanho), transparentes entre os fios."""
+    rng = np.random.default_rng(121)
+    alpha = np.zeros((h, w))
+    shade = np.zeros((h, w))
+    for _ in range(520):
+        x0 = rng.uniform(0, w)
+        ln = rng.uniform(0.55, 1.0) * h
+        wav = rng.uniform(2, 9)
+        ph = rng.uniform(0, 6.28)
+        v = rng.uniform(0.3, 1.0)
+        wd = rng.uniform(0.6, 1.6)
+        for y in range(int(ln)):
+            t = y / h
+            x = x0 + np.sin(t * wav + ph) * 6 + t * rng.normal(0, 0.05)
+            r = wd * (1 - 0.6 * y / ln)
+            lo, hi = int(max(x - r - 1, 0)), int(min(x + r + 2, w))
+            if lo >= hi:
+                continue
+            xx = np.arange(lo, hi)
+            m = np.clip(r + 0.5 - np.abs(xx - x), 0, 1) * (1 - (y / ln) ** 4)
+            alpha[y, lo:hi] = np.maximum(alpha[y, lo:hi], m)
+            shade[y, lo:hi] = np.where(m > 0.3, v, shade[y, lo:hi])
+    c = mix(col((0.025, 0.02, 0.018)), col((0.16, 0.1, 0.07)), shade)
+    save("horse_hair", c, alpha)
+
+
 def noise_maps(n=512):
     """Ruído suave para as nuvens e para variar a cor do terreno em grande escala."""
     a = fbm(n, 2.1, 111)
@@ -368,3 +395,4 @@ if __name__ == "__main__":
     grass_blades()
     snow()
     noise_maps()
+    horse_hair()

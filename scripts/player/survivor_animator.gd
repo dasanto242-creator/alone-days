@@ -32,13 +32,20 @@ const LOOPING: Array[StringName] = [&"idle", &"walk", &"run", &"sprint", &"crouc
 	&"hold_melee", &"hold_pistol", &"hold_item", &"walk_back", &"walk_left", &"walk_right", &"run_back", &"run_left",
 	&"run_right", &"crouch_walk_back", &"crouch_walk_left", &"crouch_walk_right", &"walk_aim", &"walk_aim_back",
 	&"walk_aim_left", &"walk_aim_right", &"fall", &"aim_pistol", &"drive", &"drive_left", &"drive_right",
-	&"ride", &"ride_left", &"ride_right"]
+	&"ride", &"ride_left", &"ride_right", &"hold_sword", &"block", &"horse_ride", &"horse_trot", &"horse_canter",
+	&"horse_gallop", &"horse_ride_left", &"horse_ride_right"]
 const LANDS: Array[StringName] = [&"land", &"land_hard"]
 const AIR: Array[StringName] = [&"jump", &"jump_run", &"fall"]
-const HOLDS: Array[StringName] = [&"hold_melee", &"hold_pistol", &"hold_item", &"aim_pistol"]
-const ACTIONS: Array[StringName] = [&"attack_melee", &"fire_pistol", &"reload_pistol", &"fire_pistol_aim"]
+const HOLDS: Array[StringName] = [&"hold_melee", &"hold_pistol", &"hold_item", &"aim_pistol", &"hold_sword", &"block"]
+const ACTIONS: Array[StringName] = [&"attack_melee", &"fire_pistol", &"reload_pistol", &"fire_pistol_aim",
+	&"draw_sword", &"sheathe_sword"]
+## Usos que começam/terminam com o corpo teletransportado (assento da montaria): sem mistura.
+const SNAP_USES: Array[StringName] = [&"mount_dragon", &"dismount_dragon", &"horse_mount", &"horse_dismount"]
+## Corpo inteiro, rápidos (entram em 0,05 s): golpes, defesa, esquiva e reações.
+const COMBAT: Array[StringName] = [&"sw_atk1", &"sw_atk2", &"sw_atk3", &"sw_atk4", &"sw_heavy", &"sw_riposte",
+	&"sw_parry", &"sw_block_hit", &"sw_stagger", &"hit_light", &"hit_heavy", &"dodge_roll", &"dodge_back"]
 const USES: Array[StringName] = [&"drink", &"eat", &"pickup", &"vault", &"climb", &"mantle_low", &"climb_high",
-	&"car_enter", &"car_exit", &"trunk_open", &"trunk_close", &"build_fire", &"mount_dragon", &"dismount_dragon"]
+	&"build_fire", &"mount_dragon", &"dismount_dragon", &"horse_mount", &"horse_dismount"]
 const UPPER_BONES := ["spine02", "spine01", "neck", "head", "jaw", "clavicle", "shoulder", "upperarm",
 	"lowerarm", "wrist", "finger"]
 const ACTION_BONES := ["spine04", "spine03"]
@@ -91,7 +98,8 @@ func _ready() -> void:
 			g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if _holster:
 		_holster.visible = false
-	for socket in ["Socket_Hand_R", "Socket_Back", "Socket_Back_Pack", "Socket_Holster"]:
+	for socket in ["Socket_Hand_R", "Socket_Back", "Socket_Back_Pack", "Socket_Holster", "Socket_Shield",
+			"Socket_Back_Shield", "Socket_Hip_L"]:
 		_sockets[socket] = _model.find_child(socket, true, false)
 	for anim_name in LOOPING:
 		if _anim.has_animation(anim_name):
@@ -227,7 +235,7 @@ func set_wielded(slot: int, inventory: Inventory) -> void:
 	if slot < 0 and _held_prop != null:
 		_tree.set("parameters/hold_kind/transition_request", "hold_item")
 	elif slot == ItemData.Slot.MELEE:
-		_tree.set("parameters/hold_kind/transition_request", "hold_melee")
+		_tree.set("parameters/hold_kind/transition_request", "block" if _guard else "hold_sword")
 	elif slot == ItemData.Slot.SIDEARM:
 		_tree.set("parameters/hold_kind/transition_request", "aim_pistol" if _aim else "hold_pistol")
 	_refresh_weapons(inventory)
@@ -247,6 +255,57 @@ func is_aiming() -> bool:
 	return _aim
 
 
+## Defesa: escudo alto (só tronco e braços; dá para andar defendendo).
+var _guard := false
+
+
+func set_guard(on: bool) -> void:
+	_guard = on
+	if _wielded == ItemData.Slot.MELEE:
+		_tree.set("parameters/hold_kind/transition_request", "block" if on else "hold_sword")
+
+
+## Golpe, esquiva ou reação de corpo inteiro. Devolve a duração (s) já com a velocidade.
+func play_combat(anim_name: StringName, speed := 1.0) -> float:
+	if _dead or not _anim.has_animation(anim_name):
+		return 0.0
+	_tree.set("parameters/combat_speed/scale", speed)
+	_tree.set("parameters/combat_kind/transition_request", String(anim_name))
+	_tree.set("parameters/combat/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+	_combat_anim = anim_name
+	return _anim.get_animation(anim_name).length / speed
+
+
+var _combat_anim: StringName = &""
+
+
+func stop_combat() -> void:
+	_tree.set("parameters/combat/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
+
+
+func is_in_combat_anim() -> bool:
+	return bool(_tree.get("parameters/combat/active"))
+
+
+func combat_animation() -> StringName:
+	return _combat_anim if is_in_combat_anim() else &""
+
+
+## Montado a cavalo: pose do cavaleiro conforme o andamento (0 passo, 1 trote, 2 meio-galope,
+## 3 galope em pé nos estribos) e um sobe-e-desce do trote "postado" (procedural).
+func set_riding_horse(on: bool) -> void:
+	_tree.set("parameters/seat_kind/transition_request", "horse" if on else "drive")
+	set_driving(on)
+	if not on:
+		_model.position.y = 0.0
+
+
+func set_horse_gait(gait: float, post := 0.0, lean := 0.0) -> void:
+	_tree.set("parameters/horse_space/blend_position", clampf(gait, 0.0, 3.0))
+	_model.basis = Basis(Vector3(0, 0, 1), lean) * _model_basis
+	_model.position.y = post
+
+
 ## Golpe, disparo ou recarga (só tronco e braços; as pernas continuam).
 func play_action(action: StringName) -> void:
 	if _dead:
@@ -261,6 +320,11 @@ func play_use(anim_name: StringName, item: ItemData = null, show_from := 0.0, sh
 	if _dead or not _anim.has_animation(anim_name):
 		return 0.0
 	var length := _anim.get_animation(anim_name).length
+	# subir/descer de montaria: o corpo é posto direto no assento, então a animação entra sem
+	# mistura (senão aparece um instante "em pé em cima da sela")
+	var use_node := (_tree.tree_root as AnimationNodeBlendTree).get_node("use") as AnimationNodeOneShot
+	use_node.fadein_time = 0.0 if anim_name in SNAP_USES else 0.2
+	use_node.fadeout_time = 0.08 if anim_name in SNAP_USES else 0.3
 	_tree.set("parameters/use_kind/transition_request", String(anim_name))
 	_tree.set("parameters/use/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
 	if _prop:
@@ -429,7 +493,7 @@ func _set_loco(anim_name: StringName, force := false) -> void:
 
 
 func _refresh_weapons(inventory: Inventory) -> void:
-	for slot in [ItemData.Slot.MELEE, ItemData.Slot.SIDEARM]:
+	for slot in [ItemData.Slot.MELEE, ItemData.Slot.SIDEARM, ItemData.Slot.SHIELD]:
 		var stack := inventory.equipped(slot)
 		var id: StringName = stack.item_id if stack else &""
 		if _weapon_ids.get(slot, &"") != id:
@@ -449,13 +513,13 @@ func _refresh_weapons(inventory: Inventory) -> void:
 		if not _weapon_nodes.has(slot):
 			continue
 		var socket := "Socket_Hand_R"
-		if slot != _wielded:
+		if slot == ItemData.Slot.SHIELD:
+			socket = "Socket_Shield" if _wielded == ItemData.Slot.MELEE else "Socket_Back_Shield"
+		elif slot != _wielded:
 			if slot == ItemData.Slot.SIDEARM:
 				socket = "Socket_Holster"
-			elif _backpack and _backpack.visible:
-				socket = "Socket_Back_Pack"
 			else:
-				socket = "Socket_Back"
+				socket = "Socket_Hip_L"
 		var node := _weapon_nodes[slot] as Node3D
 		if _sockets.get(socket) and node.get_parent() != _sockets[socket]:
 			node.reparent(_sockets[socket], false)
@@ -491,6 +555,16 @@ func _build_tree() -> void:
 	bt.add_node("land", land)
 	bt.connect_node("land", 0, "action")
 	bt.connect_node("land", 1, "land_kind")
+	_transition(bt, "combat_kind", COMBAT, 0.0)
+	var cspeed := AnimationNodeTimeScale.new()
+	bt.add_node("combat_speed", cspeed)
+	bt.connect_node("combat_speed", 0, "combat_kind")
+	var combat := AnimationNodeOneShot.new()
+	combat.fadein_time = 0.05
+	combat.fadeout_time = 0.14
+	bt.add_node("combat", combat)
+	bt.connect_node("combat", 0, "land")
+	bt.connect_node("combat", 1, "combat_speed")
 	# sentado no carro: mistura de 3 poses pelo esterço (mãos acompanham o volante)
 	var drive := AnimationNodeBlendSpace1D.new()
 	drive.min_space = -1.0
@@ -499,7 +573,7 @@ func _build_tree() -> void:
 		if _anim.has_animation(pair[0]):
 			var a := AnimationNodeAnimation.new()
 			a.animation = pair[0]
-			drive.add_blend_point(a, pair[1])
+			drive.add_blend_point(a, pair[1], -1, String(pair[0]))
 	bt.add_node("drive_space", drive)
 	# montado no dragão: sentado de pernas abertas, inclina o corpo para dentro das curvas
 	var ride := AnimationNodeBlendSpace1D.new()
@@ -509,18 +583,30 @@ func _build_tree() -> void:
 		if _anim.has_animation(pair[0]):
 			var a := AnimationNodeAnimation.new()
 			a.animation = pair[0]
-			ride.add_blend_point(a, pair[1])
+			ride.add_blend_point(a, pair[1], -1, String(pair[0]))
 	bt.add_node("ride_space", ride)
+	# a cavalo: pose do cavaleiro pelo andamento
+	var horse := AnimationNodeBlendSpace1D.new()
+	horse.min_space = 0.0
+	horse.max_space = 3.0
+	for pair in [[&"horse_ride", 0.0], [&"horse_trot", 1.0], [&"horse_canter", 2.0], [&"horse_gallop", 3.0]]:
+		if _anim.has_animation(pair[0]):
+			var a := AnimationNodeAnimation.new()
+			a.animation = pair[0]
+			horse.add_blend_point(a, pair[1], -1, String(pair[0]))
+	bt.add_node("horse_space", horse)
 	var seat_kind := AnimationNodeTransition.new()
 	seat_kind.xfade_time = 0.0
 	seat_kind.add_input("drive")
 	seat_kind.add_input("ride")
+	seat_kind.add_input("horse")
 	bt.add_node("seat_kind", seat_kind)
 	bt.connect_node("seat_kind", 0, "drive_space")
 	bt.connect_node("seat_kind", 1, "ride_space")
+	bt.connect_node("seat_kind", 2, "horse_space")
 	var seat := AnimationNodeBlend2.new()
 	bt.add_node("seat", seat)
-	bt.connect_node("seat", 0, "land")
+	bt.connect_node("seat", 0, "combat")
 	bt.connect_node("seat", 1, "seat_kind")
 	_transition(bt, "use_kind", USES, 0.0)
 	var use := AnimationNodeOneShot.new()
@@ -540,6 +626,7 @@ func _build_tree() -> void:
 	_tree.set("parameters/loco_speed/scale", 1.0)
 	_tree.set("parameters/seat/blend_amount", 0.0)
 	var _unused := loco
+	_tree.set("parameters/combat_speed/scale", 1.0)
 
 
 func _transition(bt: AnimationNodeBlendTree, node_name: String, anims: Array[StringName], xfade: float) -> AnimationNodeTransition:
@@ -570,7 +657,7 @@ func _blend_space(points: Dictionary) -> AnimationNodeBlendSpace2D:
 			continue
 		var a := AnimationNodeAnimation.new()
 		a.animation = anim_name
-		bs.add_blend_point(a, points[anim_name])
+		bs.add_blend_point(a, points[anim_name], -1, String(anim_name))
 	bs.sync = true  # ciclos sincronizados: as pernas não "embaralham" na mistura
 	return bs
 

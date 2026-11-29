@@ -24,6 +24,8 @@ const HEAT_TEX := "res://assets/textures/fx/heat_noise.png"
 @export var warmth_radius := 3.2
 
 var fuel := 300.0
+## Fogueira de acampamento: nunca apaga sozinha.
+@export var endless := false
 var lit := true
 
 var _flames: GPUParticles3D
@@ -156,7 +158,7 @@ func is_burning() -> bool:
 func _process(delta: float) -> void:
 	_t += delta
 	if lit:
-		fuel = maxf(fuel - delta, 0.0)
+		fuel = max_fuel if endless else maxf(fuel - delta, 0.0)
 		if fuel <= 0.0:
 			lit = false
 	# intensidade: cheia com lenha, vai caindo no último minuto, brasa quando acaba
@@ -206,8 +208,8 @@ func _heat_effects(dt: float) -> void:
 			if not p.stats.is_dead:
 				p.take_hit(burn_damage * dt * _intensity, null)
 				Events.notify.emit("Você está se queimando!")
-		elif body is Zombie:
-			(body as Zombie).apply_damage(burn_damage * 2.0 * dt, self, body.global_position + Vector3.UP)
+		elif body.has_method("burn"):
+			body.burn(burn_damage * 2.0 * dt)
 	_warm_notice = maxf(_warm_notice - dt, 0.0)
 	var player := get_tree().get_first_node_in_group("player") as PlayerController
 	if player and not player.stats.is_dead:

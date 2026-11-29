@@ -202,6 +202,14 @@ func roar() -> void:
 	Sfx.play_3d(&"dragon_roar", global_transform * Vector3(0, 3.4, -5.0), 4.0, 0.03)
 
 
+func camera_center() -> Vector3:
+	return get_global_transform_interpolated() * CENTER + Vector3.UP * 2.6
+
+
+func camera_distance() -> float:
+	return 13.0
+
+
 func altitude() -> float:
 	return global_position.y - _ground_height()
 

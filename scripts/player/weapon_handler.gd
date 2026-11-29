@@ -1,8 +1,9 @@
 class_name WeaponHandler
 extends Node
-## Empunhar, atacar, atirar e recarregar. Fica como filho do Player.
-## Armas guardadas ficam no corpo (arma branca nas costas, pistola no coldre);
-## o botão "Arma" alterna entre mãos livres -> arma branca -> pistola.
+## Empunhar e guardar armas. Fica como filho do Player.
+## A espada fica na bainha, na cintura (lado esquerdo); o escudo nas costas. Ao empunhar, a mão
+## direita cruza o corpo e saca a espada, e o escudo vai para o braço esquerdo.
+## Os golpes da arma branca ficam no MeleeCombat (sequências, golpe forte, defesa, esquiva).
 
 const MELEE_HIT_DELAY := 0.33   # momento do golpe dentro da animação (s)
 const RELOAD_TIME := 1.2
@@ -126,12 +127,37 @@ func cycle_weapon() -> void:
 			return
 
 
-func set_wielded(slot: int) -> void:
+## Sacar/guardar a espada: a arma só troca de lugar (bainha <-> mão) no quadro em que a mão
+## chega no cabo.
+const DRAW_SWAP := 0.27
+const SHEATHE_SWAP := 0.42
+
+
+func set_wielded(slot: int, animate := true) -> void:
+	var old := wielded_slot
+	if slot == old:
+		return
 	wielded_slot = slot
 	if aiming and slot != ItemData.Slot.SIDEARM:
 		set_aiming(false)
-	_player.face_camera = slot != -1  # postura de combate: corpo acompanha a câmera
-	_player.animator().set_wielded(slot, _player.inventory)
+	_player.face_camera = slot == ItemData.Slot.SIDEARM  # pistola: corpo acompanha a câmera
+	var anim_ok := animate and not _player.is_busy() and not _player.in_vehicle() and _player.dragon == null
+	if anim_ok and slot == ItemData.Slot.MELEE:
+		_player.animator().play_action(&"draw_sword")
+		_busy = 0.45
+		Sfx.play_3d(&"sword_draw", _player.global_position + Vector3.UP * 1.0)
+		get_tree().create_timer(DRAW_SWAP, false).timeout.connect(func() -> void:
+			if wielded_slot == slot:
+				_player.animator().set_wielded(slot, _player.inventory))
+	elif anim_ok and old == ItemData.Slot.MELEE and slot == -1:
+		_player.animator().play_action(&"sheathe_sword")
+		_busy = 0.5
+		get_tree().create_timer(SHEATHE_SWAP, false).timeout.connect(func() -> void:
+			if wielded_slot == -1:
+				_player.animator().set_wielded(-1, _player.inventory)
+				Sfx.play_3d(&"sword_draw", _player.global_position + Vector3.UP * 1.0, -6.0))
+	else:
+		_player.animator().set_wielded(slot, _player.inventory)
 	_emit_state()
 
 
@@ -140,7 +166,8 @@ func attack() -> void:
 	if d == null or _cooldown > 0.0 or _busy > 0.0 or _player.is_busy():
 		return
 	if d.weapon_kind == ItemData.WeaponKind.MELEE:
-		_melee(d)
+		if _player.combat == null:
+			_melee(d)
 	elif d.weapon_kind == ItemData.WeaponKind.PISTOL:
 		_shoot(d)
 
@@ -213,7 +240,7 @@ func _wear(s: ItemStack, amount: float) -> void:
 	if s.durability <= 0.0:
 		Events.notify.emit("%s quebrou" % s.data().display_name)
 		_player.inventory.take_equipment(wielded_slot)
-		set_wielded(-1)
+		set_wielded(-1, false)
 
 
 # ---------------------------------------------------------------- tiro
@@ -255,7 +282,7 @@ func _shoot(d: ItemData) -> void:
 		var col: Object = hit.collider
 		if col is StaticBody3D or col is CSGShape3D:
 			ImpactEffect.spawn(_player.get_parent(), hit.position, hit.normal)
-		elif col is Node3D and not (col is Zombie):
+		elif col is Node3D and not col.has_method("receive_attack"):
 			var fx := ImpactEffect.spawn(_player.get_parent(), hit.position, hit.normal)
 			fx.reparent(col as Node3D)
 		if hit.collider.has_method("apply_damage"):
@@ -269,7 +296,7 @@ func _shoot(d: ItemData) -> void:
 func _on_inventory_changed() -> void:
 	# arma que estava na mão foi largada/desequipada
 	if wielded_slot >= 0 and _player.inventory.equipped(wielded_slot) == null:
-		set_wielded(-1)
+		set_wielded(-1, false)
 	else:
 		_player.animator().set_wielded(wielded_slot, _player.inventory)
 		_emit_state()

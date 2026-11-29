@@ -8,6 +8,7 @@ func _ready() -> void:
 	var anim_name := args[1] if args.size() > 1 else ""
 	var views := (args[2] if args.size() > 2 else "side,front,tq").split(",")
 	var count := int(args[3]) if args.size() > 3 else 6
+	var zoom := float(args[4]) if args.size() > 4 else 1.0
 	var env := Environment.new()
 	env.background_mode = Environment.BG_COLOR
 	env.background_color = Color(0.42, 0.46, 0.5)
@@ -59,6 +60,9 @@ func _ready() -> void:
 				cam.position = Vector3(3.2, 4.0, -7.2); cam.look_at(Vector3(0, 3.4, -5.0))
 			"back":
 				cam.position = Vector3(-7, 6.5, 9); cam.look_at(Vector3(0, 2.6, -1.5))
+		cam.position *= zoom
+		var look_to := cam.global_transform.basis.z * -1.0
+		cam.position.y = maxf(cam.position.y, 0.4)
 		for i in count:
 			if anim_name != "":
 				player.seek(length * float(i) / float(count), true)

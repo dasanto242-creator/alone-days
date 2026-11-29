@@ -5,18 +5,18 @@
 [sub_resource type="SphereShape3D" id="SphereShape3D_lih4b"]
 radius = 0.2
 
-[node name="CameraRig" type="Node3D" unique_id=959630620]
+[node name="CameraRig" type="Node3D" unique_id=153747039]
 script = ExtResource("1_asq2o")
 
-[node name="Yaw" type="Node3D" parent="." unique_id=1149386168]
+[node name="Yaw" type="Node3D" parent="." unique_id=1284947371]
 
-[node name="Pitch" type="Node3D" parent="Yaw" unique_id=924819930]
+[node name="Pitch" type="Node3D" parent="Yaw" unique_id=1748449628]
 
-[node name="SpringArm3D" type="SpringArm3D" parent="Yaw/Pitch" unique_id=1337055473]
+[node name="SpringArm3D" type="SpringArm3D" parent="Yaw/Pitch" unique_id=481346600]
 shape = SubResource("SphereShape3D_lih4b")
 spring_length = 3.6
 margin = 0.15
 
-[node name="Camera3D" type="Camera3D" parent="Yaw/Pitch/SpringArm3D" unique_id=1093818316]
+[node name="Camera3D" type="Camera3D" parent="Yaw/Pitch/SpringArm3D" unique_id=444291013]
 fov = 68.0
 far = 350.0

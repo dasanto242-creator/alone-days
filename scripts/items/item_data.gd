@@ -5,7 +5,7 @@ extends Resource
 ## arquivo — nenhum código novo é necessário.
 
 enum Category { FOOD, DRINK, MEDICAL, BACKPACK, CLOTHING, TOOL, WEAPON, AMMO, MISC }
-enum Slot { NONE, BACK, BODY, MELEE, SIDEARM }
+enum Slot { NONE, BACK, BODY, MELEE, SIDEARM, SHIELD }
 enum WeaponKind { NONE, MELEE, PISTOL }
 enum WorldShape { BOX, CYLINDER, BAG }
 

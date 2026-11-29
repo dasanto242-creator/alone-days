@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/shield.png" id="1_ashll"]
+[ext_resource type="PackedScene" path="res://assets/models/weapons/shield.glb" id="2_1j5af"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="3_g8qvh"]
+
+[resource]
+script = ExtResource("3_g8qvh")
+id = &"shield"
+display_name = "Escudo redondo"
+description = "Escudo de tábuas com aro e umbo de ferro. Defende e apara golpes."
+icon = ExtResource("1_ashll")
+category = 6
+weight = 3.5
+max_durability = 300.0
+equip_slot = 5
+model = ExtResource("2_1j5af")
+world_rotation = Vector3(-90, 0, 0)
+world_size = Vector3(0.76, 0.1, 0.76)
+world_color = Color(0.42, 0.3, 0.18, 1)

@@ -6,12 +6,12 @@
 [resource]
 script = ExtResource("2_j2ngf")
 id = &"cereal_bar"
-display_name = "Barra de cereal"
-description = "Leve e prática. Mata a fome por pouco tempo."
+display_name = "Carne seca"
+description = "Tira de carne salgada e seca ao sol. Leve e dura semanas."
 icon = ExtResource("1_32s02")
 category = 0
 max_stack = 6
 use_verb = "Comer"
 restore_food = 18.0
-world_size = Vector3(0.14, 0.03, 0.05)
-world_color = Color(0.72, 0.6, 0.35, 1)
+world_size = Vector3(0.14, 0.02, 0.05)
+world_color = Color(0.38, 0.16, 0.1, 1)

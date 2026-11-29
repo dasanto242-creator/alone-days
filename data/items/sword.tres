@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/sword.png" id="1_1ml53"]
+[ext_resource type="PackedScene" path="res://assets/models/weapons/sword.glb" id="2_ts0ls"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="3_kufg7"]
+
+[resource]
+script = ExtResource("3_kufg7")
+id = &"sword"
+display_name = "Espada"
+description = "Espada de mão com guarda reta. Rápida, equilibrada, mortal nas mãos certas."
+icon = ExtResource("1_1ml53")
+category = 6
+weight = 1.3
+max_durability = 400.0
+equip_slot = 3
+weapon_kind = 1
+damage = 26.0
+attack_range = 1.9
+attack_stamina = 11.0
+attack_cooldown = 0.5
+model = ExtResource("2_ts0ls")
+world_rotation = Vector3(90, 20, 0)
+world_size = Vector3(0.04, 0.22, 0.95)
+world_color = Color(0.6, 0.6, 0.62, 1)

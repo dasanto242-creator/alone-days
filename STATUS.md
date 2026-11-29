@@ -190,6 +190,44 @@
     segure **Bater asas** para ganhar velocidade/altura, **Pousar** (paira e pousa);
   - sons: batida de asa, vento que aumenta com a velocidade, rugido, passos pesados.
 
+## Ajustes de 29/11 — conceito medieval de ação (estilo Crimson Desert)
+O jogo virou fantasia medieval: sem carro, sem pistola e sem zumbis. Tudo o que já existia
+(cenário, casa, parkour, fogueira, machado, sobrevivência, dragão) continua.
+- **Espada e escudo** (modelos próprios): a espada fica na bainha, no quadril esquerdo, e o
+  escudo redondo pintado nas costas. Ao empunhar, a mão direita cruza o corpo e saca a espada
+  (a lâmina só sai da bainha quando a mão chega no cabo) e o escudo vai para o antebraço.
+- **Combate corpo a corpo** (`scripts/combat/melee_combat.gd`):
+  - Atacar: sequência de 4 golpes (diagonal, revés, vertical, estocada) no ritmo certo;
+    segurar Atacar = golpe forte carregado (quebra a defesa).
+  - Defender (segurar): escudo alto, anda de lado sem virar. Apertar Defender no instante do
+    golpe inimigo = **aparar**: faíscas, o inimigo cambaleia e o próximo ataque vira
+    contra-ataque (empurrão de escudo + estocada, dano triplo). Defesa gasta fôlego; sem
+    fôlego a guarda quebra.
+  - Esquivar: rolamento para o lado do joystick (invencível no meio) ou passo atrás.
+  - Travar: corpo e câmera presos no inimigo, andar vira rodear.
+  - O acerto segue o caminho real da lâmina a cada quadro (não uma esfera fixa); pausa curtinha
+    no impacto, tremor de câmera, sangue, faíscas e sons próprios (espada, escudo, aparar).
+  - 17 animações novas: guarda, defesa, 4 golpes, golpe forte, contra-ataque, aparar, defesa
+    atingida, cambalear, levar golpe leve/forte, rolamento, passo atrás, sacar e guardar.
+- **Bandidos** (`scripts/ai/bandit.gd`) no lugar dos zumbis: modelo próprio (gibão vermelho,
+  capuz), mesmo esqueleto e golpes do jogador. Ficam no acampamento (fogueira, barracas),
+  ouvem e veem, gritam e chamam os outros, sacam a espada, rodeiam a ~3 m, atacam em
+  sequências de 1 a 3 golpes (o golpe forte tem brilho vermelho de aviso), defendem, às vezes
+  aparam, recuam com passo atrás, cambaleiam quando você apara. Só dois atacam por vez.
+  Golpe pelas costas sem ser visto = dano dobrado. Às vezes deixam comida/atadura.
+- **Cavalos** (`scripts/mounts/horse.gd`, modelo próprio com sela, estribos, rédeas, crina e
+  cauda): 3 soltos no campo (baio, negro e alazão), pastam e andam sozinhos.
+  - Montar pelo lado esquerdo: pé no estribo, impulso, perna por cima da garupa, senta.
+  - Joystick aponta para onde ir; leve = passo, todo = trote; **Galopar** = meio-galope,
+    de novo = galope (gasta o fôlego do cavalo). Soltar freia (do galope ele derrapa).
+  - Patas na velocidade certa (sem patinar), som dos cascos em cada batida do andamento, corpo
+    acompanha a rampa e inclina na curva; o cavaleiro "posta" no trote, fica de pé nos estribos
+    no galope e inclina junto. **Empinar** parado. **Cavalo** (assobio) chama o mais próximo.
+- Itens viraram medievais (pão, carne seca, odre, maçã, atadura de linho, bolsa de viagem,
+  gibão acolchoado); estrada de terra; carroça quebrada no lugar do carro; muros de pedra.
+- Botões novos: Defender, Esquivar, Travar, Cavalo; a cavalo Correr vira Galopar e Pular vira
+  Empinar.
+
 ## Personagem 3D
 - Gerado no Blender por `tools/character/` (ver README lá). Base humana MakeHuman (CC0).
 - ~22 mil triângulos, 67 ossos, texturas próprias comprimidas para celular.
@@ -199,8 +237,7 @@
 
 ## Próximos passos
 2. Sistema de salvamento (inventário e atributos já são serializáveis).
-3. Etapa 3 — Infectados: variações de zumbi (roupas/corpos), navegação por NavMesh em mapas
-   grandes, sons (gemidos, passos), zumbis que quebram portas.
+3. Combate a cavalo (golpes montados), mais tipos de inimigo (arqueiro, chefe), NavMesh.
 
 ## Histórico de arquivos (Etapa 1)
 Todos novos: `project.godot`, `export_presets.cfg`, `icon.svg`, `.gitignore`,

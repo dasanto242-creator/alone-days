@@ -148,7 +148,7 @@ func make_materials() -> void:
 	surface_mat("wood_dark", "wood", 2.0, 0.8, Color(0.62, 0.55, 0.5))
 	surface_mat("roof", "roof", 2.2, 0.75)
 	surface_mat("concrete", "concrete", 3.0, 0.9, Color(0.78, 0.77, 0.74))
-	surface_mat("asphalt", "asphalt", 5.0, 0.85)
+	surface_mat("dirt_road", "dirt", 2.4, 0.96, Color(0.92, 0.84, 0.74))
 
 
 # ================================================================ terreno

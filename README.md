@@ -1,6 +1,7 @@
 # ALONE DAYS
 
-Jogo de sobrevivência em mundo aberto para Android, em terceira pessoa, feito no Godot 4.
+Jogo de ação e sobrevivência medieval em mundo aberto para Android, em terceira pessoa, feito no Godot 4
+(espada e escudo, bandidos, cavalos e dragão).
 
 ## Abrir e jogar no PC
 1. Baixe o **Godot 4.7.2 (versão padrão, não a .NET)** em godotengine.org. Não precisa instalar: é só descompactar e abrir.
@@ -10,7 +11,7 @@ Jogo de sobrevivência em mundo aberto para Android, em terceira pessoa, feito n
 Controles no PC (o mouse imita o dedo):
 - **Arrastar no lado esquerdo** da tela: joystick · **arrastar no lado direito**: câmera
 - Clicar nos botões redondos: Pular, Agachar, Correr, Interagir
-- Teclado: **W A S D** mover · **Shift** correr rápido · **C** agachar · **Espaço** pular / pular obstáculo / escalar · **E** interagir (Pegar, Beber, Comer) · **G** Guardar · **Tab/I** inventário · **Q** alternar arma · **1–4** barra de armas · **F** atacar/atirar · **R** recarregar · **Z** mirar (pistola) · Dragão: **E** montar/desmontar, **Espaço** voar/bater asas, **C** pousar, **R** rugir, **WASD** guiar
+- Teclado: **W A S D** mover · **Shift** correr rápido · **C** agachar · **Espaço** pular / pular obstáculo / escalar · **E** interagir (Pegar, Beber, Comer, Montar) · **G** Guardar · **Tab/I** inventário · **Q** sacar/guardar a espada · **1–4** barra de armas · **F** atacar (segure: golpe forte) · **V** defender (no tempo certo: aparar) · **Alt** esquivar · **T** travar alvo · **H** chamar o cavalo · Cavalo: **WASD** guia, **Shift** galopar, **Espaço** empinar · Dragão: **E** montar/desmontar, **Espaço** voar/bater asas, **C** pousar, **R** rugir, **WASD** guiar
 
 ## APK automático (GitHub)
 Cada envio para o GitHub roda os testes e gera o APK sozinho:
@@ -40,7 +41,8 @@ Atalho: com o celular ligado no cabo USB e a **Depuração USB** ativada, aparec
 Para criar um item novo: duplique um arquivo em `data/items/`, mude os valores e adicione-o em `data/item_catalog.tres`.
 - `scenes/` — cenas do jogo. `tools/` — ferramentas de desenvolvimento (não vão para o APK).
 
-Camadas de física: 1 world · 2 player · 3 interactable · 4 trigger.
+Camadas de física: 1 world · 2 player · 3 interactable · 4 trigger · 5 inimigos · 6 montarias.
+- `scripts/combat/` — **MeleeCombat** (golpes, defesa, aparar, esquiva, travar alvo). `scripts/ai/` — **Bandit**, **BanditCamp**. `scripts/mounts/` — **Horse**.
 
 ## Ferramentas (desenvolvimento)
 ```

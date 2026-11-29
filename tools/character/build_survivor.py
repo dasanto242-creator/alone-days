@@ -27,6 +27,9 @@ PREVIEW_ONLY = os.environ.get("PREVIEW_ONLY") == "1"
 # VARIANT=zombie gera o zumbi (mesmo esqueleto, corpo magro, roupa rasgada, sangue)
 ZOMBIE = os.environ.get("VARIANT") == "zombie"
 mats.ZOMBIE = ZOMBIE
+# VARIANT=bandit gera o bandido (mesmo esqueleto e animações, outro rosto/corpo, roupa escura)
+BANDIT = os.environ.get("VARIANT") == "bandit"
+mats.BANDIT = BANDIT
 
 # ---------------------------------------------------------------- forma do corpo
 # Homem adulto (~25-35 anos), atlético, ~1,80 m, traços miscigenados.
@@ -38,6 +41,16 @@ BODY_TARGETS = [
     ("macrodetails/asian-male-young.target", 0.2),
     ("macrodetails/height/male-young-averagemuscle-averageweight-maxheight.target", 0.05),
 ]
+
+if BANDIT:
+    # Homem mais pesado e mais velho, traços diferentes do herói
+    BODY_TARGETS = [
+        ("macrodetails/universal-male-old-maxmuscle-maxweight.target", 0.35),
+        ("macrodetails/universal-male-young-maxmuscle-averageweight.target", 0.45),
+        ("macrodetails/caucasian-male-young.target", 0.7),
+        ("macrodetails/african-male-young.target", 0.15),
+        ("macrodetails/asian-male-young.target", 0.15),
+    ]
 
 if ZOMBIE:
     # Homem magro, definhado
@@ -577,7 +590,8 @@ def build_backpack(arm, body, z_shift):
 
 # ---------------------------------------------------------------- pontos de fixação (armas)
 SOCKET_BONES = {"Socket_Hand_R": "wrist.R", "Socket_Back": "spine02", "Socket_Back_Pack": "spine02",
-                "Socket_Holster": "upperleg01.R"}
+                "Socket_Holster": "upperleg01.R", "Socket_Shield": "lowerarm02.L", "Socket_Back_Shield": "spine02",
+                "Socket_Hip_L": "pelvis.L"}
 
 
 def _frame(pos, fwd, up):
@@ -602,6 +616,13 @@ def socket_frames(arm, jacket):
     top = h("spine01").z + 0.1
     down_left = Vector((0.5, 0.0, -1.0))
     hip = h("upperleg01.R")
+    hip_l = h("upperleg01.L")
+    wr_l, el_l = h("wrist.L"), h("lowerarm01.L")
+    fore_l = (wr_l - el_l).normalized()
+    prox = (b["finger3-1.L"].tail_local - h("finger3-1.L")).normalized()
+    dist = (b["finger3-3.L"].tail_local - h("finger3-3.L")).normalized()
+    curl_l = dist - prox * dist.dot(prox)
+    back_l = -(curl_l - fore_l * curl_l.dot(fore_l)).normalized()
     return {
         "Socket_Hand_R": _frame(palm, wr - el, thumb),
         # arma branca presa na diagonal: cabo sobre o ombro direito, ponta em direção ao quadril esquerdo
@@ -610,6 +631,14 @@ def socket_frames(arm, jacket):
         # coldre na lateral da coxa direita: cano para baixo, topo do ferrolho para a frente
         "Socket_Holster": _frame(Vector((hip.x - 0.1, hip.y + 0.01, hip.z - 0.05)), Vector((0, 0, -1)),
                                  Vector((0, -1, 0))),
+        # escudo no antebraço esquerdo: face para o lado das costas da mão, topo para a mão
+        "Socket_Shield": _frame(el_l.lerp(wr_l, 0.5) + back_l * 0.045, back_l, fore_l),
+        # escudo pendurado nas costas (face para trás)
+        "Socket_Back_Shield": _frame(Vector((0.0, back_y + 0.05, h("spine02").z + 0.06)), Vector((0, 1, 0)),
+                                     Vector((0, 0, 1))),
+        # espada na bainha, quadril esquerdo: punho à frente e para cima, lâmina para baixo e para trás
+        "Socket_Hip_L": _frame(Vector((hip_l.x + 0.1, hip_l.y - 0.1, hip_l.z + 0.12)), Vector((0, -1, -0.2)),
+                               Vector((0.08, 0.5, -1.0))),
     }
 
 

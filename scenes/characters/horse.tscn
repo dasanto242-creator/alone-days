@@ -1,0 +1,41 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/mounts/horse.gd" id="1_46ivy"]
+[ext_resource type="PackedScene" path="res://assets/models/horse/horse.glb" id="2_wd1qk"]
+[ext_resource type="Script" path="res://scripts/mounts/horse_mount.gd" id="3_toq1k"]
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_k3062"]
+radius = 0.4
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_wpy4c"]
+radius = 0.42
+height = 2.3
+
+[sub_resource type="SphereShape3D" id="SphereShape3D_cg23r"]
+radius = 0.9
+
+[node name="Horse" type="CharacterBody3D" unique_id=1100954646]
+collision_layer = 32
+collision_mask = 49
+script = ExtResource("1_46ivy")
+
+[node name="FootShape" type="CollisionShape3D" parent="." unique_id=722495286]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.4, 0)
+shape = SubResource("SphereShape3D_k3062")
+
+[node name="BodyShape" type="CollisionShape3D" parent="." unique_id=1106308316]
+transform = Transform3D(1, 0, 0, 0, -4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 1.35, -0.05)
+shape = SubResource("CapsuleShape3D_wpy4c")
+
+[node name="Pivot" type="Node3D" parent="." unique_id=1622876524]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.35, 0)
+
+[node name="Model" parent="Pivot" unique_id=673435756 instance=ExtResource("2_wd1qk")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1.35, 0)
+
+[node name="MountArea" type="Area3D" parent="." unique_id=1841889549]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.8, 1, -0.3)
+script = ExtResource("3_toq1k")
+
+[node name="Shape" type="CollisionShape3D" parent="MountArea" unique_id=592393327]
+shape = SubResource("SphereShape3D_cg23r")

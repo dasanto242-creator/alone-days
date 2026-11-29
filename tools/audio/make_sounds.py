@@ -412,6 +412,72 @@ def dragon():
     save("dragon_step", thud, 0.8)
 
 
+def medieval():
+    """Espada, escudo e cavalo."""
+    # golpe cortando o ar: assobio que sobe e desce de tom
+    d = 0.45
+    n = int(d * SR)
+    t = t_axis(d)
+    sweep = bp(noise(d), 700, 5200) * np.sin(np.pi * np.clip(t / d, 0, 1)) ** 2.5
+    whistle = tone(900 + 1400 * np.sin(np.pi * t / d), d, "sine") * 0.06 * np.sin(np.pi * t / d) ** 4
+    save("sword_swing", sweep + whistle, 0.7)
+    # lâmina acertando carne: baque surdo + corte
+    d = 0.35
+    n = int(d * SR)
+    thud = lp(brown(d), 300) * env(n, 0.003, 0.12) * 2.5
+    slice_ = bp(noise(d), 1500, 6000) * env(n, 0.002, 0.06) * 0.8
+    wet = bp(noise(d), 300, 1200) * env(n, 0.01, 0.18) * 0.5
+    save("sword_hit", thud + slice_ + wet, 0.9)
+    # golpe no escudo: madeira + aro de ferro
+    d = 0.5
+    n = int(d * SR)
+    wood = bp(noise(d), 120, 900) * env(n, 0.002, 0.14) * 2.0
+    knock = sum(np.sin(2 * np.pi * f * t_axis(d)) * a for f, a in ((310, 0.4), (520, 0.25), (890, 0.15))) * env(n, 0.001, 0.2)
+    metal = sum(np.sin(2 * np.pi * f * t_axis(d)) * a for f, a in ((1850, 0.12), (2930, 0.08))) * env(n, 0.001, 0.3)
+    save("shield_block", wood + knock + metal, 0.9)
+    # aparar: aço com aço, toque brilhante e longo
+    d = 1.1
+    n = int(d * SR)
+    ring = sum(np.sin(2 * np.pi * f * t_axis(d) + ph) * a for f, a, ph in
+               ((2210, 0.5, 0), (3370, 0.35, 1), (5140, 0.25, 2), (6720, 0.15, 3), (1290, 0.2, 4))) * env(n, 0.001, 0.7)
+    clank = bp(noise(d), 2000, 9000) * env(n, 0.001, 0.03) * 0.9
+    save("parry", ring + clank, 0.9)
+    # sacar a espada: raspar de metal na bainha
+    d = 0.55
+    n = int(d * SR)
+    scrape = bp(noise(d), 2500, 8000) * (0.4 + 0.6 * np.abs(np.sin(2 * np.pi * 37 * t_axis(d)))) * env(n, 0.05, 0.45, 0.0, 2.0)
+    ting = np.sin(2 * np.pi * 3100 * t_axis(d)) * env(n, 0.001, 0.25) * 0.15
+    ting = np.concatenate([np.zeros(int(0.38 * SR)), ting[: n - int(0.38 * SR)]])
+    save("sword_draw", scrape + ting, 0.7)
+    # casco na terra
+    d = 0.25
+    n = int(d * SR)
+    hoof = lp(brown(d), 220) * env(n, 0.002, 0.07) * 2.4 + bp(noise(d), 600, 3000) * env(n, 0.002, 0.04) * 0.35
+    save("hoof", hoof, 0.8)
+    # bufada do cavalo (ar saindo pelas narinas, com vibração)
+    d = 0.9
+    n = int(d * SR)
+    t = t_axis(d)
+    flutter = 0.55 + 0.45 * np.sin(2 * np.pi * 34 * t)
+    snort = bp(noise(d), 200, 2600) * flutter * env(n, 0.04, 0.6, 0.0, 2.5)
+    save("horse_snort", snort, 0.75)
+    # relincho: voz aguda que sobe e desce em ondas
+    d = 1.6
+    bend = lambda tt: 1.0 + 0.35 * np.sin(np.pi * np.clip(tt / d, 0, 1)) + 0.18 * np.sin(2 * np.pi * 9 * tt) * np.exp(-tt * 1.2)  # noqa: E731
+    v = voice(520, d, [(1100, 1.0), (2400, 0.6), (3600, 0.25)], rough=0.4, breath=0.4, jitter=0.12, bend=bend)
+    x = v * env(int(d * SR), 0.06, 1.3, 0.0, 2.0)
+    save("horse_neigh", x, 0.8)
+    # assobio para chamar o cavalo (dois tons)
+    d = 0.9
+    n = int(d * SR)
+    t = t_axis(d)
+    f = np.where(t < 0.35, 1900 + 400 * t / 0.35, 2600 - 300 * (t - 0.35))
+    ph = 2 * np.pi * np.cumsum(f) / SR
+    w = np.sin(ph) * (np.where(t < 0.33, 1.0, 0.0) + np.where(t > 0.42, 1.0, 0.0)) * env(n, 0.02, 0.85, 0.0, 1.5)
+    w += bp(noise(d), 1500, 4000) * 0.04
+    save("whistle", w, 0.6)
+
+
 def _save_raw(name, x, peak):
     """Salva sem fade (loops precisam emendar sem cortar o volume)."""
     x = norm(np.asarray(x, dtype=float), peak)
@@ -427,14 +493,11 @@ def _save_raw(name, x, peak):
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     footsteps()
-    gunshot()
-    gun_mech()
     melee()
     axe_and_tree()
-    zombie()
     player_sounds()
     consumables()
     world()
-    car()
     fire()
     dragon()
+    medieval()

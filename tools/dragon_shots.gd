@@ -34,8 +34,8 @@ func _ready() -> void:
 	var d := world.get_node("Dragon") as Dragon
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://build/screenshots"))
 	await _wait(10)
-	world.get_node("ZombieSpawner").process_mode = Node.PROCESS_MODE_DISABLED
-	for z in get_tree().get_nodes_in_group("zombies"):
+	world.get_node("BanditCamp").process_mode = Node.PROCESS_MODE_DISABLED
+	for z in get_tree().get_nodes_in_group("bandits"):
 		z.free()
 	player.global_position = d.mount_position() + d.global_transform.basis * Vector3(-2.0, 0, 0.5)
 	player.reset_physics_interpolation()

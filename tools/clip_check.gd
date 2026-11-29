@@ -16,9 +16,9 @@ func _ready() -> void:
 	add_child(world)
 	var player := world.get_node("Player") as PlayerController
 	await _frames(15)
-	for z in get_tree().get_nodes_in_group("zombies"):
+	for z in get_tree().get_nodes_in_group("bandits"):
 		z.free()
-	world.get_node("ZombieSpawner").process_mode = Node.PROCESS_MODE_DISABLED
+	world.get_node("BanditCamp").process_mode = Node.PROCESS_MODE_DISABLED
 	var cases := [
 		["vault (cerca 1,2 m)", Vector3(5.9, 0.05, 12.0), -PI / 2],
 		["mantle (bloco 0,8 m)", Vector3(16.5, 0.05, -10.6), PI],

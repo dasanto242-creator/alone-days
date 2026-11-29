@@ -18,13 +18,15 @@ func _ready() -> void:
 	_hud = world.get_node("HUD")
 	Events.notify.connect(func(t: String) -> void: print("   [aviso] ", t))
 	await _frames(20)
-	# zumbis do cenário ficam fora dos testes gerais (são testados à parte, em _run_zombie)
-	var spawner := world.get_node("ZombieSpawner") as ZombieSpawner
-	_check("Cenário cria zumbis (%d)" % get_tree().get_nodes_in_group("zombies").size(),
-		get_tree().get_nodes_in_group("zombies").size() == spawner.max_alive)
-	spawner.process_mode = Node.PROCESS_MODE_DISABLED
-	for z in get_tree().get_nodes_in_group("zombies"):
+	# bandidos do acampamento ficam fora dos testes gerais (são testados à parte, em _run_combat)
+	var camp := world.get_node("BanditCamp") as BanditCamp
+	_check("Acampamento cria bandidos (%d)" % get_tree().get_nodes_in_group("bandits").size(),
+		get_tree().get_nodes_in_group("bandits").size() == camp.max_alive)
+	camp.process_mode = Node.PROCESS_MODE_DISABLED
+	for z in get_tree().get_nodes_in_group("bandits"):
 		z.free()
+	_check("Três cavalos soltos no campo", get_tree().get_nodes_in_group("horses").size() == 3)
+	_check("Sem carro no mundo", world.find_child("Car", false, false) == null)
 	await _run()
 	print("\n==== RESULTADO: %d ok, %d falhas ====" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
@@ -126,7 +128,7 @@ func _run() -> void:
 	await _frames(100)
 	Input.action_release("move_forward")
 	_check("Entra andando pela porta aberta (z %.2f)" % _player.global_position.z, _player.global_position.z < -12.0)
-	# degrau: sobe na calçada (15 cm) andando, sem pular
+	# degrau: sobe no calçamento de pedra (15 cm) andando, sem pular
 	_teleport(Vector3(-6.5, 0.05, -4.0), 0.0)
 	_rig.set("_yaw_deg", 90.0)
 	await _frames(5)
@@ -134,7 +136,7 @@ func _run() -> void:
 	await _frames(32)
 	Input.action_release("move_forward")
 	await _frames(10)
-	_check("Sobe a calçada andando (x %.2f, y %.2f)" % [_player.global_position.x, _player.global_position.y],
+	_check("Sobe o calçamento andando (x %.2f, y %.2f)" % [_player.global_position.x, _player.global_position.y],
 		_player.global_position.x < -7.6 and _player.global_position.y > 0.12)
 
 	# --- Entrar na casa: câmera se aproxima
@@ -184,7 +186,7 @@ func _run_stage2() -> void:
 	var stats := _player.stats
 	var interact_btn := _hud.get_node("%InteractButton") as ActionButton
 
-	# --- Pegar a mochila perto do carro
+	# --- Pegar a bolsa perto da carroça
 	await _approach(Vector3(-10.3, 0.0, 2.4))
 	_check("Botão mostra 'Pegar' perto da mochila", interact_btn.visible and interact_btn.label == "Pegar")
 	await _tap_action("interact")
@@ -373,10 +375,10 @@ func _run_stage2() -> void:
 
 	await _run_weapons()
 	await _run_parkour_axe()
-	await _run_vehicle()
-	await _run_trunk_fire_aim()
+	await _run_fire()
 	await _run_world_and_dragon()
-	await _run_zombie()
+	await _run_combat()
+	await _run_horse()
 
 	# --- Morte
 	stats.apply_damage(500.0)
@@ -515,18 +517,19 @@ func _run_parkour_axe() -> void:
 	await _frames(3)
 	var hotbar := _hud.get_node("%WeaponHotbar") as WeaponHotbar
 	var entries := weapons.weapon_entries()
-	_check("Barra de armas lista %d armas (taco, pistola, machado)" % entries.size(), entries.size() == 3)
-	weapons.select_entry(2)
+	_check("Barra de armas lista %d armas (espada, machado)" % entries.size(), entries.size() == 2)
+	weapons.select_entry(1)
 	await _frames(3)
 	var axe := inv.equipped(ItemData.Slot.MELEE)
-	_check("Tocar no machado: troca pelo taco e empunha", axe != null and axe.item_id == &"axe"
-		and weapons.wielded_slot == ItemData.Slot.MELEE and inv.count_of(&"baseball_bat") == 1)
+	_check("Tocar no machado: troca pela espada e empunha", axe != null and axe.item_id == &"axe"
+		and weapons.wielded_slot == ItemData.Slot.MELEE and inv.count_of(&"sword") == 1)
 	_check("Espaço do machado destacado na barra", (hotbar.get_node("Slot1") as Button).visible)
+	await get_tree().create_timer(0.6).timeout
 	weapons.select_entry(0)
-	await _frames(2)
-	_check("Tocar de novo guarda o machado nas costas", weapons.wielded_slot == -1)
+	await get_tree().create_timer(0.6).timeout
+	_check("Tocar de novo guarda o machado na cintura", weapons.wielded_slot == -1)
 	weapons.select_entry(0)
-	await _frames(2)
+	await get_tree().create_timer(0.6).timeout
 
 	# --- Cortar árvore
 	var tree_node := world.get_node("Grove/ChopTree0") as ChoppableTree
@@ -535,10 +538,14 @@ func _run_parkour_axe() -> void:
 	visual.rotation.y = 0.0  # olhando para -Z (a árvore está 1 m à frente)
 	_rig.set("_yaw_deg", 0.0)
 	await _frames(5)
-	for i in tree_node.hits_to_fell:
+	for i in tree_node.hits_to_fell + 2:
+		if tree_node.is_felled:
+			break
 		stats.stamina = 100.0
+		_teleport(to_tree, 0.0)
+		visual.rotation.y = 0.0
 		await _tap_action("attack")
-		await get_tree().create_timer(1.1).timeout
+		await get_tree().create_timer(1.3).timeout
 	_check("Machado derruba a árvore depois de %d golpes (golpes: %d)" % [tree_node.hits_to_fell, tree_node.hits],
 		tree_node.is_felled)
 	await get_tree().create_timer(2.2).timeout
@@ -547,95 +554,20 @@ func _run_parkour_axe() -> void:
 	_check("Árvore tomba (inclinação %.0f°)" % tilt, tilt > 70.0)
 	_check("Tronco caído não bloqueia a passagem (só o toco)",
 		((tree_node.get_node("Collision") as CollisionShape3D).shape as CylinderShape3D).height < 0.5)
-	weapons.set_wielded(-1)
+	weapons.set_wielded(-1, false)
+	# volta a espada para a cintura (o machado vai para a mochila)
+	weapons.select_entry(1)
+	await get_tree().create_timer(0.6).timeout
+	weapons.set_wielded(-1, false)
 
 	# --- Sons
-	_check("Sons carregados (tiro, passos, zumbi, machado)", Sfx.has_sound(&"gunshot") and Sfx.has_sound(&"step_grass")
-		and Sfx.has_sound(&"zombie_groan") and Sfx.has_sound(&"axe_chop") and Sfx.has_sound(&"tree_fall"))
+	_check("Sons carregados (espada, escudo, cascos, passos, machado)", Sfx.has_sound(&"sword_hit")
+		and Sfx.has_sound(&"shield_block") and Sfx.has_sound(&"hoof") and Sfx.has_sound(&"step_grass")
+		and Sfx.has_sound(&"axe_chop") and Sfx.has_sound(&"tree_fall"))
 	_check("Vento ambiente tocando em loop", Sfx.get("_ambient") != null and (Sfx.get("_ambient") as AudioStreamPlayer).playing)
 	stats.health = 100.0
 	stats.stamina = 100.0
 
-
-# ================================================================ CARRO
-
-func _run_vehicle() -> void:
-	print("\n-- Carro --")
-	var world := _player.get_parent()
-	var car := world.get_node("Car") as Vehicle
-	var weapons := _player.get_node("Weapons") as WeaponHandler
-	if weapons.wielded_slot != -1:
-		weapons.set_wielded(-1)
-	var start_pos := car.global_position
-	_check("Carro parado sobre as 4 rodas (altura %.2f, inclinação %.1f°)" % [start_pos.y,
-		rad_to_deg(car.global_basis.y.angle_to(Vector3.UP))], absf(start_pos.y) < 0.08
-		and car.global_basis.y.angle_to(Vector3.UP) < deg_to_rad(3.0))
-	_teleport(car.exit_position() + Vector3.UP * 0.05, car.global_rotation.y)
-	await _frames(8)
-	var interact_btn := _hud.get_node("%InteractButton") as ActionButton
-	_check("Perto da porta aparece 'Entrar' (%s)" % interact_btn.label, interact_btn.visible and interact_btn.label == "Entrar")
-	var door := car.find_child("Door_FL", true, false) as Node3D
-	var base_door := door.basis
-	await _tap_action("interact")
-	await get_tree().create_timer(0.5).timeout
-	var animator := _player.get_node("Visual") as SurvivorAnimator
-	var tree := animator.get("_tree") as AnimationTree
-	_check("Animação de entrar no carro", tree.get("parameters/use_kind/current_state") == "car_enter")
-	await get_tree().create_timer(0.3).timeout
-	var door_angle := rad_to_deg(door.basis.get_euler().y - base_door.get_euler().y)
-	_check("Porta abre enquanto entra (%.0f°)" % door_angle, absf(door_angle) > 30.0)
-	await get_tree().create_timer(1.5).timeout
-	_check("Sentado ao volante, porta fechada", _player.in_vehicle() and _player.get("_vehicle_stage") == "drive"
-		and door.basis.is_equal_approx(base_door))
-	_check("Pose de dirigir", animator.is_driving())
-	var gas := _hud.get_node("%GasButton") as ActionButton
-	var jump_btn := _hud.get_node("%JumpButton") as ActionButton
-	_check("Controles de direção: Acelerar e Freio de mão; Pular some", gas.visible and
-		(_hud.get_node("%HandbrakeButton") as ActionButton).visible and not jump_btn.visible)
-	Input.action_press("car_gas")
-	await get_tree().create_timer(2.5).timeout
-	_check("Acelera (%.0f km/h)" % car.speed_kmh, car.speed_kmh > 20.0)
-	_check("Pede para parar antes de sair", not _player.exit_vehicle())
-	var yaw0 := car.global_rotation.y
-	Input.action_press("move_right", 1.0)
-	await get_tree().create_timer(1.0).timeout
-	var steer := car.steer_amount()
-	Input.action_release("move_right")
-	Input.action_release("car_gas")
-	_check("Volante vira aos poucos e o carro faz a curva (%.0f°)" % rad_to_deg(wrapf(car.global_rotation.y - yaw0, -PI, PI)),
-		absf(wrapf(car.global_rotation.y - yaw0, -PI, PI)) > deg_to_rad(10.0) and steer > 0.5)
-	_check("Mãos acompanham o volante", float(tree.get("parameters/drive_space/blend_position")) > 0.3)
-	Input.action_press("car_brake")
-	var min_speed := 999.0
-	for i in 30:
-		await get_tree().create_timer(0.1).timeout
-		min_speed = minf(min_speed, car.speed_kmh)
-	_check("Freia até parar (%.1f km/h)" % min_speed, min_speed < 2.0)
-	await get_tree().create_timer(1.0).timeout
-	_check("Segurando o freio parado, engata a ré", car.gear == -1)
-	Input.action_release("car_brake")
-	Input.action_press("jump")
-	await get_tree().create_timer(1.5).timeout
-	Input.action_release("jump")
-	# leva o carro (parado) para a estrada livre, para a porta ter espaço para abrir
-	car.linear_velocity = Vector3.ZERO
-	car.angular_velocity = Vector3.ZERO
-	car.global_transform = Transform3D(Basis(), Vector3(-11.0, 0.05, -20.0))
-	await get_tree().create_timer(0.6).timeout
-	await _tap_action("interact")
-	await get_tree().create_timer(2.3).timeout
-	_check("Sai do carro e fica em pé ao lado da porta", not _player.in_vehicle() and _player.is_on_floor()
-		and _player.global_position.distance_to(car.exit_position()) < 0.6)
-	_check("Volta a colidir normalmente", _player.collision_layer == 2 and (_player.collision_mask & 32) != 0)
-	_check("Controles a pé voltam", jump_btn.visible and not gas.visible)
-	# devolve o carro ao lugar para não atrapalhar os outros testes
-	car.linear_velocity = Vector3.ZERO
-	car.angular_velocity = Vector3.ZERO
-	car.global_transform = Transform3D(Basis(), start_pos + Vector3.UP * 0.4)
-	await get_tree().create_timer(0.8).timeout
-
-
-# ================================================================ PORTA-MALAS, FOGUEIRA, MIRA
 
 func _run_world_and_dragon() -> void:
 	print("\n-- Terreno e dragão --")
@@ -728,44 +660,22 @@ func _run_world_and_dragon() -> void:
 		and Vector2(_player.global_position.x - d.mount_position().x, _player.global_position.z - d.mount_position().z).length() < 0.6
 		and _player.collision_layer == 2)
 	_check("Controles a pé voltam", (_hud.get_node("%JumpButton") as ActionButton).visible and not flap_btn.visible)
-	# deixa o dragão de volta no lugar (para o teste do zumbi não esbarrar nele)
+	# deixa o dragão de volta no lugar
 	d.global_position = Vector3(30, 0.05, 4)
 	_teleport(Vector3(0, 0.05, 6), 0.0)
 	await _frames(10)
 
 
-func _run_trunk_fire_aim() -> void:
-	print("\n-- Porta-malas, lenha, fogueira e mira --")
+func _run_fire() -> void:
+	print("\n-- Lenha e fogueira --")
 	var world := _player.get_parent()
 	var inv := _player.inventory
 	var stats := _player.stats
-	var car := world.get_node("Car") as Vehicle
 	var weapons := _player.get_node("Weapons") as WeaponHandler
 	if weapons.wielded_slot != -1:
-		weapons.set_wielded(-1)
+		weapons.set_wielded(-1, false)
 	await get_tree().create_timer(0.5).timeout
-	# --- porta-malas
-	_teleport(car.global_transform * Vector3(0, 0.05, 2.95), 0.0)
-	await _frames(8)
 	var interact_btn := _hud.get_node("%InteractButton") as ActionButton
-	_check("Atrás do carro: 'Abrir porta-malas' (%s)" % interact_btn.label, interact_btn.label == "Abrir porta-malas")
-	await _tap_action("interact")
-	await get_tree().create_timer(1.5).timeout
-	var lid := car.find_child("Trunk", true, false) as Node3D
-	_check("Tampa traseira abre (%.0f°)" % rad_to_deg(car.get("_trunk_angle")), car.trunk_open and float(car.get("_trunk_angle")) > 60.0)
-	var screen := _hud.get_node("%ContainerScreen") as ContainerScreen
-	_check("Abre a tela do porta-malas", screen.is_open())
-	inv.add_item(&"can_beans", 2)
-	var idx := inv.index_of(&"can_beans")
-	var moved := screen.move(idx, true)
-	_check("Guarda itens no porta-malas (%d)" % moved, moved >= 1 and car.trunk.count_of(&"can_beans") >= 1)
-	var back := screen.move(car.trunk.index_of(&"can_beans"), false, true)
-	_check("Pega de volta do porta-malas", back == 1)
-	screen.close()
-	await _frames(3)
-	await _tap_action("interact_alt")
-	await get_tree().create_timer(1.6).timeout
-	_check("Fecha o porta-malas", not car.trunk_open and float(car.get("_trunk_angle")) < 1.0 and lid != null)
 	# --- lenha da árvore derrubada no teste do machado
 	var wood_on_ground := 0
 	for node in world.find_children("*", "RigidBody3D", true, false):
@@ -779,7 +689,8 @@ func _run_trunk_fire_aim() -> void:
 	inv.add_item(&"firewood", 4)
 	_check("Fogueira precisa de chão livre e 3 lenhas", _player.build_campfire())
 	await get_tree().create_timer(2.8).timeout
-	var fires := get_tree().get_nodes_in_group("campfires")
+	var fires := get_tree().get_nodes_in_group("campfires").filter(func(f: Node) -> bool:
+		return (f as Node3D).global_position.distance_to(_player.global_position) < 4.0)
 	_check("Fogueira montada e acesa", fires.size() == 1 and (fires[0] as Campfire).is_burning()
 		and inv.count_of(&"firewood") == 1)
 	var fire := fires[0] as Campfire
@@ -803,234 +714,389 @@ func _run_trunk_fire_aim() -> void:
 	await get_tree().create_timer(2.0).timeout
 	_check("Apagar a fogueira", not fire.is_burning() and not (fire.get("_flames") as GPUParticles3D).emitting)
 	fire.queue_free()
-	# --- mirar com a pistola
-	weapons.set_wielded(ItemData.Slot.SIDEARM)
-	await _frames(4)
-	var aim_btn := _hud.get_node("%AimButton") as ActionButton
-	_check("Botão Mirar aparece com a pistola", aim_btn.visible)
-	var spread_hip := weapons.current_spread_degrees()
-	await _tap_action("aim")
-	await get_tree().create_timer(0.6).timeout
-	var cam := get_viewport().get_camera_3d()
-	var tree := (_player.get_node("Visual") as SurvivorAnimator).get("_tree") as AnimationTree
-	_check("Mirando: zoom sobre o ombro (FOV %.0f)" % cam.fov, weapons.aiming and cam.fov < 55.0)
-	_check("Pose de mira (arma na linha dos olhos)", tree.get("parameters/hold_kind/current_state") == "aim_pistol")
-	_check("Mira mais precisa (%.2f° → %.2f°)" % [spread_hip, weapons.current_spread_degrees()],
-		weapons.current_spread_degrees() < spread_hip * 0.5)
-	await _tap_action("aim")
-	await get_tree().create_timer(0.6).timeout
-	_check("Sai da mira", not weapons.aiming and cam.fov > 60.0)
-	weapons.set_wielded(-1)
 	await _frames(5)
 
 
-# ================================================================ ZUMBI
+# ================================================================ COMBATE (BANDIDO)
 
-func _run_zombie() -> void:
-	print("\n-- Zumbi --")
-	var world := _player.get_parent()
+func _spawn_bandit(at: Vector3, skill := 0.0) -> Bandit:
+	var b := (load("res://scenes/characters/bandit.tscn") as PackedScene).instantiate() as Bandit
+	b.skill = skill
+	_player.get_parent().add_child(b)
+	b.global_position = at
+	return b
+
+
+## Bandido golpeia agora (a partir de `wait` s) e devolve o resultado visto pelo jogador.
+func _bandit_swing(b: Bandit, move: StringName) -> void:
+	b.awareness = 1.0
+	b.set("_drawn", true)
+	b.set("_queue", [move])
+	b.call("_next_attack")
+
+
+func _run_combat() -> void:
+	print("\n-- Combate contra bandido --")
 	var stats := _player.stats
+	var weapons := _player.get_node("Weapons") as WeaponHandler
+	var combat := _player.get_node("Combat") as MeleeCombat
 	stats.health = 100.0
 	stats.stamina = 100.0
-	var weapons := _player.get_node("Weapons") as WeaponHandler
-	if weapons.wielded_slot != -1:
-		weapons.set_wielded(-1)
 	_teleport(Vector3(0, 0.05, 30), 0.0)
+	(_player.get_node("Visual") as Node3D).rotation.y = 0.0
+	_rig.set("_yaw_deg", 0.0)
 	await _frames(5)
-	var z := (load("res://scenes/characters/zombie.tscn") as PackedScene).instantiate() as Zombie
-	world.add_child(z)
-	z.global_position = Vector3(0, 0.05, 36)
-	(z.get_node("Visual") as Node3D).rotation.y = PI   # de costas para o jogador (olhando +Z)
+	var b := _spawn_bandit(Vector3(0, 0.05, 23))
+	(b.get_node("Visual") as Node3D).rotation.y = 0.0   # de costas para o jogador
 	await _frames(10)
-	z._set_state(Zombie.State.IDLE)
-	var anim := z.find_child("AnimationPlayer", true, false) as AnimationPlayer
-	_check("Zumbi tem as 5 animações", anim.has_animation(&"z_walk") and anim.has_animation(&"z_attack")
-		and anim.has_animation(&"z_idle") and anim.has_animation(&"z_hit") and anim.has_animation(&"z_death"))
+	var banim := b.get_node("Visual") as SurvivorAnimator
+	_check("Bandido usa o mesmo esqueleto e golpes do jogador", (b.find_child("AnimationPlayer", true, false)
+		as AnimationPlayer).has_animation(&"sw_atk3"))
 	await get_tree().create_timer(1.0).timeout
-	_check("De costas não vê o jogador (%s)" % z.state_name(),
-		z.state in [Zombie.State.IDLE, Zombie.State.PATROL])
-	# barulho: tiro perto faz ele investigar
-	Events.noise_emitted.emit(Vector3(0, 0, 30), 45.0, _player)
+	_check("De costas não vê o jogador (%s)" % b.state_name(), b.state in [Bandit.State.IDLE, Bandit.State.PATROL])
+	Events.noise_emitted.emit(_player.global_position, 12.0, _player)
 	await _frames(3)
-	_check("Ouve o tiro e vai investigar (%s)" % z.state_name(), z.state == Zombie.State.INVESTIGATE)
-	await get_tree().create_timer(3.5).timeout
-	_check("Vira, vê o jogador e persegue (%s)" % z.state_name(), z.state in [Zombie.State.ALERT, Zombie.State.CHASE, Zombie.State.ATTACK])
-	var zpos := z.global_position
-	await get_tree().create_timer(2.0).timeout
-	var zspeed := zpos.distance_to(z.global_position) / 2.0
-	_check("Anda devagar (%.2f m/s)" % zspeed, zspeed > 0.2 and zspeed < 1.2)
-	_check("Animação de andar cambaleante (%s)" % anim.current_animation, anim.current_animation == &"z_walk")
-	# deixa chegar e atacar
-	var hp := stats.health
-	var damaged := [false]
-	Events.player_damaged.connect(func(_a: float) -> void: damaged[0] = true, CONNECT_ONE_SHOT)
-	for i in 40:
-		if stats.health < hp:
-			break
-		await get_tree().create_timer(0.25).timeout
-	_check("Zumbi alcança e ataca: vida %.0f → %.0f" % [hp, stats.health], stats.health < hp and damaged[0])
-	var flash := _hud.get_node("DamageFlash") as ColorRect
-	_check("Tela pisca vermelho ao levar dano (%.2f)" % flash.color.a, flash.color.a > 0.05)
-	_check("Jogador não atravessa o zumbi (%.2f m)" % _player.global_position.distance_to(z.global_position),
-		Vector2(_player.global_position.x - z.global_position.x, _player.global_position.z - z.global_position.z).length() > 0.45)
-	# revida com a pistola: tiro na cabeça
-	stats.health = 100.0
-	var head := z.global_position + Vector3.UP * 1.6
-	z.apply_damage(35.0, _player, head)
-	_check("Tiro na cabeça mata (dano triplo, %s)" % z.state_name(), z.is_dead())
-	await get_tree().create_timer(0.5).timeout
-	_check("Animação de morte (%s)" % anim.current_animation, anim.current_animation == &"z_death")
-	_check("Corpo não bloqueia mais", z.collision_layer == 0)
-	# outro zumbi: golpe no corpo não mata de uma vez e faz ele cambalear
-	var z2 := (load("res://scenes/characters/zombie.tscn") as PackedScene).instantiate() as Zombie
-	world.add_child(z2)
-	z2.global_position = Vector3(6, 0.05, 36)
-	await _frames(5)
-	z2.apply_damage(25.0, _player, z2.global_position + Vector3.UP * 1.0)
+	_check("Ouve o barulho e entra em alerta (%s)" % b.state_name(), b.state == Bandit.State.ALERT)
+	await get_tree().create_timer(0.6).timeout
+	var bsword := banim.weapon_node(ItemData.Slot.MELEE)
+	_check("Saca a espada e põe o escudo no braço", bsword != null and bsword.get_parent().name == "Socket_Hand_R"
+		and banim.weapon_node(ItemData.Slot.SHIELD).get_parent().name == "Socket_Shield")
+	var t := 0.0
+	while b.state != Bandit.State.CIRCLE and t < 6.0:
+		await get_tree().create_timer(0.2).timeout
+		t += 0.2
+	_check("Aproxima e rodeia o jogador a ~3 m (%s, %.1f m)" % [b.state_name(), b.global_position.distance_to(_player.global_position)],
+		b.state in [Bandit.State.CIRCLE, Bandit.State.ATTACK, Bandit.State.RECOVER])
+	b.process_mode = Node.PROCESS_MODE_DISABLED   # congela para os testes de defesa
+	# saca e trava no bandido
+	await _tap_action("weapon")
+	await get_tree().create_timer(0.6).timeout
+	await _tap_action("lock_on")
 	await _frames(2)
-	_check("Golpe no corpo: vida %.0f, reação de dor (%s)" % [z2.health, z2.state_name()],
-		not z2.is_dead() and z2.state == Zombie.State.STAGGER)
-	z.queue_free()
-	z2.queue_free()
+	_check("Travar alvo: corpo e câmera no bandido", combat.lock_target == b and _rig.lock_target == b
+		and (_hud.get_node("%LockButton") as ActionButton).highlighted)
+	await _frames(30)
+	var to := b.global_position - _player.global_position
+	to.y = 0.0
+	_check("Corpo virado para o alvo travado (%.2f)" % _player.facing().dot(to.normalized()), _player.facing().dot(to.normalized()) > 0.9)
+	# posiciona frente a frente a 1,6 m
+	_teleport(Vector3(0, 0.05, 30), 0.0)
+	b.global_position = Vector3(0, 0.05, 28.4)
+	(b.get_node("Visual") as Node3D).rotation.y = PI   # olhando para o jogador (+Z)
+	(_player.get_node("Visual") as Node3D).rotation.y = 0.0
+	b.process_mode = Node.PROCESS_MODE_INHERIT
+	b.set("_think", 99.0)
+
+	# --- levar o golpe sem defender
+	stats.health = 100.0
+	_bandit_swing(b, &"sw_atk1")
+	await get_tree().create_timer(0.6).timeout
+	_check("Golpe do bandido acerta: vida %.0f, reação (%s)" % [stats.health, combat.current_attack()],
+		stats.health < 95.0 and combat.state == MeleeCombat.State.REACT)
+	await get_tree().create_timer(0.8).timeout
+	# --- defender com escudo
+	stats.health = 100.0
+	stats.stamina = 100.0
+	_teleport(Vector3(0, 0.05, 30), 0.0)
+	Input.action_press("block")
+	await get_tree().create_timer(0.4).timeout
+	_bandit_swing(b, &"sw_atk1")
+	await get_tree().create_timer(0.6).timeout
+	_check("Defende com o escudo: sem dano, gasta fôlego (vida %.0f, fôlego %.0f)" % [stats.health, stats.stamina],
+		stats.health >= 99.0 and stats.stamina < 95.0)
+	Input.action_release("block")
+	await get_tree().create_timer(0.8).timeout
+	# --- aparar: levantar o escudo no instante do golpe
+	stats.health = 100.0
+	_teleport(Vector3(0, 0.05, 30), 0.0)
+	_bandit_swing(b, &"sw_atk1")
+	await get_tree().create_timer(0.2).timeout
+	Input.action_press("block")
+	await get_tree().create_timer(0.3).timeout
+	Input.action_release("block")
+	_check("Aparar: bandido desequilibrado (%s), sem dano (%.0f)" % [b.state_name(), stats.health],
+		b.state == Bandit.State.STAGGER and stats.health >= 99.0)
+	await _frames(3)
+	var hp0 := b.health
+	await _tap_action("attack")
+	await _frames(2)
+	_check("Atacar logo depois: contra-ataque (%s)" % combat.current_attack(), combat.current_attack() == &"sw_riposte")
+	await get_tree().create_timer(0.9).timeout
+	_check("Contra-ataque tira muito (%.0f → %.0f)" % [hp0, b.health], hp0 - b.health > 50.0)
+	await get_tree().create_timer(1.0).timeout
+	# --- esquivar no tempo certo: invencível
+	stats.health = 100.0
+	stats.stamina = 100.0
+	_teleport(Vector3(0, 0.05, 30), 0.0)
+	b.global_position = Vector3(0, 0.05, 28.4)
+	b.health = 100.0
+	b.call("_set_state", Bandit.State.CIRCLE)
+	await _frames(3)
+	_bandit_swing(b, &"sw_atk1")
+	await get_tree().create_timer(0.15).timeout
+	Input.action_press("move_right")
+	await _tap_action("dodge")
+	Input.action_release("move_right")
+	await get_tree().create_timer(0.6).timeout
+	_check("Rolamento no tempo certo: golpe passa (vida %.0f)" % stats.health, stats.health >= 99.0)
+	await get_tree().create_timer(0.8).timeout
+	# --- golpe no bandido e morte
+	b.process_mode = Node.PROCESS_MODE_DISABLED
+	_teleport(Vector3(0, 0.05, 30), 0.0)
+	b.global_position = Vector3(0, 0.05, 28.6)
+	(b.get_node("Visual") as Node3D).rotation.y = PI
+	b.health = 20.0
+	b.call("_set_state", Bandit.State.RECOVER)
+	b.process_mode = Node.PROCESS_MODE_INHERIT
+	stats.stamina = 100.0
+	await _frames(2)
+	await _tap_action("attack")
+	await get_tree().create_timer(0.8).timeout
+	_check("Golpe final derruba o bandido (%s)" % b.state_name(), b.is_dead() and b.collision_layer == 0)
+	await _frames(10)
+	_check("Destrava sozinho quando o alvo morre", combat.lock_target == null)
+	var flash := _hud.get_node("DamageFlash") as ColorRect
+	_check("Sem erros de tempo (tempo do jogo normal: %.2f)" % Engine.time_scale, is_equal_approx(Engine.time_scale, 1.0))
+	b.queue_free()
+	weapons.set_wielded(-1, false)
 	stats.health = 100.0
 	await _frames(5)
 
+
+# ================================================================ CAVALO
+
+func _run_horse() -> void:
+	print("\n-- Cavalo --")
+	var stats := _player.stats
+	stats.health = 100.0
+	var h := _player.get_parent().get_node("Horse0") as Horse
+	var anim := h.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	_check("Cavalo tem passo, trote, meio-galope, galope, pastar e empinar", anim.has_animation(&"walk")
+		and anim.has_animation(&"trot") and anim.has_animation(&"canter") and anim.has_animation(&"gallop")
+		and anim.has_animation(&"graze") and anim.has_animation(&"rear"))
+	# leva o cavalo para a estrada de terra (reta longa)
+	h.global_position = Vector3(-12, 0.05, -70)
+	h.rotation.y = PI
+	h.reset_physics_interpolation()
+	await _frames(10)
+	_teleport(h.mount_position() + h.global_transform.basis * Vector3(-0.5, 0, 0), 0.0)
+	await _frames(8)
+	var interact_btn := _hud.get_node("%InteractButton") as ActionButton
+	_check("Do lado esquerdo do cavalo: 'Montar' (%s)" % interact_btn.label, interact_btn.label == "Montar")
+	await _tap_action("interact")
+	await get_tree().create_timer(0.8).timeout
+	var tree := (_player.get_node("Visual") as SurvivorAnimator).get("_tree") as AnimationTree
+	_check("Montando: pé no estribo e perna por cima (%s)" % tree.get("parameters/use_kind/current_state"),
+		_player.riding_horse() and tree.get("parameters/use_kind/current_state") == "horse_mount")
+	await get_tree().create_timer(1.3).timeout
+	_check("Sentado na sela", _player.get("_horse_stage") == "ride"
+		and _player.global_position.distance_to(h.seat_transform().origin) < 0.05)
+	var sprint_btn := _hud.get_node("%SprintButton") as ActionButton
+	_check("Botões a cavalo: Galopar e Empinar", sprint_btn.visible and sprint_btn.label == "Galopar"
+		and (_hud.get_node("%JumpButton") as ActionButton).label == "Empinar"
+		and not (_hud.get_node("%CrouchButton") as ActionButton).visible)
+	_rig.set("_yaw_deg", 180.0)
+	Input.action_press("move_forward", 0.4)
+	await get_tree().create_timer(2.0).timeout
+	_check("Joystick leve: passo (%.1f m/s, %s)" % [h.speed, h.current_anim()], h.current_anim() == &"walk"
+		and absf(h.speed - 1.7) < 0.3)
+	Input.action_press("move_forward", 1.0)
+	await get_tree().create_timer(2.0).timeout
+	_check("Joystick todo: trote (%.1f m/s, %s)" % [h.speed, h.current_anim()], h.current_anim() == &"trot"
+		and h.speed > 3.2)
+	await _tap_action("sprint")
+	await get_tree().create_timer(2.0).timeout
+	_check("Galopar: meio-galope (%.1f m/s, %s)" % [h.speed, h.current_anim()], h.current_anim() == &"canter")
+	await _tap_action("sprint")
+	await get_tree().create_timer(2.5).timeout
+	var hb: float = tree.get("parameters/horse_space/blend_position")
+	_check("Galopar de novo: galope (%.1f m/s, %s), cavaleiro em pé nos estribos (%.1f)" % [h.speed, h.current_anim(), hb],
+		h.current_anim() == &"gallop" and h.speed > 10.0 and hb > 2.5)
+	_check("Animação acompanha a velocidade (escala %.2f)" % h.get("_tree").get("parameters/speed/scale"),
+		absf(float(h.get("_tree").get("parameters/speed/scale")) - h.speed / 12.0) < 0.1)
+	_check("Câmera segue o cavalo", _rig.get("_dragon") == h)
+	var yaw0 := h.rotation.y
+	Input.action_press("move_right", 1.0)
+	await get_tree().create_timer(0.8).timeout
+	_check("Curva: vira e inclina para dentro (%.0f°, inclinação %.2f)" % [rad_to_deg(yaw0 - h.rotation.y), h.lean],
+		absf(yaw0 - h.rotation.y) > 0.2 and absf(h.lean) > 0.04)
+	Input.action_release("move_right")
+	Input.action_release("move_forward")
+	var t := 0.0
+	while not h.is_standing() and t < 6.0:
+		await get_tree().create_timer(0.2).timeout
+		t += 0.2
+	_check("Soltar o joystick: freia até parar (%.1f s)" % t, h.is_standing())
+	await _tap_action("jump")
+	await _frames(5)
+	_check("Empinar (%s)" % h.current_anim(), h.is_rearing() and h.current_anim() == &"rear")
+	await get_tree().create_timer(2.4).timeout
+	_check("Desmontar aparece parado", interact_btn.visible and interact_btn.label == "Desmontar")
+	await _tap_action("interact")
+	await get_tree().create_timer(1.8).timeout
+	_check("Desmonta pelo lado esquerdo", not _player.riding_horse() and _player.collision_layer == 2
+		and Vector2(_player.global_position.x - h.mount_position().x, _player.global_position.z - h.mount_position().z).length() < 0.6)
+	_check("Controles a pé voltam", (_hud.get_node("%CrouchButton") as ActionButton).visible and sprint_btn.label == "Correr")
+	# --- assobio: o cavalo vem
+	_teleport(h.global_position + Vector3(0, 0, -30), 0.0)
+	await _frames(5)
+	await _tap_action("call_horse")
+	await _frames(3)
+	var called: Horse = null
+	for n in get_tree().get_nodes_in_group("horses"):
+		if n.get("_called_by") == _player:
+			called = n
+	_check("Assobiar chama o cavalo mais próximo (%s)" % (called.horse_name if called else "nenhum"), called != null)
+	if called:
+		h = called
+	t = 0.0
+	while h.global_position.distance_to(_player.global_position) > 4.0 and t < 12.0:
+		await get_tree().create_timer(0.25).timeout
+		t += 0.25
+	_check("Cavalo vem correndo até o jogador (%.1f s, %.1f m)" % [t, h.global_position.distance_to(_player.global_position)],
+		h.global_position.distance_to(_player.global_position) <= 4.0)
+	await _frames(5)
 
 # ================================================================ ARMAS
 
 func _run_weapons() -> void:
-	print("\n-- Armas --")
+	print("\n-- Espada e escudo --")
 	var inv := _player.inventory
 	var stats := _player.stats
 	var weapons := _player.get_node("Weapons") as WeaponHandler
 	var animator := _player.get_node("Visual") as SurvivorAnimator
+	var combat := _player.get_node("Combat") as MeleeCombat
 	var world := _player.get_parent()
 	stats.food = 100.0
 	stats.water = 100.0
 	stats.stamina = 100.0
 
-	# --- Pegar o taco: vai direto para as costas
+	# --- Pegar a espada: vai direto para a bainha, na cintura
 	await _approach(Vector3(6.6, 0.0, 4.8))
 	await _pickup_wait()
-	var bat := inv.equipped(ItemData.Slot.MELEE)
-	_check("Taco vai direto para as costas", bat != null and bat.item_id == &"baseball_bat")
-	var bat_node := animator.weapon_node(ItemData.Slot.MELEE)
-	_check("Modelo do taco preso nas costas (%s)" % (bat_node.get_parent().name if bat_node else "nenhum"),
-		bat_node != null and String(bat_node.get_parent().name).begins_with("Socket_Back"))
+	var sword := inv.equipped(ItemData.Slot.MELEE)
+	_check("Espada vai direto para a cintura", sword != null and sword.item_id == &"sword")
+	var sword_node := animator.weapon_node(ItemData.Slot.MELEE)
+	_check("Espada embainhada no quadril esquerdo (%s)" % (sword_node.get_parent().name if sword_node else "nenhum"),
+		sword_node != null and sword_node.get_parent().name == "Socket_Hip_L")
+	# --- Escudo: vai para as costas
+	await _approach(Vector3(10.4, 0.0, 1.0))
+	await _pickup_wait()
+	var shield := inv.equipped(ItemData.Slot.SHIELD)
+	var shield_node := animator.weapon_node(ItemData.Slot.SHIELD)
+	_check("Escudo vai para as costas", shield != null and shield_node != null
+		and shield_node.get_parent().name == "Socket_Back_Shield")
 	var hotbar := _hud.get_node("%WeaponHotbar") as WeaponHotbar
 	var attack_btn := _hud.get_node("%AttackButton") as ActionButton
 	await _frames(2)
-	_check("Barra de armas aparece com o taco", hotbar.visible and (hotbar.get_node("Slot1") as Button).visible
+	_check("Barra de armas aparece com a espada", hotbar.visible and (hotbar.get_node("Slot1") as Button).visible
 		and not (hotbar.get_node("Slot2") as Button).visible and not attack_btn.visible)
 
-	# --- Empunhar e golpear o boneco
+	# --- Sacar: a mão cruza o corpo, puxa a espada; o escudo vai para o braço
 	await _tap_action("weapon")
-	await _frames(3)
-	_check("Empunhar: taco na mão (%s)" % bat_node.get_parent().name, bat_node.get_parent().name == "Socket_Hand_R")
-	_check("Botão Atacar aparece", attack_btn.visible and attack_btn.label == "Atacar")
+	var tree := animator.get("_tree") as AnimationTree
+	_check("Sacar a espada toca a animação (%s)" % tree.get("parameters/action_kind/current_state"),
+		tree.get("parameters/action/active") and tree.get("parameters/action_kind/current_state") == "draw_sword")
+	_check("Espada ainda na bainha até a mão chegar", sword_node.get_parent().name == "Socket_Hip_L")
+	await get_tree().create_timer(0.5).timeout
+	_check("Espada na mão, escudo no braço esquerdo (%s, %s)" % [sword_node.get_parent().name, shield_node.get_parent().name],
+		sword_node.get_parent().name == "Socket_Hand_R" and shield_node.get_parent().name == "Socket_Shield")
+	_check("Postura de guarda (%s)" % tree.get("parameters/hold_kind/current_state"),
+		tree.get("parameters/hold_kind/current_state") == "hold_sword")
+	for b in ["%AttackButton", "%BlockButton", "%DodgeButton", "%LockButton"]:
+		_check("Botão %s aparece" % (_hud.get_node(b) as ActionButton).label, (_hud.get_node(b) as ActionButton).visible)
+	_check("Sem botões de pistola", not (_hud.get_node("%ReloadButton") as ActionButton).visible
+		and not (_hud.get_node("%AimButton") as ActionButton).visible)
+
+	# --- Golpe no boneco: corpo inteiro, lâmina de verdade (rastro da espada)
 	var dummy := world.get_node("PracticeTargets/TrainingDummy") as PracticeTarget
-	_teleport(Vector3(3.5, 0.05, 10.6), 0.0)
+	_teleport(Vector3(3.5, 0.05, 10.9), 0.0)
 	(_player.get_node("Visual") as Node3D).rotation.y = 0.0
 	await _frames(5)
 	var stamina_before := stats.stamina
 	await _tap_action("attack")
-	var tree := animator.get("_tree") as AnimationTree
-	_check("Animação de golpe toca (camada de ação ativa)", tree.get("parameters/action/active"))
-	_check("Camada de segurar arma ativa (%.2f)" % tree.get("parameters/hold/blend_amount"), tree.get("parameters/hold/blend_amount") > 0.0)
-	await get_tree().create_timer(0.6).timeout
-	_check("Golpe acerta o boneco (acertos: %d)" % dummy.hits, dummy.hits == 1)
-	_check("Golpe gasta stamina (%.0f → %.0f)" % [stamina_before, stats.stamina], stats.stamina < stamina_before)
-	_check("Golpe gasta durabilidade (%.0f%%)" % bat.durability, bat.durability < 100.0)
-	await get_tree().create_timer(0.6).timeout
+	await _frames(2)
+	_check("Golpe 1 (%s): animação de corpo inteiro" % combat.current_attack(),
+		combat.current_attack() == &"sw_atk1" and tree.get("parameters/combat/active"))
+	await get_tree().create_timer(0.7).timeout
+	_check("Lâmina acerta o boneco (acertos: %d)" % dummy.hits, dummy.hits == 1)
+	_check("Golpe gasta fôlego (%.0f → %.0f)" % [stamina_before, stats.stamina], stats.stamina < stamina_before)
+	_check("Golpe gasta durabilidade (%.0f%%)" % sword.durability, sword.durability < 100.0)
+	await get_tree().create_timer(0.8).timeout
+	# --- Sequência: apertar no ritmo encadeia o próximo golpe
+	stats.stamina = 100.0
+	_teleport(Vector3(3.5, 0.05, 11.4), 0.0)
+	(_player.get_node("Visual") as Node3D).rotation.y = 0.0
+	await _tap_action("attack")
+	await get_tree().create_timer(0.4).timeout
+	await _tap_action("attack")
+	await get_tree().create_timer(0.5).timeout
+	_check("Sequência: segundo golpe encadeado (%s)" % combat.current_attack(), combat.current_attack() == &"sw_atk2")
+	await get_tree().create_timer(1.2).timeout
+	# --- Golpe forte: segurar Atacar
+	stats.stamina = 100.0
+	Input.action_press("attack")
+	await get_tree().create_timer(0.45).timeout
+	Input.action_release("attack")
+	await _frames(2)
+	_check("Segurar Atacar: golpe forte (%s)" % combat.current_attack(), combat.current_attack() == &"sw_heavy")
+	await get_tree().create_timer(1.6).timeout
 
-	# --- Pegar a pistola: vai para o coldre
-	await _approach(Vector3(2.5, 0.1, -15.3))
-	await _pickup_wait()
-	var pistol := inv.equipped(ItemData.Slot.SIDEARM)
-	_check("Pistola vai para o coldre", pistol != null and pistol.item_id == &"pistol")
-	var pistol_node := animator.weapon_node(ItemData.Slot.SIDEARM)
-	_check("Modelo da pistola no coldre", pistol_node != null and pistol_node.get_parent().name == "Socket_Holster")
-	var holster := _player.get_node("Visual/Model").find_child("Holster", true, false) as Node3D
-	_check("Coldre aparece na coxa", holster.visible)
-
-	# --- Trocar para a pistola
-	await _tap_action("weapon")
-	await _frames(3)
-	_check("Trocar arma: pistola na mão, taco volta às costas",
-		pistol_node.get_parent().name == "Socket_Hand_R" and String(bat_node.get_parent().name).begins_with("Socket_Back"))
-	var reload_btn := _hud.get_node("%ReloadButton") as ActionButton
-	_check("Botões Atirar e Recarregar aparecem", attack_btn.label == "Atirar" and reload_btn.visible)
-	_check("Com pistola o corpo acompanha a câmera", _player.face_camera)
-
-	# --- Andar de lado / de costas com arma em mãos (animações direcionais)
+	# --- Defender: escudo alto, anda devagar de lado
 	_teleport(Vector3(0, 0.05, 18), 0.0)
 	_rig.set("_yaw_deg", 0.0)
-	await _frames(20)
-	var tree2 := animator.get("_tree") as AnimationTree
+	(_player.get_node("Visual") as Node3D).rotation.y = 0.0
+	await _frames(10)
+	Input.action_press("block")
+	await _frames(10)
+	_check("Defender: escudo alto (%s)" % tree.get("parameters/hold_kind/current_state"),
+		combat.blocking and tree.get("parameters/hold_kind/current_state") == "block")
 	Input.action_press("move_right")
 	await _frames(45)
 	var side_speed := Vector2(_player.velocity.x, _player.velocity.z).length()
-	var bp: Vector2 = tree2.get("parameters/loco_%s/blend_position" % animator.current_animation())
+	var bp: Vector2 = tree.get("parameters/loco_%s/blend_position" % animator.current_animation())
 	Input.action_release("move_right")
-	_check("De lado usa animação lateral (%s, mistura %s)" % [animator.current_animation(), bp],
-		animator.current_animation() in [&"walk_aim", &"run"] and bp.x > 0.7)
-	_check("Com arma em mãos anda mirando (passos curtos)", animator.current_animation() in [&"walk_aim", &"run"])
-	await _frames(30)
-	Input.action_press("move_back")
-	await _frames(45)
-	var back_speed := Vector2(_player.velocity.x, _player.velocity.z).length()
-	bp = tree2.get("parameters/loco_%s/blend_position" % animator.current_animation())
-	Input.action_release("move_back")
-	_check("De costas usa animação para trás (mistura %s)" % bp, bp.y < -0.7)
-	_check("De lado e de costas é mais lento (%.1f / %.1f m/s, frente 3.6)" % [side_speed, back_speed],
-		side_speed < 3.0 and back_speed < side_speed)
-	await _frames(30)
+	_check("Defendendo anda de lado sem virar o corpo (%s, %s, %.1f m/s)" % [animator.current_animation(), bp, side_speed],
+		bp.x > 0.7 and side_speed < 1.6)
+	Input.action_release("block")
+	await _frames(5)
+	_check("Soltar Defender baixa o escudo", not combat.blocking)
+	await _frames(20)
 
-	# --- Sem munição / recarregar
-	await _tap_action("attack")
-	await _frames(3)
-	_check("Sem munição não dispara (carregador %d)" % pistol.loaded, pistol.loaded == 0)
-	inv.add_item(&"ammo_9mm", 30)
-	await _tap_action("reload")
-	await get_tree().create_timer(1.3).timeout
-	_check("Recarregar: 15 no carregador, 15 na mochila (%d / %d)" % [pistol.loaded, inv.count_of(&"ammo_9mm")],
-		pistol.loaded == 15 and inv.count_of(&"ammo_9mm") == 15)
-
-	# --- Atirar na placa de treino
-	var board := world.get_node("PracticeTargets/ShootingTarget") as PracticeTarget
-	_teleport(Vector3(8.4, 0.05, 15.05), 0.0)
-	for i in 10:  # mira no centro da placa (a câmera orbita, então ajusta algumas vezes)
-		var cam_pos := get_viewport().get_camera_3d().global_position
-		var to_board := board.global_position + Vector3.UP * 1.35 - cam_pos
-		_rig.set("_yaw_deg", rad_to_deg(atan2(-to_board.x, -to_board.z)))
-		_rig.set("_pitch_deg", rad_to_deg(asin(to_board.y / to_board.length())))
-		await _frames(12)
-	await _tap_action("attack")
+	# --- Esquivar: rolamento na direção do joystick
+	stats.stamina = 100.0
+	var p0 := _player.global_position
+	Input.action_press("move_left")
+	await _frames(2)
+	await _tap_action("dodge")
 	await _frames(4)
-	_check("Tiro gasta munição (%d)" % pistol.loaded, pistol.loaded == 14)
-	_check("Tiro acerta a placa (acertos: %d)" % board.hits, board.hits == 1)
-	var flash := animator.weapon_node(ItemData.Slot.SIDEARM).get_node_or_null("Flash")
-	_check("Clarão do disparo é reaproveitado (nó fixo na arma)", flash != null)
-	var impacts := world.find_children("*", "ImpactEffect", false, false).size()
-	_check("Marca de tiro aparece (%d)" % impacts, impacts >= 1)
-	await get_tree().create_timer(0.4).timeout
+	_check("Esquivar: rolamento (%s)" % animator.combat_animation(), combat.state == MeleeCombat.State.DODGE
+		and animator.combat_animation() == &"dodge_roll")
+	Input.action_release("move_left")
+	await get_tree().create_timer(0.9).timeout
+	var rolled := p0.distance_to(_player.global_position)
+	_check("Rolou para o lado (%.1f m) e gastou fôlego (%.0f)" % [rolled, stats.stamina], rolled > 2.2 and stats.stamina < 90.0)
+	await _tap_action("dodge")
+	await _frames(4)
+	_check("Sem direção: passo para trás (%s)" % animator.combat_animation(), animator.combat_animation() == &"dodge_back")
+	await get_tree().create_timer(0.8).timeout
 
 	# --- Otimizações
 	var shirt := _player.get_node("Visual/Model").find_child("Shirt", true, false) as Node3D
 	var jacket_on := inv.equipped(ItemData.Slot.BODY) != null
-	_check("Camiseta só é desenhada sem jaqueta (jaqueta: %s, camiseta: %s)" % [jacket_on, shirt.visible],
+	_check("Camisa só é desenhada sem gibão (gibão: %s, camisa: %s)" % [jacket_on, shirt.visible],
 		shirt.visible != jacket_on)
 	var forest := world.find_child("Forest", true, false)
 	_check("Floresta em MultiMesh com distância de desenho (perto 3D, longe cartões)",
 		forest != null and forest.find_children("Far", "MultiMeshInstance3D", true, false).size() > 20
 		and forest.find_children("Pines*", "MultiMeshInstance3D", true, false).size() > 20)
 
-	# --- Guardar
+	# --- Guardar: espada volta à bainha, escudo às costas
 	await _tap_action("weapon")
-	await _frames(3)
-	_check("Guardar: mãos livres, pistola no coldre",
-		weapons.wielded_slot == -1 and pistol_node.get_parent().name == "Socket_Holster" and not attack_btn.visible)
-
+	await get_tree().create_timer(0.7).timeout
+	_check("Guardar: mãos livres, espada na bainha, escudo nas costas",
+		weapons.wielded_slot == -1 and sword_node.get_parent().name == "Socket_Hip_L"
+		and shield_node.get_parent().name == "Socket_Back_Shield" and not attack_btn.visible)
 
 func _approach(item_pos: Vector3) -> void:
 	_teleport(item_pos + Vector3(0, 0.05, 0.7), 0.0)

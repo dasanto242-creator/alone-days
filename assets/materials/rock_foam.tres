@@ -1,0 +1,10 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/rock_foam.gdshader" id="1_0i68e"]
+[ext_resource type="Texture2D" path="res://assets/textures/world/water_foam.png" id="2_t7xep"]
+
+[resource]
+render_priority = 1
+shader = ExtResource("1_0i68e")
+shader_parameter/foam_tex = ExtResource("2_t7xep")
+shader_parameter/foam_color = Color(0.86, 0.9, 0.9, 1)

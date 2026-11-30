@@ -386,6 +386,7 @@ func _run_stage2() -> void:
 	await _run_bow()
 	await _run_river_map_world()
 	await _run_places()
+	await _run_water()
 
 	# --- Morte
 	stats.apply_damage(500.0)
@@ -1026,6 +1027,62 @@ func _run_river_map_world() -> void:
 	d.global_position = Vector3(30, 0.05, 4)
 	_teleport(Vector3(0, 0.05, 6), 0.0)
 	await _frames(10)
+
+
+# ================================================================ ÁGUA
+
+func _run_water() -> void:
+	print("\n-- Água: ondas, respingos, flecha na água, margens --")
+	var world := _player.get_parent()
+	var river := world.find_child("River", true, false) as River
+	var mat := river.get("_water_mat") as ShaderMaterial
+	_check("Água com textura de ondulação e espuma", mat != null and mat.get_shader_parameter("normal_tex") != null
+		and mat.get_shader_parameter("foam_tex") != null)
+	var shore := world.find_child("RiverShore", true, false)
+	_check("Margens com juncos, seixos e pedras", shore != null
+		and shore.find_children("Reeds*", "MultiMeshInstance3D", true, false).size() > 10
+		and shore.find_children("Pebbles", "MultiMeshInstance3D", true, false).size() > 10
+		and shore.find_children("RockFoam", "MultiMeshInstance3D", true, false).size() > 0)
+	var s := river.sample_at(40.0)
+	# andando na água: ondas na superfície em volta das pernas
+	_teleport(Vector3(36.0, s.z - 0.3, s.y), 0.0)
+	(_player.get_node("Visual") as Node3D).rotation.y = deg_to_rad(-90.0)
+	_rig.set("_yaw_deg", -90.0)
+	await get_tree().create_timer(0.6).timeout
+	river.set("_ripples", [] as Array[Vector4])
+	Input.action_press("move_forward")
+	await get_tree().create_timer(1.2).timeout
+	var n_walk: int = (river.get("_ripples") as Array).size()
+	var fx_count := world.find_children("WaterFX", "", true, false).size()
+	Input.action_release("move_forward")
+	_check("Andando no rio: ondas em volta das pernas (%d)" % n_walk, n_walk >= 3
+		and int(mat.get_shader_parameter("ripple_count")) >= 3)
+	_check("Passos na água espirram (%d respingos)" % fx_count, fx_count >= 1)
+	# saindo da água: pinga
+	_teleport(Vector3(36.0, s.z + 0.6, s.y - s.w - 3.0), 0.0)
+	await get_tree().create_timer(0.5).timeout
+	var drip := _player.get_node_or_null("WaterDrip") as CPUParticles3D
+	_check("Saindo do rio: a roupa fica pingando", drip != null and drip.emitting)
+	# flecha na água: respingo, onda forte e afunda até o leito
+	river.set("_ripples", [] as Array[Vector4])
+	var target := Vector3(46.0, s.z, s.y)
+	var arrow := ArrowProjectile.fire(world, target + Vector3(-4.0, 3.0, 0.0), Vector3(16.0, -12.0, 0.0), 30.0, _player)
+	await get_tree().create_timer(0.5).timeout
+	var strong := (river.get("_ripples") as Array).filter(func(r: Vector4) -> bool: return r.w > 1.0)
+	_check("Flecha na água: anel de espuma e onda (%d)" % strong.size(), strong.size() >= 1
+		and is_instance_valid(arrow) and arrow.get("_in_water"))
+	await get_tree().create_timer(3.0).timeout
+	_check("Flecha afunda e crava no leito (y %.2f, nível %.2f)" % [arrow.global_position.y, s.z],
+		is_instance_valid(arrow) and arrow.get("_stuck") and arrow.global_position.y < s.z)
+	# queda dentro do rio
+	river.set("_ripples", [] as Array[Vector4])
+	_player.stats.health = 100.0
+	_teleport(Vector3(40.0, s.z + 2.2, s.y), 0.0)
+	await get_tree().create_timer(1.4).timeout
+	var big := (river.get("_ripples") as Array).filter(func(r: Vector4) -> bool: return r.w > 1.5)
+	_check("Pular no rio: coroa d'água e ondas fortes (%d)" % big.size(), big.size() >= 1)
+	_teleport(Vector3(0, 0.05, 6), 0.0)
+	await get_tree().create_timer(1.0).timeout
 
 
 # ================================================================ MAPA GRANDE, VILAS, LOJAS, BAÚS, CAVERNAS

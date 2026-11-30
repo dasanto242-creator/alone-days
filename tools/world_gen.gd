@@ -139,6 +139,11 @@ func river_half_width(x: float) -> float:
 	return 4.5 + 7.5 * exp(-pow((x - 150.0) / 32.0, 2.0)) + 1.2 * sin(x * 0.09)
 
 
+## Margem irregular: enseadas e prainhas (a linha d'água não fica reta).
+func bank_wobble(x: float, z: float) -> float:
+	return n_hills.get_noise_2d(x * 4.0, z * 4.0) * 1.4 + n_mount.get_noise_2d(x * 9.0, z * 9.0) * 0.5
+
+
 ## Distância (horizontal) até o meio do rio.
 func river_dist(x: float, z: float) -> float:
 	if x < RIVER_X0 - 20.0 or x > RIVER_X1 + 20.0:
@@ -158,7 +163,7 @@ func height(x: float, z: float) -> float:
 	var d := river_dist(x, z)
 	if d > 160.0:
 		return b
-	var w := river_half_width(x)
+	var w := river_half_width(x) + bank_wobble(x, z)
 	var wl := water_level(x)
 	if d < w:
 		var u := d / w
@@ -223,7 +228,7 @@ func normal(x: float, z: float) -> Vector3:
 
 
 func _cleared(x: float, z: float, margin := 0.0) -> bool:
-	if river_dist(x, z) < river_half_width(x) + 1.0 + margin:
+	if river_dist(x, z) < river_half_width(x) + 2.6 + margin:
 		return true
 	for i in PLACES.size():
 		if Vector2(x - PLACES[i][2], z - PLACES[i][3]).length() < float(PLACES[i][4]) + 4.0 + margin:
@@ -320,7 +325,15 @@ func make_materials() -> void:
 	_save_mat("bush", bush)
 	var water := ShaderMaterial.new()
 	water.shader = load("res://shaders/water.gdshader")
+	water.set_shader_parameter("normal_tex", _tex("water_normal"))
+	water.set_shader_parameter("foam_tex", _tex("water_foam"))
 	_save_mat("water", water)
+	var reeds := ShaderMaterial.new()
+	reeds.shader = load("res://shaders/grass.gdshader")
+	reeds.set_shader_parameter("fade_start", 45.0)
+	reeds.set_shader_parameter("fade_end", 60.0)
+	reeds.set_shader_parameter("wind_strength", 0.12)
+	_save_mat("reeds", reeds)
 	var bark := StandardMaterial3D.new()
 	bark.albedo_texture = _tex("bark_albedo")
 	bark.normal_enabled = true
@@ -337,6 +350,22 @@ func make_materials() -> void:
 
 
 # ================================================================ terreno
+
+## Cor de vértice do terreno perto do rio (o shader usa): r = cascalho/lama da margem,
+## g = molhado (escuro e brilhante), b = debaixo d'água (leito: cor esverdeada e luz dançando).
+func shore_color(x: float, z: float, h: float) -> Color:
+	var d := river_dist(x, z)
+	if d > 60.0:
+		return Color(0, 0, 0)
+	var wl := water_level(x)
+	var above := h - wl
+	var w := river_half_width(x)
+	var band := 1.8 + 2.6 * (n_forest.get_noise_2d(x * 2.0, z * 2.0) * 0.5 + 0.5)
+	var gravel := clampf(1.0 - (d - w) / band, 0.0, 1.0) * clampf(1.0 - (above - 0.3) / 1.2, 0.0, 1.0)
+	var wet := clampf(1.0 - above / 0.35, 0.0, 1.0)
+	var under := clampf(-above / 0.9, 0.0, 1.0)
+	return Color(gravel, wet, under)
+
 
 func build_terrain() -> Node3D:
 	var root := Node3D.new()
@@ -375,9 +404,11 @@ func build_terrain() -> Node3D:
 				for i in res + 1:
 					var x := x0 + i * CHUNK / res
 					var z := z0 + j * CHUNK / res
+					var hv := height(x, z)
 					st.set_normal(Vector3.UP if flat else normal(x, z))
 					st.set_uv(Vector2(x, z) * 0.1)
-					st.add_vertex(Vector3(x, height(x, z), z))
+					st.set_color(shore_color(x, z, hv) if river else Color(0, 0, 0))
+					st.add_vertex(Vector3(x, hv, z))
 			for j in res:
 				for i in res:
 					var a := j * (res + 1) + i
@@ -776,10 +807,9 @@ func build_river() -> Node3D:
 	var root := Node3D.new()
 	root.name = "River"
 	root.set_script(load("res://scripts/world/river.gd"))
-	var st := SurfaceTool.new()
-	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var samples := PackedVector4Array()
 	var step := 2.0
+	var cols := 13
 	var x := RIVER_X0
 	var along := 0.0
 	var rows: Array = []
@@ -787,55 +817,63 @@ func build_river() -> Node3D:
 		var z := river_z(x)
 		var sl := river_slope(x)
 		var nrm := Vector2(-sl, 1.0).normalized()
-		var w := river_half_width(x) + 0.7
+		var dir := Vector2(1.0, sl).normalized()
+		var hw := river_half_width(x)
+		var w := hw + 2.6      # passa por baixo do barranco: a margem é onde o terreno corta a água
 		var lv := water_level(x)
-		samples.append(Vector4(x, z, lv, w - 0.7))
+		samples.append(Vector4(x, z, lv, hw))
+		var v0 := clampf(1.25 * 5.5 / hw, 0.45, 1.6)   # estreito corre mais
 		var row := []
-		for k in 5:
-			var u := k / 4.0
+		for k in cols:
+			var u := k / float(cols - 1)
 			var off := lerpf(-w, w, u)
-			row.append([Vector3(x + nrm.x * off, lv, z + nrm.y * off), Vector2(u, along * 0.12)])
+			var px := x + nrm.x * off
+			var pz := z + nrm.y * off
+			var dep := clampf(lv - height(px, pz), 0.0, 1.5)
+			var spd := v0 * clampf(1.0 - pow(off / maxf(hw, 1.0), 2.0) * 0.8, 0.15, 1.0)
+			row.append([Vector3(px, lv, pz), Vector2(off, along), Color(dep / 1.5, spd / 2.0, 0.0), dir])
 		rows.append(row)
 		along += step * sqrt(1.0 + sl * sl)
 		x += step
-	for r in rows.size() - 1:
-		for k in 4:
-			var a: Array = rows[r][k]
-			var b: Array = rows[r][k + 1]
-			var c: Array = rows[r + 1][k + 1]
-			var d: Array = rows[r + 1][k]
-			for v in [a, b, c, a, c, d]:
-				st.set_normal(Vector3.UP)
-				st.set_uv(v[1])
-				st.add_vertex(v[0])
 	# a faixa é dividida em pedaços de ~64 m para o celular só desenhar o que está na tela
-	var full := st.commit_to_arrays()
-	var verts: PackedVector3Array = full[Mesh.ARRAY_VERTEX]
-	var uvs: PackedVector2Array = full[Mesh.ARRAY_TEX_UV]
-	var per := 32 * 4 * 6
+	var per_rows := 32
 	var piece := 0
-	var i := 0
-	while i < verts.size():
-		var n := mini(per, verts.size() - i)
-		var arrays := []
-		arrays.resize(Mesh.ARRAY_MAX)
-		arrays[Mesh.ARRAY_VERTEX] = verts.slice(i, i + n)
-		arrays[Mesh.ARRAY_TEX_UV] = uvs.slice(i, i + n)
-		var nn := PackedVector3Array()
-		nn.resize(n)
-		nn.fill(Vector3.UP)
-		arrays[Mesh.ARRAY_NORMAL] = nn
-		var m := ArrayMesh.new()
-		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
-		m.surface_set_material(0, materials["water"])
-		var mi := MeshInstance3D.new()
-		mi.name = "Water%d" % piece
-		mi.mesh = m
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.visibility_range_end = 420.0
-		root.add_child(mi)
-		piece += 1
-		i += n
+	var r0 := 0
+	while r0 < rows.size() - 1:
+		var r1 := mini(r0 + per_rows, rows.size() - 1)
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var skip := true
+		for r in range(r0, r1):
+			for k in cols - 1:
+				var quad := [rows[r][k], rows[r][k + 1], rows[r + 1][k + 1], rows[r + 1][k]]
+				# quadrado todo em terra seca: nem desenha
+				var wet := false
+				for v in quad:
+					if (v[2] as Color).r > 0.0:
+						wet = true
+				if not wet:
+					continue
+				skip = false
+				for idx in [0, 2, 1, 0, 3, 2]:
+					var v: Array = quad[idx]
+					var dv: Vector2 = v[3]
+					st.set_normal(Vector3.UP)
+					st.set_tangent(Plane(Vector3(dv.x, 0.0, dv.y), 1.0))
+					st.set_color(v[2])
+					st.set_uv(v[1])
+					st.add_vertex(v[0])
+		if not skip:
+			var m := st.commit()
+			m.surface_set_material(0, materials["water"])
+			var mi := MeshInstance3D.new()
+			mi.name = "Water%d" % piece
+			mi.mesh = m
+			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.visibility_range_end = 420.0
+			root.add_child(mi)
+			piece += 1
+		r0 = r1
 	root.set("samples", samples)
 	# área de "Beber água": faixas nas duas margens (onde dá para ajoelhar)
 	var area := Area3D.new()
@@ -862,6 +900,246 @@ func build_river() -> Node3D:
 			cs.rotation.y = -atan2(dir.y, dir.x)
 			area.add_child(cs)
 	return root
+
+
+# ================================================================ margens do rio
+
+## Junco: lâminas compridas (até 1,7 m) e duas taboas marrons. UV.y = altura (vento/empurrão).
+func _reed_mesh(seed: int) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for i in 11:
+		var a := rng.randf() * TAU
+		var r := sqrt(rng.randf()) * 0.22
+		var base := Vector3(cos(a) * r, 0.0, sin(a) * r)
+		var h := rng.randf_range(0.8, 1.7)
+		var w := rng.randf_range(0.018, 0.03)
+		var face := rng.randf() * TAU
+		var side := Vector3(cos(face), 0, sin(face)) * w
+		var lean := Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.05, 0.3)
+		var mid := base + Vector3(0, h * 0.55, 0) + lean * 0.3
+		var tip := base + Vector3(0, h, 0) + lean
+		var c0 := Color(0.22, 0.28, 0.12)
+		var c1 := Color(0.38, 0.46, 0.2)
+		var c2 := Color(0.62, 0.6, 0.34)
+		var n := Vector3(-sin(face), 0.3, cos(face)).normalized()
+		var verts := [base - side, base + side, mid + side * 0.8, mid - side * 0.8, tip]
+		var cols := [c0, c0, c1, c1, c2]
+		var hs := [0.0, 0.0, 0.55, 0.55, 1.0]
+		for idx in [0, 1, 2, 0, 2, 3, 3, 2, 4]:
+			st.set_normal(n)
+			st.set_color(cols[idx])
+			st.set_uv(Vector2(0.5, hs[idx]))
+			st.add_vertex(verts[idx])
+	# taboas (cabeça marrom num talo firme)
+	for k in 2:
+		var a := rng.randf() * TAU
+		var base := Vector3(cos(a), 0, sin(a)) * 0.08
+		var h := rng.randf_range(1.2, 1.5)
+		for q in 2:
+			var ang := q * PI * 0.5
+			var s := Vector3(cos(ang), 0, sin(ang))
+			var quads := [[0.0, h - 0.25, 0.008, Color(0.35, 0.42, 0.18)], [h - 0.28, h - 0.05, 0.035, Color(0.32, 0.19, 0.09)]]
+			for qd in quads:
+				var y0: float = qd[0]
+				var y1: float = qd[1]
+				var ww: float = qd[2]
+				var col: Color = qd[3]
+				var v := [base - s * ww + Vector3(0, y0, 0), base + s * ww + Vector3(0, y0, 0),
+					base + s * ww + Vector3(0, y1, 0), base - s * ww + Vector3(0, y1, 0)]
+				var hv := [y0 / h, y0 / h, y1 / h, y1 / h]
+				for idx in [0, 1, 2, 0, 2, 3]:
+					st.set_normal(Vector3(-s.z, 0.2, s.x).normalized())
+					st.set_color(col)
+					st.set_uv(Vector2(0.5, hv[idx] * 0.85))
+					st.add_vertex(v[idx])
+	var m := st.commit()
+	m.surface_set_material(0, materials["reeds"])
+	return m
+
+
+## Folha de vitória-régia: disco achatado com um corte (e às vezes uma flor).
+func _lily_mesh(flower: bool) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var n := 14
+	var c := Color(0.2, 0.36, 0.14)
+	for i in n - 1:
+		var a0 := 0.35 + i * (TAU - 0.5) / (n - 1)
+		var a1 := 0.35 + (i + 1) * (TAU - 0.5) / (n - 1)
+		for v in [Vector3.ZERO, Vector3(cos(a1), 0, sin(a1)), Vector3(cos(a0), 0, sin(a0))]:
+			st.set_normal(Vector3.UP)
+			st.set_color(c if v != Vector3.ZERO else Color(0.28, 0.42, 0.18))
+			st.set_uv(Vector2(0.5, 0.0))
+			st.add_vertex(v)
+	if flower:
+		for p in 6:
+			var a := p * TAU / 6.0
+			var tip := Vector3(cos(a) * 0.32, 0.14, sin(a) * 0.32)
+			var s := Vector3(-sin(a), 0, cos(a)) * 0.09
+			for v in [Vector3(0, 0.03, 0), tip + s, tip - s]:
+				st.set_normal(Vector3.UP)
+				st.set_color(Color(0.96, 0.86, 0.9))
+				st.set_uv(Vector2(0.5, 0.0))
+				st.add_vertex(v)
+	var m := st.commit()
+	m.surface_set_material(0, materials["reeds"])
+	return m
+
+
+func _river_spot_clear(x: float, z: float) -> bool:
+	for r in keep_clear:
+		if absf(x - r[0]) < r[2] + 1.5 and absf(z - r[1]) < r[3] + 1.5:
+			return false
+	return road_dist(x, z) > 5.0
+
+
+## Margens: seixos, pedras (algumas dentro d'água, com espuma em volta), juncos com taboas
+## (alguns com o pé na água) e vitórias-régias no remanso.
+func build_shore() -> Node3D:
+	var root := Node3D.new()
+	root.name = "RiverShore"
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 515
+	var pebble := SphereMesh.new()
+	pebble.radius = 1.0
+	pebble.height = 1.1
+	pebble.radial_segments = 7
+	pebble.rings = 3
+	var pebble_mesh := ArrayMesh.new()
+	pebble_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, pebble.get_mesh_arrays())
+	pebble_mesh.surface_set_material(0, materials["rock"])
+	var rocks := [_mesh_from(NATURE + "rock_a.glb", [materials["rock"]]), _mesh_from(NATURE + "rock_b.glb", [materials["rock"]])]
+	var reeds := [_reed_mesh(3), _reed_mesh(11)]
+	var lilies := [_lily_mesh(false), _lily_mesh(true)]
+	var foam_mat := ShaderMaterial.new()
+	foam_mat.shader = load("res://shaders/rock_foam.gdshader")
+	foam_mat.set_shader_parameter("foam_tex", _tex("water_foam"))
+	foam_mat.render_priority = 1   # por cima da água
+	_save_mat("rock_foam", foam_mat)
+	var foam_quad := QuadMesh.new()
+	foam_quad.size = Vector2(1, 1)
+	foam_quad.orientation = PlaneMesh.FACE_Y
+	foam_quad.material = foam_mat
+	var cells := {}   # Vector2i -> {pebbles, rocks0, rocks1, reeds0, reeds1, lily0, lily1, foam, cols...}
+	var shapes := []
+	var counts := {"pebbles": 0, "reeds": 0, "rocks": 0, "lilies": 0}
+	var x := RIVER_X0 + 4.0
+	while x < RIVER_X1 - 4.0:
+		var z := river_z(x)
+		var sl := river_slope(x)
+		var nrm := Vector2(-sl, 1.0).normalized()
+		var dir := Vector2(1.0, sl).normalized()
+		var hw := river_half_width(x)
+		var lv := water_level(x)
+		for sgn: float in [-1.0, 1.0]:
+			# seixos
+			for k in 3:
+				var off := hw + rng.randf_range(-1.6, 3.0)
+				var p := Vector2(x, z) + nrm * off * sgn + dir * rng.randf_range(-1.0, 1.0)
+				if not _river_spot_clear(p.x, p.y):
+					continue
+				var h := height(p.x, p.y)
+				if h > lv + 1.2:
+					continue
+				var s := rng.randf_range(0.05, 0.22)
+				_cell(cells, p, "pebbles").append(Transform3D(Basis.from_euler(Vector3(0, rng.randf() * TAU, 0)).scaled(
+					Vector3(s * rng.randf_range(1.0, 1.6), s * 0.6, s)), Vector3(p.x, h - s * 0.15, p.y)))
+				counts["pebbles"] += 1
+			# juncos em manchas
+			var patch := n_forest.get_noise_2d(x * 1.7, z * 1.7 + sgn * 40.0)
+			if patch > 0.05:
+				for k in 2:
+					var off := hw + bank_wobble(x, z + sgn * hw) + rng.randf_range(-0.9, 1.6)
+					var p := Vector2(x, z) + nrm * off * sgn + dir * rng.randf_range(-1.0, 1.0)
+					if not _river_spot_clear(p.x, p.y):
+						continue
+					var h := height(p.x, p.y)
+					if h > lv + 0.9 or h < lv - 0.45:
+						continue
+					var s := rng.randf_range(0.75, 1.25)
+					var g := rng.randf_range(0.85, 1.1)
+					var kind := rng.randi() % 2
+					_cell(cells, p, "reeds%d" % kind).append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(
+						Vector3(s, s * rng.randf_range(0.85, 1.2), s)), Vector3(p.x, h - 0.03, p.y)))
+					_cell(cells, p, "reeds%d_c" % kind).append(Color(g, g * rng.randf_range(0.95, 1.05), g * 0.9))
+					counts["reeds"] += 1
+		# pedras grandes: na margem e às vezes dentro d'água (com espuma)
+		if rng.randf() < 0.09:
+			var in_water := rng.randf() < 0.45
+			var sgn := -1.0 if rng.randf() < 0.5 else 1.0
+			var off := (hw * rng.randf_range(0.35, 0.8)) if in_water else (hw + rng.randf_range(0.5, 3.5))
+			var p := Vector2(x, z) + nrm * off * sgn
+			if _river_spot_clear(p.x, p.y):
+				var h := height(p.x, p.y)
+				var s := rng.randf_range(0.5, 1.3)
+				var b := Basis.from_euler(Vector3(rng.randf_range(-0.3, 0.3), rng.randf() * TAU, rng.randf_range(-0.3, 0.3)))
+				_cell(cells, p, "rocks%d" % (rng.randi() % 2)).append(Transform3D(b.scaled(Vector3(s * 1.2, s, s)),
+					Vector3(p.x, h - 0.1 * s, p.y)))
+				shapes.append(Vector4(p.x, h + 0.25 * s, p.y, 0.7 * s))
+				counts["rocks"] += 1
+				if in_water and h + s * 0.55 > lv:
+					var fs := s * 3.2
+					_cell(cells, p, "foam").append(Transform3D(Basis(Vector3.UP, -atan2(dir.y, dir.x)).scaled(
+						Vector3(fs * 1.6, 1.0, fs)), Vector3(p.x + dir.x * fs * 0.25, lv + 0.012, p.y + dir.y * fs * 0.25)))
+		# vitórias-régias no remanso largo (águas calmas)
+		if hw > 8.0:
+			for k in 3:
+				var off := rng.randf_range(-hw + 1.5, hw - 1.5)
+				if absf(off) < hw * 0.45 and rng.randf() < 0.8:
+					continue   # mais nas beiradas, onde a água quase não corre
+				var p := Vector2(x, z) + nrm * off + dir * rng.randf_range(-1.0, 1.0)
+				var s := rng.randf_range(0.22, 0.42)
+				var kind := 1 if rng.randf() < 0.12 else 0
+				_cell(cells, p, "lily%d" % kind).append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s),
+					Vector3(p.x, lv + 0.03, p.y)))
+				_cell(cells, p, "lily%d_c" % kind).append(Color(rng.randf_range(0.85, 1.1), rng.randf_range(0.9, 1.1), 0.9))
+				counts["lilies"] += 1
+		x += 2.0
+	for key in cells:
+		var c: Dictionary = cells[key]
+		var node := Node3D.new()
+		node.name = "S_%d_%d" % [key.x, key.y]
+		root.add_child(node)
+		if c.has("pebbles"):
+			node.add_child(_mmi("Pebbles", pebble_mesh, c["pebbles"], 0.0, 45.0, false))
+		for k in 2:
+			if c.has("rocks%d" % k):
+				node.add_child(_mmi("Rocks%d" % k, rocks[k], c["rocks%d" % k], 0.0, 260.0, true))
+			if c.has("reeds%d" % k):
+				node.add_child(_colored_mmi("Reeds%d" % k, reeds[k], c["reeds%d" % k], c["reeds%d_c" % k], 60.0))
+			if c.has("lily%d" % k):
+				node.add_child(_colored_mmi("Lilies%d" % k, lilies[k], c["lily%d" % k], c["lily%d_c" % k], 90.0))
+		if c.has("foam"):
+			node.add_child(_mmi("RockFoam", foam_quad, c["foam"], 0.0, 120.0, false))
+	var body := StaticBody3D.new()
+	body.name = "Collision"
+	body.collision_layer = 1
+	body.collision_mask = 0
+	root.add_child(body)
+	for i in shapes.size():
+		var sp: Vector4 = shapes[i]
+		var col := CollisionShape3D.new()
+		col.name = "R%d" % i
+		var sph := SphereShape3D.new()
+		sph.radius = sp.w
+		col.shape = sph
+		col.position = Vector3(sp.x, sp.y, sp.z)
+		body.add_child(col)
+	print("  margens: %d seixos, %d juncos, %d pedras, %d vitórias-régias" % [counts["pebbles"], counts["reeds"],
+		counts["rocks"], counts["lilies"]])
+	return root
+
+
+func _cell(cells: Dictionary, p: Vector2, key: String) -> Array:
+	var k := Vector2i(int(floor(p.x / 48.0)), int(floor(p.y / 48.0)))
+	if not cells.has(k):
+		cells[k] = {}
+	if not cells[k].has(key):
+		cells[k][key] = []
+	return cells[k][key]
 
 
 # ================================================================ arbustos

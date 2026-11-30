@@ -570,6 +570,41 @@ def nature_and_bow():
     save("tree_creak", bp(groan, 120, 1200) * env(n, 0.15, 0.9, 0.2, 1.5), 0.6)
 
 
+def water_sounds():
+    """Flecha caindo na água (ploc com bolha), mergulho/queda no rio e marola na margem."""
+    rng2 = np.random.default_rng(777)
+    # flecha: estalo curto + bolha que sobe de tom (cavidade fechando) + chuvisco das gotas
+    d = 0.7
+    n = int(d * SR)
+    t = t_axis(d)
+    plop_f = 380 + 1400 * np.clip(t / 0.09, 0, 1) ** 0.6
+    plop = np.sin(2 * np.pi * np.cumsum(plop_f) / SR) * np.exp(-t * 32) * 0.9
+    hit = bp(rng2.uniform(-1, 1, n), 1200, 8000) * np.exp(-t * 60) * 0.7
+    drops = np.zeros(n)
+    for i in range(26):
+        a = int(rng2.uniform(0.08, 0.55) * SR)
+        dd = 600
+        tt = np.arange(dd) / SR
+        f = rng2.uniform(1400, 3200)
+        drops[a:a + dd] += np.sin(2 * np.pi * (f + 6000 * tt) * tt) * np.exp(-tt * 140) * rng2.uniform(0.08, 0.22)
+    save("arrow_water", plop + hit + drops, 0.8)
+    # queda no rio: pancada grave + chuá longo + gotas caindo de volta
+    d = 1.4
+    n = int(d * SR)
+    t = t_axis(d)
+    thump = lp(rng2.uniform(-1, 1, n), 220) * np.exp(-t * 14) * 3.0
+    wash = bp(rng2.uniform(-1, 1, n), 300, 5000) * np.exp(-t * 3.2) * (1 - np.exp(-t * 60)) * 1.2
+    rain = np.zeros(n)
+    for i in range(90):
+        a = int(rng2.uniform(0.15, 1.2) * SR)
+        dd = 500
+        tt = np.arange(dd) / SR
+        f = rng2.uniform(900, 3000)
+        if a + dd < n:
+            rain[a:a + dd] += np.sin(2 * np.pi * (f + 5000 * tt) * tt) * np.exp(-tt * 120) * rng2.uniform(0.05, 0.16)
+    save("splash_big", thump + wash + rain, 0.85)
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     footsteps()
@@ -582,3 +617,4 @@ if __name__ == "__main__":
     dragon()
     medieval()
     nature_and_bow()
+    water_sounds()

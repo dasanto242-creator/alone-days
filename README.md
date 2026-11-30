@@ -48,6 +48,7 @@ Camadas de física: 1 world · 2 player · 3 interactable · 4 trigger · 5 inim
 ```
 godot --headless --path . res://tools/smoke_test.tscn    # testes automáticos
 godot --path . res://tools/map_shots.tscn    # capturas das vilas, cidade, caverna, loja e mapa
+godot --path . res://tools/water_shots.tscn  # capturas da água (ondas, flecha na água, margens)
 godot --path . res://tools/build_scenes.tscn  # regera as cenas (mundo em tools/world_gen.gd, vilas/cavernas em tools/world_places.gd) (sobrescreve edições manuais!). Rodar COM tela/GPU
                                              # (sem --headless): no modo headless o Godot não salva as posições da grama e das árvores
 ```

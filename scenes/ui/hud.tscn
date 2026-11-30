@@ -28,16 +28,16 @@ corner_radius_top_right = 6
 corner_radius_bottom_right = 6
 corner_radius_bottom_left = 6
 
-[node name="HUD" type="CanvasLayer" unique_id=560355993]
+[node name="HUD" type="CanvasLayer" unique_id=1022421946]
 
-[node name="DamageFlash" type="ColorRect" parent="." unique_id=441987301]
+[node name="DamageFlash" type="ColorRect" parent="." unique_id=1244075534]
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
 script = ExtResource("1_cwdlq")
 
-[node name="MobileControls" type="Control" parent="." unique_id=620565454]
+[node name="MobileControls" type="Control" parent="." unique_id=651080936]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
@@ -45,21 +45,21 @@ anchor_bottom = 1.0
 mouse_filter = 2
 script = ExtResource("2_o6xly")
 
-[node name="SafeArea" type="Control" parent="MobileControls" unique_id=1027544455]
+[node name="SafeArea" type="Control" parent="MobileControls" unique_id=329604653]
 unique_name_in_owner = true
 anchors_preset = 0
 anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
 
-[node name="Joystick" type="Control" parent="MobileControls/SafeArea" unique_id=1854219580]
+[node name="Joystick" type="Control" parent="MobileControls/SafeArea" unique_id=1374807315]
 unique_name_in_owner = true
 anchors_preset = 0
 anchor_right = 1.0
 anchor_bottom = 1.0
 script = ExtResource("3_we3sy")
 
-[node name="JumpButton" type="Control" parent="MobileControls/SafeArea" unique_id=799986255]
+[node name="JumpButton" type="Control" parent="MobileControls/SafeArea" unique_id=724389845]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(96, 96)
 anchors_preset = 0
@@ -76,7 +76,7 @@ action = &"jump"
 label = "Pular"
 radius = 48.0
 
-[node name="AttackButton" type="Control" parent="MobileControls/SafeArea" unique_id=1690776099]
+[node name="AttackButton" type="Control" parent="MobileControls/SafeArea" unique_id=1744308]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(108, 108)
 anchors_preset = 0
@@ -93,7 +93,7 @@ action = &"attack"
 label = "Atacar"
 radius = 54.0
 
-[node name="CrouchButton" type="Control" parent="MobileControls/SafeArea" unique_id=1075689658]
+[node name="CrouchButton" type="Control" parent="MobileControls/SafeArea" unique_id=1079710496]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(76, 76)
 anchors_preset = 0
@@ -110,7 +110,7 @@ action = &"crouch"
 label = "Agachar"
 radius = 38.0
 
-[node name="SprintButton" type="Control" parent="MobileControls/SafeArea" unique_id=2084543338]
+[node name="SprintButton" type="Control" parent="MobileControls/SafeArea" unique_id=181317859]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(76, 76)
 anchors_preset = 0
@@ -127,7 +127,7 @@ action = &"sprint"
 label = "Correr"
 radius = 38.0
 
-[node name="ReloadButton" type="Control" parent="MobileControls/SafeArea" unique_id=1316706326]
+[node name="ReloadButton" type="Control" parent="MobileControls/SafeArea" unique_id=1332954438]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(68, 68)
 anchors_preset = 0
@@ -144,7 +144,7 @@ action = &"reload"
 label = "Recarregar"
 radius = 34.0
 
-[node name="InteractButton" type="Control" parent="MobileControls/SafeArea" unique_id=427726500]
+[node name="InteractButton" type="Control" parent="MobileControls/SafeArea" unique_id=1096209155]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(88, 88)
 anchors_preset = 0
@@ -159,7 +159,7 @@ offset_bottom = -76.0
 script = ExtResource("4_65nxt")
 action = &"interact"
 
-[node name="AltInteractButton" type="Control" parent="MobileControls/SafeArea" unique_id=1331988377]
+[node name="AltInteractButton" type="Control" parent="MobileControls/SafeArea" unique_id=1798081681]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(72, 72)
 anchors_preset = 0
@@ -176,7 +176,7 @@ action = &"interact_alt"
 label = "Guardar"
 radius = 36.0
 
-[node name="AimButton" type="Control" parent="MobileControls/SafeArea" unique_id=935488257]
+[node name="AimButton" type="Control" parent="MobileControls/SafeArea" unique_id=895638750]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(72, 72)
 anchors_preset = 0
@@ -193,7 +193,7 @@ action = &"aim"
 label = "Mirar"
 radius = 36.0
 
-[node name="BlockButton" type="Control" parent="MobileControls/SafeArea" unique_id=402212136]
+[node name="BlockButton" type="Control" parent="MobileControls/SafeArea" unique_id=757642488]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(88, 88)
 anchors_preset = 0
@@ -209,7 +209,7 @@ script = ExtResource("4_65nxt")
 action = &"block"
 label = "Defender"
 
-[node name="DodgeButton" type="Control" parent="MobileControls/SafeArea" unique_id=232754169]
+[node name="DodgeButton" type="Control" parent="MobileControls/SafeArea" unique_id=1401467919]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(80, 80)
 anchors_preset = 0
@@ -226,7 +226,7 @@ action = &"dodge"
 label = "Esquivar"
 radius = 40.0
 
-[node name="LockButton" type="Control" parent="MobileControls/SafeArea" unique_id=443148382]
+[node name="LockButton" type="Control" parent="MobileControls/SafeArea" unique_id=1163951625]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(60, 60)
 anchors_preset = 0
@@ -243,7 +243,7 @@ action = &"lock_on"
 label = "Travar"
 radius = 30.0
 
-[node name="CallHorseButton" type="Control" parent="MobileControls/SafeArea" unique_id=1267872265]
+[node name="CallHorseButton" type="Control" parent="MobileControls/SafeArea" unique_id=951721602]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(60, 60)
 anchors_preset = 0
@@ -260,7 +260,7 @@ action = &"call_horse"
 label = "Cavalo"
 radius = 30.0
 
-[node name="DragonFlapButton" type="Control" parent="MobileControls/SafeArea" unique_id=523839411]
+[node name="DragonFlapButton" type="Control" parent="MobileControls/SafeArea" unique_id=1776442566]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(116, 116)
 anchors_preset = 0
@@ -277,7 +277,7 @@ action = &"dragon_flap"
 label = "Voar"
 radius = 58.0
 
-[node name="DragonLandButton" type="Control" parent="MobileControls/SafeArea" unique_id=2074983907]
+[node name="DragonLandButton" type="Control" parent="MobileControls/SafeArea" unique_id=1771912045]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(84, 84)
 anchors_preset = 0
@@ -294,7 +294,7 @@ action = &"dragon_land"
 label = "Pousar"
 radius = 42.0
 
-[node name="DragonRoarButton" type="Control" parent="MobileControls/SafeArea" unique_id=620177169]
+[node name="DragonRoarButton" type="Control" parent="MobileControls/SafeArea" unique_id=737841064]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(72, 72)
 anchors_preset = 0
@@ -311,7 +311,7 @@ action = &"dragon_roar"
 label = "Rugir"
 radius = 36.0
 
-[node name="WeaponHotbar" type="HBoxContainer" parent="MobileControls/SafeArea" unique_id=531687812]
+[node name="WeaponHotbar" type="HBoxContainer" parent="MobileControls/SafeArea" unique_id=18485480]
 unique_name_in_owner = true
 layout_mode = 0
 anchor_left = 0.5
@@ -324,7 +324,7 @@ offset_right = 170.0
 offset_bottom = -12.0
 script = ExtResource("5_el1dq")
 
-[node name="SurvivalHud" type="Control" parent="MobileControls/SafeArea" unique_id=709132511]
+[node name="SurvivalHud" type="Control" parent="MobileControls/SafeArea" unique_id=815832739]
 anchors_preset = 0
 anchor_left = 1.0
 anchor_right = 1.0
@@ -334,7 +334,7 @@ offset_right = -18.0
 offset_bottom = 112.0
 script = ExtResource("6_gmc6u")
 
-[node name="InventoryButton" type="Button" parent="MobileControls/SafeArea" unique_id=1059110910]
+[node name="InventoryButton" type="Button" parent="MobileControls/SafeArea" unique_id=1129486492]
 unique_name_in_owner = true
 layout_mode = 0
 anchor_left = 1.0
@@ -346,7 +346,7 @@ offset_bottom = 86.0
 script = ExtResource("7_1e6lo")
 inventory_screen_path = NodePath("../../../InventoryScreen")
 
-[node name="Minimap" type="Control" parent="MobileControls/SafeArea" unique_id=1272865459]
+[node name="Minimap" type="Control" parent="MobileControls/SafeArea" unique_id=196108698]
 anchors_preset = 0
 offset_left = 16.0
 offset_top = 14.0
@@ -354,12 +354,12 @@ offset_right = 182.0
 offset_bottom = 180.0
 script = ExtResource("8_4mi7y")
 
-[node name="WeaponHud" type="Control" parent="." unique_id=1100697890]
+[node name="WeaponHud" type="Control" parent="." unique_id=670973758]
 layout_mode = 3
 anchors_preset = 0
 script = ExtResource("9_pkwgd")
 
-[node name="Notifications" type="VBoxContainer" parent="." unique_id=1442089929]
+[node name="Notifications" type="VBoxContainer" parent="." unique_id=44983963]
 anchors_preset = 5
 anchor_left = 0.5
 anchor_right = 0.5
@@ -369,7 +369,7 @@ offset_right = 260.0
 offset_bottom = 200.0
 script = ExtResource("10_d5po8")
 
-[node name="PerformanceOverlay" type="PanelContainer" parent="." unique_id=1449358552]
+[node name="PerformanceOverlay" type="PanelContainer" parent="." unique_id=1423334302]
 offset_left = 196.0
 offset_top = 12.0
 offset_right = 196.0
@@ -378,20 +378,20 @@ mouse_filter = 1
 theme_override_styles/panel = SubResource("StyleBoxFlat_emer0")
 script = ExtResource("11_7yoph")
 
-[node name="VBox" type="VBoxContainer" parent="PerformanceOverlay" unique_id=1024466367]
+[node name="VBox" type="VBoxContainer" parent="PerformanceOverlay" unique_id=2005321470]
 layout_mode = 2
 
-[node name="StatsLabel" type="Label" parent="PerformanceOverlay/VBox" unique_id=1977690831]
+[node name="StatsLabel" type="Label" parent="PerformanceOverlay/VBox" unique_id=1308060384]
 unique_name_in_owner = true
 layout_mode = 2
 theme_override_font_sizes/font_size = 13
 theme_override_colors/font_color = Color(0.82, 0.84, 0.76, 1)
 text = "FPS --"
 
-[node name="Buttons" type="HBoxContainer" parent="PerformanceOverlay/VBox" unique_id=351097210]
+[node name="Buttons" type="HBoxContainer" parent="PerformanceOverlay/VBox" unique_id=1778044253]
 layout_mode = 2
 
-[node name="QualityButton" type="Button" parent="PerformanceOverlay/VBox/Buttons" unique_id=54662605]
+[node name="QualityButton" type="Button" parent="PerformanceOverlay/VBox/Buttons" unique_id=1664693532]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(132, 36)
 layout_mode = 2
@@ -399,7 +399,7 @@ focus_mode = 0
 theme_override_font_sizes/font_size = 13
 text = "Gráfico"
 
-[node name="FpsButton" type="Button" parent="PerformanceOverlay/VBox/Buttons" unique_id=1357739961]
+[node name="FpsButton" type="Button" parent="PerformanceOverlay/VBox/Buttons" unique_id=1120538166]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(132, 36)
 layout_mode = 2
@@ -407,14 +407,14 @@ focus_mode = 0
 theme_override_font_sizes/font_size = 13
 text = "Limite"
 
-[node name="WorldMapScreen" type="Control" parent="." unique_id=2116277062]
+[node name="WorldMapScreen" type="Control" parent="." unique_id=2033809530]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 script = ExtResource("12_qmm8d")
 
-[node name="InventoryScreen" type="Control" parent="." unique_id=1013012767]
+[node name="InventoryScreen" type="Control" parent="." unique_id=1828739890]
 unique_name_in_owner = true
 layout_mode = 3
 anchors_preset = 15
@@ -422,7 +422,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 script = ExtResource("13_t0png")
 
-[node name="ContainerScreen" type="Control" parent="." unique_id=213145447]
+[node name="ContainerScreen" type="Control" parent="." unique_id=1958060919]
 unique_name_in_owner = true
 layout_mode = 3
 anchors_preset = 15
@@ -430,7 +430,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 script = ExtResource("14_b6swc")
 
-[node name="ShopScreen" type="Control" parent="." unique_id=348717101]
+[node name="ShopScreen" type="Control" parent="." unique_id=1620618830]
 unique_name_in_owner = true
 layout_mode = 3
 anchors_preset = 15
@@ -438,7 +438,7 @@ anchor_right = 1.0
 anchor_bottom = 1.0
 script = ExtResource("15_27rlx")
 
-[node name="DeathScreen" type="Control" parent="." unique_id=337592849]
+[node name="DeathScreen" type="Control" parent="." unique_id=927563362]
 layout_mode = 3
 anchors_preset = 15
 anchor_right = 1.0

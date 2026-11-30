@@ -15,7 +15,7 @@ const NAMES := ["step_grass_0", "step_grass_1", "step_grass_2", "step_grass_3",
 	"dragon_flap", "dragon_wind", "dragon_roar", "dragon_step", "sword_swing", "sword_hit", "shield_block", "parry",
 	"sword_draw", "hoof", "horse_snort", "horse_neigh", "whistle", "bow_draw", "bow_release", "arrow_hit_wood",
 	"arrow_hit_flesh", "water_splash", "step_water_0", "step_water_1", "step_water_2", "river_loop", "bird_0",
-	"bird_1", "bird_2", "dragon_gust", "tree_creak"]
+	"bird_1", "bird_2", "dragon_gust", "tree_creak", "arrow_water", "splash_big"]
 ## Distância máxima em que cada som ainda é ouvido (m). Padrão: 30.
 const RANGE := {&"tree_fall": 70.0, &"tree_crack": 50.0, &"hoof": 45.0,
 	&"step_grass": 14.0, &"step_hard": 16.0, &"axe_chop": 40.0, &"sword_hit": 40.0, &"shield_block": 40.0,

@@ -1,43 +1,128 @@
 shader_type spatial;
-// Água do rio: correnteza (ondas que descem o rio), reflexo do céu, cor que escurece no meio
-// (mais fundo) e espuma nas margens. Sem ler a tela nem a profundidade (leve no celular).
+// Água do rio.
+// - Correnteza: ondulação fina (textura de normais) que desce o rio com a velocidade de cada
+//   ponto (mais rápida no meio, mansa no remanso), em duas fases que se revezam (não estica).
+// - Cor pela profundidade (vem da malha): rasa = transparente mostrando o leito; funda = verde-
+//   escuro. Mais opaca e espelhada de lado (Fresnel), brilho do sol nas cristas.
+// - Margem: a água encontra o terreno de verdade (a malha passa por baixo do barranco) e ali
+//   aparece espuma que vai e volta (marolas lambendo a margem).
+// - Ondas de impacto: até 16 círculos (passos, cavalo, flecha, mergulho, vento do dragão)
+//   vindos do jogo; os fortes têm anel de espuma.
+// Sem ler a tela nem a profundidade (leve no celular).
 render_mode blend_mix, depth_draw_opaque, cull_disabled, specular_schlick_ggx;
 
-uniform vec3 deep : source_color = vec3(0.05, 0.16, 0.17);
-uniform vec3 shallow : source_color = vec3(0.22, 0.33, 0.27);
-uniform float flow_speed = 0.35;
+uniform sampler2D normal_tex : filter_linear_mipmap, repeat_enable;
+uniform sampler2D foam_tex : filter_linear_mipmap, repeat_enable;
+uniform vec3 deep_color : source_color = vec3(0.035, 0.11, 0.1);
+uniform vec3 mid_color : source_color = vec3(0.1, 0.22, 0.18);
+uniform vec3 shallow_color : source_color = vec3(0.36, 0.42, 0.33);
+uniform vec3 foam_color : source_color = vec3(0.9, 0.93, 0.92);
+uniform float normal_strength = 0.32;
+uniform vec4 ripples[16];
+uniform int ripple_count = 0;
 global uniform float gfx_detail;
 
 varying vec3 wpos;
+varying vec3 along;
+varying float depth;
+varying float speed;
 
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
-	VERTEX.y += sin(wpos.x * 0.7 + TIME * 1.3) * 0.015 + sin(wpos.z * 0.9 - TIME * 1.1) * 0.012;
+	along = normalize((MODEL_MATRIX * vec4(TANGENT, 0.0)).xyz);
+	depth = COLOR.r * 1.5;
+	speed = COLOR.g * 2.0;
+	// marola larga bem leve (só onde é fundo; na margem a água fica parada no lugar)
+	float k = smoothstep(0.1, 0.6, depth);
+	VERTEX.y += (sin(dot(wpos.xz, vec2(0.45, 0.2)) - TIME * 1.3) * 0.012
+		+ sin(dot(wpos.xz, vec2(-0.25, 0.6)) - TIME * 1.7) * 0.008) * k;
 }
 
-float waves(vec2 p, float t) {
-	return sin(p.x * 1.7 + t) * 0.5 + sin(p.y * 2.3 - t * 1.3 + p.x * 0.7) * 0.35
-		+ sin((p.x + p.y) * 4.1 - t * 2.1) * 0.15;
+vec3 nsample(vec2 uv) {
+	vec3 n = texture(normal_tex, uv).rgb * 2.0 - 1.0;
+	return n;
 }
 
 void fragment() {
-	float t = TIME * flow_speed * 6.0;
-	vec2 p = vec2(UV.x * 6.0, UV.y * 3.0 - TIME * flow_speed);
-	float e = 0.05;
-	float h0 = waves(p * 3.0, t);
-	float hx = waves((p + vec2(e, 0.0)) * 3.0, t);
-	float hy = waves((p + vec2(0.0, e)) * 3.0, t);
-	vec3 n = normalize(vec3((h0 - hx) * 0.9, 1.0, (h0 - hy) * 0.9));
-	NORMAL = normalize((VIEW_MATRIX * vec4(n, 0.0)).xyz);
-	float edge = abs(UV.x - 0.5) * 2.0;          // 0 no meio, 1 na margem
-	vec3 col = mix(deep, shallow, smoothstep(0.35, 1.0, edge));
-	float foam = smoothstep(0.8, 0.97, edge) * (0.55 + 0.45 * sin(UV.y * 40.0 - TIME * 3.0 + UV.x * 9.0));
-	if (gfx_detail > 0.5) {
-		foam += smoothstep(0.62, 0.95, h0 * 0.5 + 0.5) * 0.12;
+	vec3 acr = vec3(-along.z, 0.0, along.x);
+	float dist = length(VERTEX);
+	// ---- correnteza em duas fases
+	float cyc = TIME * 0.16;
+	float f0 = fract(cyc);
+	float f1 = fract(cyc + 0.5);
+	float w0 = 1.0 - abs(1.0 - 2.0 * f0);
+	float period = 1.0 / 0.16;
+	vec2 base = UV * 0.16;
+	vec2 fl = vec2(0.0, -speed * period * 0.16);
+	vec3 n0 = nsample(base + fl * f0);
+	vec3 n1 = nsample(base + vec2(0.47, 0.31) + fl * f1);
+	vec3 n = mix(n1, n0, w0);
+	float detail = gfx_detail;
+	if (detail > 0.5) {
+		// segunda oitava (ondas maiores) e um pouco de vento por cima
+		vec3 m0 = nsample(base * 0.43 + vec2(0.13, 0.71) + fl * 0.43 * f0);
+		vec3 m1 = nsample(base * 0.43 + vec2(0.61, 0.07) + fl * 0.43 * f1);
+		n += mix(m1, m0, w0) * 0.8;
+		n += nsample(wpos.xz * 0.11 + TIME * vec2(0.021, 0.013)) * 0.35;
 	}
-	ALBEDO = mix(col, vec3(0.86, 0.9, 0.88), clamp(foam, 0.0, 1.0) * 0.6);
-	ROUGHNESS = 0.06;
-	SPECULAR = 0.6;
+	float calm = mix(0.55, 1.0, smoothstep(0.15, 0.9, speed));
+	float ns = normal_strength * calm * mix(1.0, 0.45, smoothstep(30.0, 140.0, dist));
+	vec3 N = normalize(vec3(0.0, 1.0, 0.0) * max(n.z, 0.3) + (acr * n.x + along * n.y) * ns);
+	// ---- ondas de impacto (círculos que abrem e somem)
+	vec2 grad = vec2(0.0);
+	float ring_foam = 0.0;
+	int count = min(ripple_count, detail > 0.5 ? 16 : 8);
+	for (int i = 0; i < count; i++) {
+		vec4 r = ripples[i];
+		vec2 d = wpos.xz - r.xy;
+		float rd = length(d);
+		float age = r.z;
+		float st = r.w;
+		float front = age * (0.9 + 0.25 * st) + 0.04;
+		float x = rd - front;
+		if (x > 0.2 || x < -1.6) {
+			continue;
+		}
+		float amp = min(st, 1.5) * exp(-age * 1.25) / (1.0 + rd * 0.9);
+		float env = smoothstep(-1.5, -0.15, x) * (1.0 - smoothstep(-0.05, 0.15, x));
+		float slope = cos(x * 15.0) * amp * env * 0.55;
+		grad += d / max(rd, 0.001) * slope;
+		if (st > 1.0) {
+			ring_foam += smoothstep(0.22, 0.0, abs(x + 0.06)) * exp(-age * 2.6) * (st - 1.0);
+			ring_foam += exp(-rd * rd * 3.0) * exp(-age * 1.8) * (st - 1.0) * 0.8;
+		}
+	}
+	N = normalize(N - vec3(grad.x, 0.0, grad.y));
+	NORMAL = normalize((VIEW_MATRIX * vec4(N, 0.0)).xyz);
+	// ---- cor pela profundidade + Fresnel
+	vec3 V = normalize(CAMERA_POSITION_WORLD - wpos);
+	float fres = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 4.0);
+	float sh = exp(-depth * 2.2);
+	vec3 col = mix(deep_color, mid_color, exp(-depth * 1.1));
+	col = mix(col, shallow_color, sh * 0.7);
+	float alpha = mix(0.9, 0.16, sh);
+	alpha = mix(alpha, 0.97, fres * 0.85);
+	// ---- espuma: margem (marolas indo e voltando), correnteza rápida e impactos
+	// (as mesmas duas fases da correnteza: a espuma desce o rio sem esticar)
+	vec2 ffl = vec2(0.0, -speed * period * 0.3);   // (x2 na escala 0,6)
+	float ft = mix(texture(foam_tex, UV * 0.6 + vec2(0.21, 0.0) + ffl * 2.0 * f1).r,
+		texture(foam_tex, UV * 0.6 + ffl * 2.0 * f0).r, w0);
+	float shore = 1.0 - smoothstep(0.0, 0.11, depth);
+	float lap = 0.5 + 0.5 * sin(depth * 34.0 - TIME * 1.9 + ft * 2.5 + wpos.x * 0.15);
+	float foam = shore * (0.2 + 0.8 * lap) * smoothstep(0.2, 0.7, ft + shore * 0.25) * 0.75;
+	if (detail > 0.5) {
+		vec2 ffl2 = vec2(0.0, -speed * period * 0.13);
+		float ft2 = mix(texture(foam_tex, UV * 0.13 + vec2(0.55, 0.3) + ffl2 * f1).r,
+			texture(foam_tex, UV * 0.13 + vec2(0.3, 0.0) + ffl2 * f0).r, w0);
+		foam += smoothstep(0.6, 1.0, ft2) * ft * smoothstep(1.0, 1.8, speed) * 0.25;
+	}
+	foam += ring_foam * (0.4 + 0.6 * ft);
+	foam = clamp(foam, 0.0, 1.0);
+	// a linha d'água não tem quina: some suavemente no último centímetro
+	float edge = smoothstep(0.0, 0.04, depth);
+	ALBEDO = mix(col, foam_color, foam);
+	ALPHA = clamp(max(alpha, foam * 0.92) * edge, 0.0, 1.0);
+	ROUGHNESS = mix(0.035, 0.6, foam);
+	SPECULAR = 0.5;
 	METALLIC = 0.0;
-	ALPHA = mix(0.88, 0.45, smoothstep(0.75, 1.0, edge));
 }

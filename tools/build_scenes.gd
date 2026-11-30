@@ -755,6 +755,7 @@ func _setup_world_gen() -> void:
 	world.add_child(wg.build_grass())
 	world.add_child(wg.build_bushes())
 	world.add_child(wg.build_river())
+	world.add_child(wg.build_shore())
 	_save(world, WORLD_SCENE)
 
 

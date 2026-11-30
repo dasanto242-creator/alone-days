@@ -297,6 +297,30 @@ O jogo virou fantasia medieval: sem carro, sem pistola e sem zumbis. Tudo o que 
 - **Mapa** redesenhado (1024 px): estradas, pontes, telhados das casas, muralha, campos e os
   **nomes** das vilas, cidade, ruínas e cavernas no mapa inteiro.
 
+## Ajustes de 30/11 (2) — água realista
+- **Superfície nova do rio**: ondulação de verdade (textura de normais gerada por código, duas
+  escalas) que desce o rio com a velocidade de cada ponto — rápida no meio do canal, mansa nas
+  beiradas e no remanso — sem esticar (duas fases que se revezam). Cor pela profundidade: no raso
+  é transparente e mostra o leito; no fundo fica verde-escuro. De lado vira espelho (Fresnel), com
+  brilho do sol nas cristas.
+- **Margem natural** (não é só textura): a margem agora é irregular (enseadas e prainhas); a água
+  encontra o terreno de verdade e ali aparece **espuma que vai e volta** (marolas lambendo a
+  beira). O barranco tem faixa de **cascalho e lama**, **molhado** perto da água (escuro e
+  brilhante) e o **leito** fica esverdeado com **luz dançando no fundo** (cáusticas).
+- **Juncos e taboas** em manchas (alguns com o pé na água, balançam com o vento e abrem quando você
+  passa), **seixos** nas prainhas, **pedras grandes** na margem e dentro d'água com **espuma** em
+  volta e rastro rio abaixo, **vitórias-régias** (algumas com flor) no remanso.
+- **Ondas de impacto**: andar no rio abre **círculos em volta das pernas** (mais fortes correndo,
+  marolinhas parado), cada passo **espirra** gotas (correndo, um leque para a frente). Cavalos,
+  bandidos e o dragão também fazem ondas; cavalo a galope espirra.
+- **Flecha na água**: coluna d'água, gotas, **anel de espuma** que abre, "ploc" com bolha; a água
+  freia a flecha, que **afunda devagar e crava no leito** (dá para ver pela água rasa).
+- **Pular/cair no rio**: coroa d'água, névoa, ondas fortes e som de mergulho.
+- **Saindo do rio**, o personagem fica **pingando** por alguns segundos.
+- **Dragão voando baixo** sobre o rio arrepia a água e levanta borrifo.
+- Tudo leve para o celular: a água não lê a tela nem a profundidade (a profundidade vem da
+  malha), até 16 ondas ao mesmo tempo (8 no gráfico Baixo), partículas curtas.
+
 ## Personagem 3D
 - Gerado no Blender por `tools/character/` (ver README lá). Base humana MakeHuman (CC0).
 - ~22 mil triângulos, 67 ossos, texturas próprias comprimidas para celular.

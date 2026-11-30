@@ -88,6 +88,7 @@ var _jump_timer := -1.0
 var _air_peak_y := 0.0
 var _water_depth := 0.0
 var _water_tick := 0.0
+var _step_left := false
 ## Altura (m) a partir da qual a queda machuca.
 @export var fall_damage_height := 3.2
 ## Moedas no começo do jogo.
@@ -765,6 +766,13 @@ func _footsteps(delta: float, ground_speed: float) -> void:
 		surface = &"step_hard"
 	if _water_depth > 0.05:
 		surface = &"step_water"
+		# respingo no pé que pisou (leque para a frente correndo)
+		var river := get_tree().get_first_node_in_group("river") as River
+		if river:
+			var side := facing().cross(Vector3.UP) * (0.12 if _step_left else -0.12)
+			_step_left = not _step_left
+			river.splash(global_position + side + facing() * 0.2, "run" if ground_speed > 4.0 else "step",
+				velocity, clampf(ground_speed / 3.0, 0.6, 1.4))
 	var vol := -12.0 if is_crouching else (-4.0 if ground_speed < 2.4 else 0.0)
 	Sfx.play_3d(surface, global_position, vol)
 
@@ -773,6 +781,11 @@ func _footsteps(delta: float, ground_speed: float) -> void:
 func _on_landed(drop: float) -> void:
 	if drop < 0.25:
 		return
+	var river := get_tree().get_first_node_in_group("river") as River
+	if river and river.depth_at(global_position) > 0.05 and drop > 0.6:
+		# caiu dentro do rio: coroa d'água, névoa e ondas fortes
+		river.splash(global_position, "land", Vector3.ZERO, clampf(drop / 2.5, 0.6, 1.6))
+		WaterFX.drip(self, 5.0)
 	var hard := drop > 2.2
 	_animator.play_land(hard)
 	Sfx.play_3d(&"land", global_position, 2.0 if hard else -3.0)

@@ -3,7 +3,9 @@ extends Node3D
 ## Flecha em voo: velocidade inicial, gravidade e um pouco de arrasto; a ponta acompanha a
 ## trajetória. A cada quadro um raio do ponto anterior ao atual decide o acerto:
 ## - inimigo: dano (cabeça = dobro), sangue; o bandido pode defender com o escudo;
-## - árvore/parede/chão: crava e fica tremendo; some depois de um tempo.
+## - árvore/parede/chão: crava e fica tremendo; some depois de um tempo;
+## - água: respingo (coluna d'água + anel de espuma + "ploc"), a água freia a flecha, que
+##   afunda devagar e crava no leito do rio (dá para ver pela água rasa).
 
 const GRAVITY := 7.5
 const LIFETIME := 6.0
@@ -14,6 +16,7 @@ var damage := 40.0
 var shooter: Node3D
 var _age := 0.0
 var _stuck := false
+var _in_water := false
 
 
 static func fire(parent: Node, from: Vector3, vel: Vector3, dmg: float, by: Node3D) -> ArrowProjectile:
@@ -52,9 +55,17 @@ func _physics_process(delta: float) -> void:
 		queue_free()
 		return
 	var from := global_position
-	velocity.y -= GRAVITY * delta
-	velocity *= 1.0 - 0.02 * delta
+	if _in_water:
+		velocity.y -= 1.2 * delta
+		velocity *= maxf(1.0 - 2.6 * delta, 0.0)
+		if velocity.length_squared() < 0.04:
+			velocity = Vector3(0, -0.25, 0) + velocity.normalized() * 0.1
+	else:
+		velocity.y -= GRAVITY * delta
+		velocity *= 1.0 - 0.02 * delta
 	var to := from + velocity * delta
+	if not _in_water and _water_entry(from, to):
+		return
 	var q := PhysicsRayQueryParameters3D.create(from, to, 1 | 16 | 32)
 	if shooter:
 		q.exclude = [shooter.get_rid()]
@@ -93,8 +104,9 @@ func _on_hit(hit: Dictionary) -> void:
 	if col.has_method("apply_damage"):
 		col.apply_damage(damage * 0.5, shooter, point)
 		Events.hit_landed.emit(col, damage, point)
-	Sfx.play_3d(&"arrow_hit_wood", point, 0.0)
-	_stick(col as Node3D, point, dir, 0.32)
+	if not _in_water:
+		Sfx.play_3d(&"arrow_hit_wood", point, 0.0)
+	_stick(col as Node3D, point, dir, 0.18 if _in_water else 0.32)
 
 
 ## Crava: a ponta entra um pouco no que acertou e a flecha passa a seguir esse objeto.
@@ -109,3 +121,30 @@ func _stick(target: Node3D, point: Vector3, dir: Vector3, depth: float) -> void:
 		get_tree().create_timer(8.0, false).timeout.connect(func() -> void:
 			if is_instance_valid(self):
 				queue_free())
+
+
+## A flecha passou da superfície do rio neste passo? Respingo e ela segue freada, debaixo d'água.
+func _water_entry(from: Vector3, to: Vector3) -> bool:
+	var river := get_tree().get_first_node_in_group("river") as River
+	if river == null:
+		return false
+	var s := river.sample_at(to.x)
+	if absf(to.z - s.y) > s.w + 6.0 or to.y > s.z + 0.5:
+		return false
+	var lv := river.surface_at(to)
+	if is_nan(lv) or to.y >= lv or from.y < lv:
+		return false
+	var t := (from.y - lv) / maxf(from.y - to.y, 0.0001)
+	var hitp := from.lerp(to, t)
+	# bateu em algo antes de chegar na água?
+	var q := PhysicsRayQueryParameters3D.create(from, hitp, 1 | 16 | 32)
+	if shooter:
+		q.exclude = [shooter.get_rid()]
+	if not get_world_3d().direct_space_state.intersect_ray(q).is_empty():
+		return false
+	river.splash(hitp, "arrow", velocity)
+	_in_water = true
+	velocity *= 0.22
+	global_position = hitp
+	_orient()
+	return true

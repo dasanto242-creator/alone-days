@@ -12,6 +12,7 @@ icon = ExtResource("1_b24sl")
 category = 4
 weight = 1.5
 max_durability = 100.0
+price = 25
 equip_slot = 2
 capacity_bonus = 4.0
 world_size = Vector3(0.45, 0.08, 0.35)

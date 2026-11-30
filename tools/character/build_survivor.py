@@ -30,6 +30,9 @@ mats.ZOMBIE = ZOMBIE
 # VARIANT=bandit gera o bandido (mesmo esqueleto e animações, outro rosto/corpo, roupa escura)
 BANDIT = os.environ.get("VARIANT") == "bandit"
 mats.BANDIT = BANDIT
+# VARIANT=villager gera o morador (túnica clara que o jogo tinge de várias cores, rosto mais velho)
+VILLAGER = os.environ.get("VARIANT") == "villager"
+mats.VILLAGER = VILLAGER
 
 # ---------------------------------------------------------------- forma do corpo
 # Homem adulto (~25-35 anos), atlético, ~1,80 m, traços miscigenados.
@@ -50,6 +53,15 @@ if BANDIT:
         ("macrodetails/caucasian-male-young.target", 0.7),
         ("macrodetails/african-male-young.target", 0.15),
         ("macrodetails/asian-male-young.target", 0.15),
+    ]
+
+if VILLAGER:
+    BODY_TARGETS = [
+        ("macrodetails/universal-male-old-averagemuscle-averageweight.target", 0.55),
+        ("macrodetails/universal-male-young-averagemuscle-maxweight.target", 0.3),
+        ("macrodetails/caucasian-male-young.target", 0.45),
+        ("macrodetails/african-male-young.target", 0.35),
+        ("macrodetails/asian-male-young.target", 0.2),
     ]
 
 if ZOMBIE:

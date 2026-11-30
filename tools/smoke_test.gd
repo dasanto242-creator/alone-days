@@ -20,11 +20,15 @@ func _ready() -> void:
 	await _frames(20)
 	# bandidos do acampamento ficam fora dos testes gerais (são testados à parte, em _run_combat)
 	var camp := world.get_node("BanditCamp") as BanditCamp
-	_check("Acampamento cria bandidos (%d)" % get_tree().get_nodes_in_group("bandits").size(),
-		get_tree().get_nodes_in_group("bandits").size() == camp.max_alive)
-	camp.process_mode = Node.PROCESS_MODE_DISABLED
+	_check("Acampamento cria bandidos (%d)" % camp.alive_count(), camp.alive_count() == camp.max_alive)
+	_check("Outros acampamentos e cavernas com bandidos (%d grupos)" % get_tree().get_nodes_in_group("bandit_camps").size(),
+		get_tree().get_nodes_in_group("bandit_camps").size() >= 5)
+	for c in get_tree().get_nodes_in_group("bandit_camps"):
+		c.process_mode = Node.PROCESS_MODE_DISABLED
 	for z in get_tree().get_nodes_in_group("bandits"):
 		z.free()
+	_check("Começa com uma bolsa de 25 moedas", _player.inventory.count_of(&"coin") == 25)
+	_player.inventory.consume(&"coin", 25)   # os testes antigos contam pilhas a partir do zero
 	_check("Três cavalos soltos no campo", get_tree().get_nodes_in_group("horses").size() == 3)
 	_check("Sem carro no mundo", world.find_child("Car", false, false) == null)
 	await _run()
@@ -381,6 +385,7 @@ func _run_stage2() -> void:
 	await _run_horse()
 	await _run_bow()
 	await _run_river_map_world()
+	await _run_places()
 
 	# --- Morte
 	stats.apply_damage(500.0)
@@ -1021,6 +1026,138 @@ func _run_river_map_world() -> void:
 	d.global_position = Vector3(30, 0.05, 4)
 	_teleport(Vector3(0, 0.05, 6), 0.0)
 	await _frames(10)
+
+
+# ================================================================ MAPA GRANDE, VILAS, LOJAS, BAÚS, CAVERNAS
+
+func _run_places() -> void:
+	print("\n-- Mapa de 2 km, vilas, lojas, baús e cavernas --")
+	var world := _player.get_parent()
+	var hm := world.find_child("HeightMap", true, false) as CollisionShape3D
+	_check("Terreno de 2 km (%d pontos de altura por lado)" % (hm.shape as HeightMapShape3D).map_width,
+		(hm.shape as HeightMapShape3D).map_width == 1025)
+	var tex := load(Minimap.MAP_PATH) as Texture2D
+	_check("Mapa desenhado em 1024 px", tex.get_width() == 1024)
+	var towns := get_tree().get_nodes_in_group("settlements")
+	_check("Três vilas e uma cidade (%d)" % towns.size(), towns.size() == 4
+		and towns.any(func(t: Node) -> bool: return t.get("kind") == "city"))
+	var labels := get_tree().get_nodes_in_group("map_labels")
+	_check("Nomes no mapa: vilas, ruínas, cavernas (%d)" % labels.size(), labels.size() >= 13)
+	var chests := get_tree().get_nodes_in_group("loot_chests")
+	_check("Baús espalhados pelo mapa (%d)" % chests.size(), chests.size() >= 25)
+	var shops := get_tree().get_nodes_in_group("shops")
+	_check("Lojas: comida, roupas e armas (%d)" % shops.size(), shops.size() >= 10
+		and shops.any(func(sh: Node) -> bool: return sh.get("kind") == "weapons")
+		and shops.any(func(sh: Node) -> bool: return sh.get("kind") == "clothes"))
+	_check("Estradas e pontes novas", world.find_child("Roads", true, false) != null
+		and world.find_child("Bridge2", true, false) != null)
+	# --- loja da Vila do Moinho
+	var town := world.find_child("ViladoMoinho", true, false) as Settlement
+	var shop: Shop = null
+	for sh in town.find_children("Shop_food", "", true, false):
+		shop = sh as Shop
+	var front := shop.global_transform * Vector3(0, -0.45, 1.5)
+	_teleport(front + Vector3.UP * 0.1, 0.0)
+	var to := shop.global_position - front
+	(_player.get_node("Visual") as Node3D).rotation.y = atan2(-to.x, -to.z)
+	await get_tree().create_timer(1.6).timeout
+	_check("Moradores aparecem quando o jogador chega (%d)" % town.resident_count(), town.resident_count() >= 8)
+	var interact_btn := _hud.get_node("%InteractButton") as ActionButton
+	_check("Na banca: 'Comprar' (%s)" % interact_btn.label, interact_btn.label == "Comprar")
+	var inv := _player.inventory
+	while inv.count_of(&"coin") < 25:
+		inv.add_item(&"coin", 1)
+	inv.consume(&"coin", inv.count_of(&"coin") - 25)
+	await _tap_action("interact")
+	await _frames(3)
+	var screen := _hud.find_child("ShopScreen", true, false) as ShopScreen
+	_check("Abre a loja (mercearia)", screen.visible and screen.get("_shop") == shop)
+	var bread := inv.count_of(&"can_beans")
+	_check("Comprar pão por 3 moedas", screen.buy(&"can_beans") and inv.count_of(&"coin") == 22
+		and inv.count_of(&"can_beans") == bread + 1)
+	_check("Sem moedas para a cota de malha", not screen.buy(&"chainmail") and inv.count_of(&"coin") == 22)
+	var village_stock := shops.filter(func(sh: Node) -> bool: return sh.get("kind") == "clothes" and not sh.get("is_city"))
+	var city_stock := shops.filter(func(sh: Node) -> bool: return sh.get("kind") == "clothes" and sh.get("is_city"))
+	_check("Cota de malha só na cidade", not (village_stock[0] as Shop).stock().any(func(e: Array) -> bool: return e[0] == &"chainmail")
+		and (city_stock[0] as Shop).stock().any(func(e: Array) -> bool: return e[0] == &"chainmail"))
+	var idx := _index_of(&"can_beans")
+	_check("Vender pão de volta (+1 moeda)", screen.sell_index(idx) == 1 and inv.count_of(&"coin") == 23)
+	screen.close()
+	await _frames(2)
+	_check("Fechar a loja", not screen.visible)
+	# --- vendedor e morador conversam
+	var talker: Villager = null
+	for v in get_tree().get_nodes_in_group("villagers"):
+		if v.get("role") == Villager.Role.WANDER:
+			talker = v
+	var talker_start := talker.global_position
+	await get_tree().create_timer(8.0).timeout
+	_check("Morador anda pela vila (%.1f m)" % talker.global_position.distance_to(talker_start),
+		talker.global_position.distance_to(talker_start) > 0.5 or talker.get("_wait") > 0.0)
+	_check("Morador no chão", talker.is_on_floor() or absf(talker.global_position.y - town.global_position.y) < 0.4)
+	# --- armadura segura dano
+	inv.add_item(&"leather_armor")
+	inv.equip(_index_of(&"leather_armor"))
+	_player.stats.health = 100.0
+	_player.take_hit(20.0, town)
+	_check("Armadura de couro segura 25%% (perdeu %.1f de 20)" % (100.0 - _player.stats.health),
+		is_equal_approx(100.0 - _player.stats.health, 15.0))
+	_check("Roupa de couro tinge o gibão", ((_player.get_node("Visual") as SurvivorAnimator).get("_jacket_mats") as Dictionary).size() > 0)
+	inv.unequip(ItemData.Slot.BODY)
+	_player.stats.health = 100.0
+	# --- baú
+	var chest: LootChest = null
+	for c in town.find_children("Chest*", "", true, false):
+		chest = c as LootChest
+	_teleport(chest.global_position + chest.global_transform.basis.z * 1.3 + Vector3.UP * 0.2, 0.0)
+	await _frames(5)
+	chest.interact(_player)
+	await _frames(3)
+	var cont := _hud.find_child("ContainerScreen", true, false) as ContainerScreen
+	_check("Baú abre com saque sorteado (%d pilhas)" % chest.inventory.stacks.size(), cont.visible and chest.inventory.stacks.size() >= 2)
+	cont.close()
+	await _frames(2)
+	# --- caverna
+	var door: CaveDoor = null
+	for dd in get_tree().get_nodes_in_group("cave_doors"):
+		if not dd.get("inside") and dd.get("cave_name") == "Caverna dos Cristais":
+			door = dd
+	var system := world.get_node("Caves") as CaveSystem
+	var places := world.get_node("Places") as Node3D
+	_teleport(door.global_position + door.global_transform.basis.z * 1.2, 0.0)
+	await get_tree().create_timer(0.5).timeout
+	_check("Na boca da caverna: 'Entrar na caverna' (%s)" % interact_btn.label, interact_btn.label == "Entrar na caverna")
+	await _tap_action("interact")
+	await get_tree().create_timer(1.2).timeout
+	_check("Dentro da caverna: mundo de cima escondido e tocha acesa", system.in_cave and not places.visible
+		and (_player.get_node("CaveTorch") as OmniLight3D).visible)
+	_check("Pisa no chão da caverna (y %.1f)" % _player.global_position.y, _player.global_position.y < -100.0
+		and _player.is_on_floor())
+	var start := _player.global_position
+	Input.action_press("move_forward")
+	await get_tree().create_timer(1.5).timeout
+	Input.action_release("move_forward")
+	_check("Anda pelo túnel (%.1f m)" % _player.global_position.distance_to(start),
+		_player.global_position.distance_to(start) > 2.0 and _player.global_position.y < -100.0)
+	var interior := []
+	for n in system.get_children():
+		var ed := n.find_child("ExitDoor", false, false) as Node3D
+		if ed and ed.global_position.distance_to(start) < 8.0:
+			interior.append(n)
+	_check("Baú do tesouro no fundo da caverna", interior.size() == 1
+		and (interior[0] as Node).find_children("Chest*", "", false, false).size() == 1)
+	var exit := (interior[0] as Node).find_child("ExitDoor", false, false) as CaveDoor
+	exit.interact(_player)
+	await get_tree().create_timer(0.8).timeout
+	_check("Sai da caverna de volta para a encosta (y %.1f)" % _player.global_position.y, not system.in_cave
+		and places.visible and _player.global_position.y > 20.0 and _player.global_position.distance_to(door.global_position) < 10.0)
+	# --- ponte nova
+	var br := world.find_child("Bridge2", true, false) as Node3D
+	_teleport(br.global_position + Vector3.UP * 0.6, 0.0)
+	await get_tree().create_timer(0.6).timeout
+	_check("Ponte da estrada nova aguenta o jogador", _player.is_on_floor() and _player.global_position.y > br.global_position.y - 0.3)
+	_teleport(Vector3(0, 0.05, 6), 0.0)
+	await get_tree().create_timer(1.5).timeout
 
 
 # ================================================================ CAVALO

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="1_m506g"]
+
+[resource]
+script = ExtResource("1_m506g")
+id = &"coin"
+display_name = "Moedas"
+description = "Moedas de prata de Valdoria. Compram comida, roupas e armas nas vilas."
+weight = 0.0
+max_stack = 9999
+price = 1
+world_shape = 1
+world_size = Vector3(0.1, 0.035, 0.1)
+world_color = Color(0.86, 0.7, 0.3, 1)

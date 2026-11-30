@@ -7,15 +7,23 @@
 [ext_resource type="Resource" path="res://data/items/soda_can.tres" id="5_ttyvi"]
 [ext_resource type="Resource" path="res://data/items/bandage.tres" id="6_lvo0k"]
 [ext_resource type="Resource" path="res://data/items/backpack.tres" id="7_va3tm"]
+[ext_resource type="Resource" path="res://data/items/cheese.tres" id="8_ax1al"]
 [ext_resource type="Resource" path="res://data/items/jacket.tres" id="8_f0gi7"]
 [ext_resource type="Script" path="res://scripts/items/item_catalog.gd" id="9_i8i6x"]
+[ext_resource type="Resource" path="res://data/items/meat_pie.tres" id="9_qe8bi"]
 [ext_resource type="Resource" path="res://data/items/sword.tres" id="9_ttyvi"]
+[ext_resource type="Resource" path="res://data/items/coin.tres" id="10_cyypw"]
 [ext_resource type="Resource" path="res://data/items/shield.tres" id="10_lvo0k"]
+[ext_resource type="Resource" path="res://data/items/leather_armor.tres" id="11_jnova"]
 [ext_resource type="Resource" path="res://data/items/axe.tres" id="11_lvo0k"]
 [ext_resource type="Resource" path="res://data/items/bow.tres" id="11_va3tm"]
+[ext_resource type="Resource" path="res://data/items/chainmail.tres" id="12_83oxo"]
 [ext_resource type="Resource" path="res://data/items/arrow.tres" id="12_f0gi7"]
 [ext_resource type="Resource" path="res://data/items/firewood.tres" id="12_va3tm"]
+[ext_resource type="Resource" path="res://data/items/steel_sword.tres" id="13_26dxx"]
+[ext_resource type="Resource" path="res://data/items/iron_shield.tres" id="14_7evwh"]
+[ext_resource type="Resource" path="res://data/items/war_bow.tres" id="15_lfxil"]
 
 [resource]
 script = ExtResource("9_i8i6x")
-items = Array[ExtResource("1_bkwa7")]([ExtResource("2_r17ad"), ExtResource("3_6tph3"), ExtResource("4_pmq3d"), ExtResource("5_ttyvi"), ExtResource("6_lvo0k"), ExtResource("7_va3tm"), ExtResource("8_f0gi7"), ExtResource("9_ttyvi"), ExtResource("10_lvo0k"), ExtResource("11_va3tm"), ExtResource("12_f0gi7"), ExtResource("11_lvo0k"), ExtResource("12_va3tm")])
+items = Array[ExtResource("1_bkwa7")]([ExtResource("2_r17ad"), ExtResource("3_6tph3"), ExtResource("4_pmq3d"), ExtResource("5_ttyvi"), ExtResource("6_lvo0k"), ExtResource("7_va3tm"), ExtResource("8_ax1al"), ExtResource("9_qe8bi"), ExtResource("10_cyypw"), ExtResource("11_jnova"), ExtResource("12_83oxo"), ExtResource("13_26dxx"), ExtResource("14_7evwh"), ExtResource("15_lfxil"), ExtResource("8_f0gi7"), ExtResource("9_ttyvi"), ExtResource("10_lvo0k"), ExtResource("11_va3tm"), ExtResource("12_f0gi7"), ExtResource("11_lvo0k"), ExtResource("12_va3tm")])

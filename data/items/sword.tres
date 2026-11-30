@@ -13,6 +13,7 @@ icon = ExtResource("1_1ml53")
 category = 6
 weight = 1.3
 max_durability = 400.0
+price = 40
 equip_slot = 3
 weapon_kind = 1
 damage = 26.0

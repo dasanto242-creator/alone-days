@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/sword.png" id="1_a1agg"]
+[ext_resource type="PackedScene" path="res://assets/models/weapons/sword.glb" id="2_5slob"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="3_si37i"]
+
+[resource]
+script = ExtResource("3_si37i")
+id = &"steel_sword"
+display_name = "Espada de aço"
+description = "Aço temperado de Valdoria: mais dano e não perde o fio tão fácil."
+icon = ExtResource("1_a1agg")
+category = 6
+weight = 1.5
+max_durability = 900.0
+price = 115
+equip_slot = 3
+weapon_kind = 1
+damage = 36.0
+attack_range = 2.0
+attack_stamina = 11.0
+attack_cooldown = 0.5
+model = ExtResource("2_5slob")
+world_rotation = Vector3(0, 0, 90)
+world_size = Vector3(0.08, 0.06, 1)
+world_color = Color(0.75, 0.77, 0.8, 1)

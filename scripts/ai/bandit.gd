@@ -537,6 +537,12 @@ func _die() -> void:
 		get_tree().create_timer(1.2, false).timeout.connect(func() -> void:
 			if is_instance_valid(self):
 				ItemPickup.spawn(get_parent(), id, 1, 100.0, global_position + Vector3.UP * 0.6 + _facing() * 0.4))
+	# bolsa de moedas (quase sempre)
+	if randf() < 0.85:
+		var coins := randi_range(3, 14)
+		get_tree().create_timer(1.4, false).timeout.connect(func() -> void:
+			if is_instance_valid(self):
+				ItemPickup.spawn(get_parent(), &"coin", coins, 100.0, global_position + Vector3.UP * 0.5 - _facing() * 0.3))
 	Events.notify.emit("Bandido derrotado")
 
 

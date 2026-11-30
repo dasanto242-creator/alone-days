@@ -455,6 +455,9 @@ func receive(attacker: Node3D, damage: float, heavy: bool) -> String:
 			Events.notify.emit("Aparou!")
 			return "parried"
 		var cost := damage * BLOCK_COST * (1.0 if has_shield() else 2.2) * (1.6 if heavy else 1.0)
+		var sh := _player.inventory.equipped(ItemData.Slot.SHIELD)
+		if sh and sh.data():
+			cost *= 1.0 - sh.data().armor   # escudo de ferro: defende gastando menos fôlego
 		_player.stats.spend_stamina(cost)
 		Sfx.play_3d(&"shield_block", _player.global_position + Vector3.UP * 1.3, 2.0)
 		_spark(_player.global_position + Vector3.UP * 1.2 + _player.facing() * 0.45, _player.facing(), false)

@@ -1,0 +1,37 @@
+class_name CaveDoor
+extends StaticBody3D
+## Boca da caverna (lá fora) ou saída (lá dentro). "Entrar na caverna" / "Sair da caverna"
+## leva o jogador para o outro lado (o interior fica bem abaixo do mapa, isolado).
+
+@export var cave_name := "Caverna"
+@export var inside := false        # true = esta é a saída (fica dentro)
+@export var target := Vector3.ZERO  # onde o jogador aparece (global)
+@export var target_yaw := 0.0
+
+
+func _ready() -> void:
+	collision_layer = 4
+	add_to_group("cave_doors")
+	if not inside:
+		add_to_group("map_labels")
+
+
+func map_kind() -> String:
+	return "cave"
+
+
+func get_interaction_prompt() -> String:
+	return "Sair da caverna" if inside else "Entrar na caverna"
+
+
+func get_interaction_name() -> String:
+	return cave_name
+
+
+func interact(actor: Node) -> void:
+	if actor.get("horse") != null or actor.get("dragon") != null:
+		Events.notify.emit("Desça da montaria primeiro")
+		return
+	var sys := get_tree().get_first_node_in_group("cave_system")
+	if sys:
+		sys.travel(actor, target, target_yaw, not inside, cave_name)

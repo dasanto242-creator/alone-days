@@ -1,12 +1,13 @@
 extends RefCounted
 ## Gera o mundo em volta da área de teste (usado por tools/build_scenes.gd):
-## - terreno de 1 km x 1 km: plano no meio, colinas e montanhas com neve em volta
+## - terreno de 2 km x 2 km: vale plano no meio (início), colinas, quatro maciços de montanha
+##   (com cavernas), cordilheira com neve na borda, platôs para vilas/cidade e estradas
 ##   (pedaços de 128 m para o celular só desenhar o que está na tela + colisão por mapa de altura);
 ## - floresta de pinheiros (perto: modelo 3D; longe: 2 cartões com a imagem do pinheiro);
 ## - pedras; grama que balança (em pedaços com distância máxima de desenho);
 ## - materiais com as texturas de assets/textures/world.
 
-const SIZE := 1024.0
+const SIZE := 2048.0
 const CHUNK := 128.0
 const RES := 20                       # quadrados por pedaço (6,4 m)
 const FLAT := 88.0                    # meia-largura da área plana
@@ -23,6 +24,79 @@ var materials := {}
 var keep_clear: Array = []
 
 
+# ================================================================ lugares do mapa
+## [nome, tipo, x, z, raio do platô]
+const PLACES := [
+	["Vila do Moinho", "village", -360.0, -40.0, 58.0],
+	["Pedra Funda", "village", 240.0, -380.0, 52.0],
+	["Valdoria", "city", 420.0, 260.0, 98.0],
+	["Recanto", "hamlet", -300.0, 380.0, 40.0],
+	["Acampamento do Corvo", "camp", -560.0, 240.0, 16.0],
+	["Acampamento da Ravina", "camp", 600.0, -180.0, 16.0],
+	["Torre Velha", "ruin", -150.0, -250.0, 13.0],
+	["Ruínas do Vigia", "ruin", 160.0, 330.0, 13.0],
+	["Capela Esquecida", "ruin", -760.0, -120.0, 13.0],
+	["Forte Partido", "ruin", 700.0, 620.0, 15.0],
+	["Altar de Pedra", "ruin", 300.0, 680.0, 12.0],
+]
+## Maciços de montanha: [x, z, raio, altura]
+const MASSIFS := [[-560.0, -560.0, 270.0, 235.0], [540.0, -640.0, 230.0, 205.0], [-640.0, 580.0, 250.0, 215.0],
+	[840.0, 260.0, 210.0, 185.0]]
+## Estradas de terra (pontos x, z); onde cruzam o rio ganham ponte.
+const ROADS := [
+	[Vector2(-12, -88), Vector2(-50, -150), Vector2(-160, -150), Vector2(-260, -90), Vector2(-318, -52)],
+	[Vector2(-12, 88), Vector2(40, 150), Vector2(150, 200), Vector2(260, 245), Vector2(352, 260)],
+	[Vector2(-12, -88), Vector2(40, -170), Vector2(120, -260), Vector2(200, -345)],
+	[Vector2(-372, 10), Vector2(-392, 120), Vector2(-360, 250), Vector2(-312, 345)],
+	[Vector2(420, 192), Vector2(430, 60), Vector2(400, -80), Vector2(320, -250), Vector2(275, -345)],
+	[Vector2(-160, -150), Vector2(-150, -235)],
+]
+
+var place_h := []          # altura do platô de cada lugar
+var caves := []            # [x, z, direção da boca (Vector2), altura do chão]
+var road_segs := []        # [a, b] em Vector2
+
+
+func _init_places() -> void:
+	for p in PLACES:
+		place_h.append(_raw_height(p[2], p[3]))
+	for r in ROADS:
+		for i in r.size() - 1:
+			road_segs.append([r[i], r[i + 1]])
+	# cavernas: na encosta de cada maciço, com a boca virada para o meio do mapa
+	for m in MASSIFS:
+		var c := Vector2(m[0], m[1])
+		var dir := -c.normalized()
+		var mr: float = m[2]
+		var best: Vector2 = c + dir * mr * 0.5
+		for k in range(20, 95, 3):
+			var pt: Vector2 = c + dir * mr * k / 100.0
+			if _raw_height(pt.x, pt.y) < m[3] * 0.32:
+				break
+			best = pt
+		caves.append([best.x, best.y, dir, _raw_height(best.x, best.y)])
+	# platôs pequenos na boca das cavernas
+	for c in caves:
+		place_h.append(c[3])
+
+
+func place_count() -> int:
+	return PLACES.size()
+
+
+## Distância (m) até a estrada mais próxima.
+func road_dist(x: float, z: float) -> float:
+	var p := Vector2(x, z)
+	var best := INF
+	for sg in road_segs:
+		var a: Vector2 = sg[0]
+		var b: Vector2 = sg[1]
+		var ab := b - a
+		var t := clampf((p - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
+		best = minf(best, p.distance_to(a + ab * t))
+	return best
+
+
 func _init() -> void:
 	n_hills.seed = 11
 	n_hills.frequency = 0.0065
@@ -33,6 +107,7 @@ func _init() -> void:
 	n_forest.seed = 31
 	n_forest.frequency = 0.012
 	n_forest.fractal_octaves = 2
+	_init_places()
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(MAT_DIR))
 
 
@@ -45,8 +120,8 @@ static func _smooth(a: float, b: float, x: float) -> float:
 # Um rio atravessa o mapa de oeste para leste, serpenteando ao sul da área inicial (passa sob a
 # ponte da estrada) e alargando num remanso a leste. O leito é escavado no terreno; a água fica
 # 0,55 m abaixo da margem e tem ~1 m de fundo no meio (dá para atravessar a pé ou a cavalo).
-const RIVER_X0 := -500.0
-const RIVER_X1 := 500.0
+const RIVER_X0 := -1000.0
+const RIVER_X1 := 1000.0
 const RIVER_DROP := 0.55       # da margem até a água
 const RIVER_DEPTH := 1.0       # da água até o fundo, no meio
 const RIVER_BANK := 6.0        # largura do barranco
@@ -79,7 +154,7 @@ func water_level(x: float) -> float:
 ## Altura do terreno (m) no ponto (x, z), com o leito do rio escavado. Nos morros o rio corta
 ## um vale (o terreno desce em rampa até a margem), então a água nunca sobe ladeira.
 func height(x: float, z: float) -> float:
-	var b := base_height(x, z)
+	var b := _padded(x, z)
 	var d := river_dist(x, z)
 	if d > 160.0:
 		return b
@@ -97,12 +172,46 @@ func height(x: float, z: float) -> float:
 
 
 func base_height(x: float, z: float) -> float:
+	return _padded(x, z)
+
+
+## Terreno com os platôs das vilas, acampamentos, ruínas e bocas de caverna (sem o rio).
+func _padded(x: float, z: float) -> float:
+	var h := _raw_height(x, z)
+	var n := place_h.size()
+	for i in n:
+		var px: float
+		var pz: float
+		var r: float
+		if i < PLACES.size():
+			px = PLACES[i][2]
+			pz = PLACES[i][3]
+			r = PLACES[i][4]
+		else:
+			var c: Array = caves[i - PLACES.size()]
+			px = c[0]
+			pz = c[1]
+			r = 7.0
+		var d := Vector2(x - px, z - pz).length()
+		if d < r + 30.0:
+			h = lerpf(place_h[i], h, _smooth(r, r + 30.0, d))
+	return h
+
+
+## Relevo natural: colinas, maciços com cristas e a cordilheira na borda do mapa.
+func _raw_height(x: float, z: float) -> float:
 	var d := maxf(absf(x), absf(z)) - FLAT
 	if d <= 0.0:
 		return 0.0
 	var hills := (n_hills.get_noise_2d(x, z) * 0.5 + 0.5) * 30.0 * _smooth(0.0, 80.0, d)
-	var ridge := 1.0 - absf(n_mount.get_noise_2d(x, z))
-	var mount := pow(ridge, 2.3) * 190.0 * _smooth(60.0, 380.0, d)
+	var ridge := pow(1.0 - absf(n_mount.get_noise_2d(x, z)), 2.3)
+	var mount := 0.0
+	for m in MASSIFS:
+		var k: float = Vector2(x - m[0], z - m[1]).length() / float(m[2])
+		if k < 1.0:
+			mount += float(m[3]) * pow(_smooth(1.0, 0.15, k), 1.3) * (0.35 + 0.65 * ridge)
+	var edge := _smooth(760.0, 990.0, maxf(absf(x), absf(z)))
+	mount += 250.0 * edge * (0.4 + 0.6 * ridge)
 	return (hills + mount) * _smooth(0.0, 30.0, d)
 
 
@@ -115,6 +224,14 @@ func normal(x: float, z: float) -> Vector3:
 
 func _cleared(x: float, z: float, margin := 0.0) -> bool:
 	if river_dist(x, z) < river_half_width(x) + 1.0 + margin:
+		return true
+	for i in PLACES.size():
+		if Vector2(x - PLACES[i][2], z - PLACES[i][3]).length() < float(PLACES[i][4]) + 4.0 + margin:
+			return true
+	for c in caves:
+		if Vector2(x - c[0], z - c[1]).length() < 14.0 + margin:
+			return true
+	if road_dist(x, z) < 4.0 + margin:
 		return true
 	for r in keep_clear:
 		if absf(x - r[0]) < r[2] + margin and absf(z - r[1]) < r[3] + margin:
@@ -246,6 +363,10 @@ func build_terrain() -> Node3D:
 				if rz > z0 - 30.0 and rz < z0 + CHUNK + 30.0:
 					river = true
 			var res := 1 if flat else RES
+			for pl in PLACES:
+				if pl[2] + pl[4] + 30.0 > x0 and pl[2] - pl[4] - 30.0 < x0 + CHUNK \
+						and pl[3] + pl[4] + 30.0 > z0 and pl[3] - pl[4] - 30.0 < z0 + CHUNK:
+					res = 40   # vilas: 3,2 m (bordas do platô suaves)
 			if river and x0 + CHUNK > RIVER_X0 and x0 < RIVER_X1:
 				res = 64   # 2 m: margens e leito bem definidos
 			var st := SurfaceTool.new()
@@ -272,6 +393,7 @@ func build_terrain() -> Node3D:
 			mi.mesh = st.commit()
 			mi.material_override = mat
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			mi.visibility_range_end = 900.0
 			root.add_child(mi)
 	# colisão: mapa de altura (513 x 513 pontos a cada 2 m), escalado
 	var body := StaticBody3D.new()
@@ -388,7 +510,7 @@ func build_forest() -> Node3D:
 		z += grid
 	# pedras espalhadas (mais nas encostas)
 	var rock_count := 0
-	for i in 420:
+	for i in 1700:
 		var px := rng.randf_range(-half + 10, half - 10)
 		var pz := rng.randf_range(-half + 10, half - 10)
 		var d := maxf(absf(px), absf(pz)) - FLAT
@@ -412,7 +534,7 @@ func build_forest() -> Node3D:
 		node.name = "Chunk_%d_%d" % [key.x, key.y]
 		root.add_child(node)
 		if not c["far"].is_empty():
-			node.add_child(_mmi("Far", far, c["far"], 140.0, 1100.0, false))
+			node.add_child(_mmi("Far", far, c["far"], 140.0, 680.0, false))
 		if c.has("rocks"):
 			for kind in 2:
 				if not c["rocks"][kind].is_empty():
@@ -554,10 +676,28 @@ func build_grass() -> Node3D:
 	var flowers := 0
 	var palette := [Color(0.95, 0.93, 0.85), Color(0.98, 0.82, 0.25), Color(0.62, 0.45, 0.85), Color(0.85, 0.2, 0.15),
 		Color(0.4, 0.55, 0.95)]
-	var cz := -extent
-	while cz < extent:
-		var cx := -extent
-		while cx < extent:
+	# células: o vale do começo inteiro + o entorno das vilas e da cidade (onde o jogador anda)
+	var cells_list := []
+	var seen := {}
+	var areas := [[0.0, 0.0, extent]]
+	for pl in PLACES:
+		if pl[1] in ["village", "city", "hamlet"]:
+			areas.append([pl[2], pl[3], float(pl[4]) + 36.0])
+	for a in areas:
+		var gz := floorf((a[1] - a[2]) / size) * size
+		while gz < a[1] + a[2]:
+			var gx := floorf((a[0] - a[2]) / size) * size
+			while gx < a[0] + a[2]:
+				var k := Vector2i(int(gx), int(gz))
+				if not seen.has(k):
+					seen[k] = true
+					cells_list.append(Vector2(gx, gz))
+				gx += size
+			gz += size
+	for cell_pos: Vector2 in cells_list:
+		var cx := cell_pos.x
+		var cz := cell_pos.y
+		if true:
 			var xs: Array = [[], []]
 			var cols: Array = [[], []]
 			var fx: Array = []
@@ -605,8 +745,6 @@ func build_grass() -> Node3D:
 				root.add_child(cell)
 			else:
 				cell.free()
-			cx += size
-		cz += size
 	print("  grama: %d tufos, %d flores" % [total, flowers])
 	return root
 
@@ -767,14 +905,16 @@ func build_bushes() -> Node3D:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 404
 	var cells := {}
-	for i in 1400:
-		var px := rng.randf_range(-260.0, 260.0)
-		var pz := rng.randf_range(-260.0, 260.0)
+	for i in 9000:
+		var px := rng.randf_range(-940.0, 940.0)
+		var pz := rng.randf_range(-940.0, 940.0)
 		if _cleared(px, pz, 1.5):
 			continue
 		var near_river := river_dist(px, pz) < river_half_width(px) + 14.0
 		var edge := absf(n_forest.get_noise_2d(px, pz) + 0.12) < 0.12
 		if not (near_river or edge) and rng.randf() > 0.15:
+			continue
+		if height(px, pz) > 108.0:
 			continue
 		var nrm := normal(px, pz)
 		if nrm.y < 0.82:

@@ -53,6 +53,18 @@ B_GARMENTS = {
     "Holster": (lin((0.14, 0.11, 0.08)), 0.55, "leather", 150.0, 0.2, 256),
 }
 B_SKIN = lin((0.55, 0.39, 0.29))
+VILLAGER = False
+# Morador: túnica de lã clara (o jogo tinge por morador), camisa de linho, gorro de feltro
+V_GARMENTS = {
+    "Jacket": (lin((0.72, 0.7, 0.64)), 0.9, "twill", 420.0, 0.25, 1024),
+    "Shirt": (lin((0.66, 0.62, 0.52)), 0.9, "cotton", 600.0, 0.2, 512),
+    "Pants": (lin((0.3, 0.24, 0.17)), 0.88, "twill", 500.0, 0.35, 1024),
+    "Boots": (lin((0.22, 0.15, 0.09)), 0.6, "leather", 120.0, 0.4, 512),
+    "Beanie": (lin((0.4, 0.3, 0.2)), 0.85, "knit", 160.0, 0.2, 512),
+    "Backpack": (lin((0.33, 0.22, 0.13)), 0.65, "leather", 140.0, 0.4, 512),
+    "Holster": (lin((0.14, 0.11, 0.08)), 0.55, "leather", 150.0, 0.2, 256),
+}
+V_SKIN = lin((0.62, 0.45, 0.34))
 
 
 # ---------------------------------------------------------------- pele
@@ -69,7 +81,7 @@ def paint_skin_features(body, used, base, skel, joint):
     for li, vi in enumerate(used):
         co = body.data.vertices[li].co
         w = raw.get(vi, {})
-        color = Vector(Z_SKIN if ZOMBIE else (B_SKIN if BANDIT else SKIN))
+        color = Vector(Z_SKIN if ZOMBIE else (B_SKIN if BANDIT else (V_SKIN if VILLAGER else SKIN)))
         lips = sum(x for b, x in w.items() if b.startswith("oris"))
         stubble = w.get("jaw", 0.0) + w.get("special04", 0.0) * 0.5
         brow = 0.0
@@ -337,7 +349,7 @@ def apply_all(meshes, base, region):
         elif name == "Eyes":
             _build_eyes(mat)
         else:
-            color, rough, kind, scale, dirt, size = (Z_GARMENTS if ZOMBIE else B_GARMENTS if BANDIT else GARMENTS)[name]
+            color, rough, kind, scale, dirt, size = (Z_GARMENTS if ZOMBIE else B_GARMENTS if BANDIT else V_GARMENTS if VILLAGER else GARMENTS)[name]
             _smart_uv(ob)
             nt, _ = _build_fabric(mat, color, rough, kind, scale, dirt, zipper=False)
             _bake(ob, nt, size, name.lower(), rough)

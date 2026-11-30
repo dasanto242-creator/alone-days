@@ -25,6 +25,10 @@ const CATEGORY_NAMES := {
 @export var max_stack := 1
 ## 0 = item sem desgaste.
 @export var max_durability := 0.0
+## Preço na loja (moedas). Vender rende 40% disso.
+@export var price := 0
+## Roupa/armadura: fração do dano que ela segura (0,25 = 25%).
+@export var armor := 0.0
 
 @export_group("Ao usar")
 ## Texto do botão principal (ex.: "Comer", "Beber"). Vazio = não pode ser usado.

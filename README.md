@@ -1,7 +1,7 @@
 # ALONE DAYS
 
 Jogo de ação e sobrevivência medieval em mundo aberto para Android, em terceira pessoa, feito no Godot 4
-(espada, escudo, arco e flecha, bandidos, cavalos, rio e dragão).
+(mapa de 2 km com vilas, cidade murada, lojas, cavernas e baús; espada, escudo, arco e flecha, bandidos, cavalos, rio e dragão).
 
 ## Abrir e jogar no PC
 1. Baixe o **Godot 4.7.2 (versão padrão, não a .NET)** em godotengine.org. Não precisa instalar: é só descompactar e abrir.
@@ -11,7 +11,7 @@ Jogo de ação e sobrevivência medieval em mundo aberto para Android, em tercei
 Controles no PC (o mouse imita o dedo):
 - **Arrastar no lado esquerdo** da tela: joystick · **arrastar no lado direito**: câmera
 - Clicar nos botões redondos: Pular, Agachar, Correr, Interagir
-- Teclado: **W A S D** mover · **Shift** correr rápido · **C** agachar · **Espaço** pular / pular obstáculo / escalar · **E** interagir (Pegar, Beber, Comer, Montar) · **G** Guardar · **Tab/I** inventário · **Q** sacar/guardar a espada · **1–4** barra de armas · **F** atacar (segure: golpe forte) · **V** defender (no tempo certo: aparar) · **Alt** esquivar · **T** travar alvo · **Z** mirar com o arco · **H** chamar o cavalo · Cavalo: **WASD** guia, **Shift** galopar, **Espaço** empinar · Dragão: **E** montar/desmontar, **Espaço** voar/bater asas, **C** pousar, **R** rugir, **WASD** guiar
+- Teclado: **W A S D** mover · **Shift** correr rápido · **C** agachar · **Espaço** pular / pular obstáculo / escalar · **E** interagir (Pegar, Beber, Comer, Montar, Comprar, Conversar, Abrir baú, Entrar/Sair da caverna) · **G** Guardar · **Tab/I** inventário · **Q** sacar/guardar a espada · **1–4** barra de armas · **F** atacar (segure: golpe forte) · **V** defender (no tempo certo: aparar) · **Alt** esquivar · **T** travar alvo · **Z** mirar com o arco · **H** chamar o cavalo · Cavalo: **WASD** guia, **Shift** galopar, **Espaço** empinar · Dragão: **E** montar/desmontar, **Espaço** voar/bater asas, **C** pousar, **R** rugir, **WASD** guiar
 
 ## APK automático (GitHub)
 Cada envio para o GitHub roda os testes e gera o APK sozinho:
@@ -41,13 +41,14 @@ Atalho: com o celular ligado no cabo USB e a **Depuração USB** ativada, aparec
 Para criar um item novo: duplique um arquivo em `data/items/`, mude os valores e adicione-o em `data/item_catalog.tres`.
 - `scenes/` — cenas do jogo. `tools/` — ferramentas de desenvolvimento (não vão para o APK).
 
-Camadas de física: 1 world · 2 player · 3 interactable · 4 trigger · 5 inimigos · 6 montarias.
+Camadas de física: 1 world · 2 player · 3 interactable · 4 trigger · 5 inimigos · 6 montarias · 7 moradores.
 - `scripts/combat/` — **MeleeCombat** (golpes, defesa, aparar, esquiva, travar alvo). `scripts/ai/` — **Bandit**, **BanditCamp**. `scripts/mounts/` — **Horse**.
 
 ## Ferramentas (desenvolvimento)
 ```
 godot --headless --path . res://tools/smoke_test.tscn    # testes automáticos
-godot --path . res://tools/build_scenes.tscn  # regera as cenas (sobrescreve edições manuais!). Rodar COM tela/GPU
+godot --path . res://tools/map_shots.tscn    # capturas das vilas, cidade, caverna, loja e mapa
+godot --path . res://tools/build_scenes.tscn  # regera as cenas (mundo em tools/world_gen.gd, vilas/cavernas em tools/world_places.gd) (sobrescreve edições manuais!). Rodar COM tela/GPU
                                              # (sem --headless): no modo headless o Godot não salva as posições da grama e das árvores
 ```
 

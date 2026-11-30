@@ -64,6 +64,13 @@ func set_target(target: PlayerController) -> void:
 	global_position = target.global_position + Vector3.UP * target.camera_height
 
 
+## Pula direto para o jogador (depois de um teletransporte: entrar/sair de caverna).
+func snap_to_target() -> void:
+	if _target:
+		global_position = _target.global_position + Vector3.UP * _target.camera_height
+		reset_physics_interpolation()
+
+
 func set_dragon(d: Node3D) -> void:
 	set_mount(d)
 

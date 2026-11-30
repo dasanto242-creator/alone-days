@@ -3,7 +3,7 @@ extends Control
 ## Mapa inteiro (abre tocando no minimapa): terreno, rio, estrada, florestas, montanhas, com
 ## o jogador e os marcadores. Tocar em qualquer lugar (ou em Fechar) volta ao jogo.
 
-const WORLD := 1024.0
+const WORLD := 2048.0
 var _player: Node3D
 var _tex: Texture2D
 
@@ -46,6 +46,7 @@ func _draw() -> void:
 	draw_string(font, r.position + Vector2(10, 28), "N ↑", HORIZONTAL_ALIGNMENT_LEFT, -1, 22, Color(0.95, 0.9, 0.7))
 	draw_string(font, Vector2(r.end.x - 230, r.position.y + 28), "Toque para fechar", HORIZONTAL_ALIGNMENT_LEFT,
 		-1, 18, Color(0.9, 0.88, 0.8, 0.9))
+	_draw_labels(r, font)
 	for m in WorldMapMarkers.collect(get_tree()):
 		WorldMapMarkers.draw_icon(self, m.kind, _to_map(m.pos, r), 1.4)
 	if _player:
@@ -54,6 +55,42 @@ func _draw() -> void:
 			var f: Vector3 = _player.facing()
 			dir = Vector2(f.x, f.z)
 		WorldMapMarkers.draw_player(self, _to_map(_player.global_position, r), dir, 1.4)
+
+
+## Nomes das vilas, da cidade, das ruínas e das cavernas.
+func _draw_labels(r: Rect2, font: Font) -> void:
+	for n in get_tree().get_nodes_in_group("map_labels"):
+		var node := n as Node3D
+		var text := ""
+		var kind := ""
+		if node.has_method("map_kind"):
+			kind = node.map_kind()
+		else:
+			kind = String(node.get_meta("map_kind", ""))
+		if node.get("place_name"):
+			text = node.get("place_name")
+		elif node.get("cave_name") != null:
+			text = node.get("cave_name")
+		else:
+			text = String(node.get_meta("label", ""))
+		if text == "":
+			continue
+		var at := _to_map(node.global_position, r)
+		var fs: int = {"city": 22, "village": 18, "hamlet": 15}.get(kind, 13)
+		var col := Color(1.0, 0.96, 0.82)
+		if kind == "cave":
+			col = Color(0.85, 0.82, 0.95)
+			var tri := PackedVector2Array([at + Vector2(0, -6), at + Vector2(7, 5), at + Vector2(-7, 5)])
+			draw_colored_polygon(tri, Color(0.12, 0.1, 0.1))
+			draw_polyline(tri + PackedVector2Array([tri[0]]), Color(0.85, 0.82, 0.95), 1.5)
+		elif kind == "ruin":
+			col = Color(0.88, 0.84, 0.74)
+			draw_rect(Rect2(at - Vector2(4, 4), Vector2(8, 8)), Color(0.4, 0.38, 0.34))
+		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		var pos := at + Vector2(-w * 0.5, -10.0)
+		for o: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+			draw_string(font, pos + o * 1.5, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0, 0, 0, 0.8))
+		draw_string(font, pos, text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, col)
 
 
 func _to_map(p: Vector3, r: Rect2) -> Vector2:

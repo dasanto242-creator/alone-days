@@ -64,6 +64,8 @@ var _hold_amount := 0.0
 var _hold_target := 0.0
 var _wielded := -1
 var _jacket: Node3D
+var _jacket_mats := {}
+var _fixed_tint := false
 var _backpack: Node3D
 var _holster: Node3D
 var _sockets := {}
@@ -221,10 +223,49 @@ func show_equipment(inventory: Inventory) -> void:
 	if _backpack:
 		_backpack.visible = inventory.equipped(ItemData.Slot.BACK) != null
 	if _jacket:
-		_jacket.visible = inventory.equipped(ItemData.Slot.BODY) != null
+		var body := inventory.equipped(ItemData.Slot.BODY)
+		_jacket.visible = body != null
+		if body and not _fixed_tint:
+			match body.item_id:
+				&"leather_armor":
+					tint_jacket(Color(0.62, 0.42, 0.28), 0.0, 0.7)
+				&"chainmail":
+					tint_jacket(Color(0.7, 0.72, 0.76), 0.75, 0.42)
+				_:
+					tint_jacket(Color.WHITE)
 	if _shirt:
 		_shirt.visible = not (_jacket and _jacket.visible)  # coberta pela jaqueta: não desenha
 	_refresh_weapons(inventory)
+
+
+## Muda a cor do gibão (armadura de couro, cota de malha, roupa dos aldeões). Branco = original.
+## fixed: a cor fica (aldeões) e o equipamento não a troca mais.
+func tint_jacket(color: Color, metallic := 0.0, roughness := -1.0, fixed := false) -> void:
+	if not is_node_ready():
+		await ready
+	_fixed_tint = fixed
+	if _jacket == null:
+		return
+	var meshes: Array = _jacket.find_children("*", "MeshInstance3D", true, false)
+	if _jacket is MeshInstance3D:
+		meshes.append(_jacket)
+	for m: MeshInstance3D in meshes:
+		for s in m.mesh.get_surface_count():
+			var key := "%s:%d" % [m.get_instance_id(), s]
+			if not _jacket_mats.has(key):
+				_jacket_mats[key] = m.get_active_material(s)
+			var base := _jacket_mats[key] as StandardMaterial3D
+			if base == null:
+				continue
+			if color == Color.WHITE and metallic == 0.0 and roughness < 0.0:
+				m.set_surface_override_material(s, null)
+				continue
+			var mat := base.duplicate() as StandardMaterial3D
+			mat.albedo_color = base.albedo_color * color
+			mat.metallic = metallic
+			if roughness >= 0.0:
+				mat.roughness = roughness
+			m.set_surface_override_material(s, mat)
 
 
 ## Qual arma está na mão (-1 = nenhuma). Reposiciona os modelos e a pose dos braços.

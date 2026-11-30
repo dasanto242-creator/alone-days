@@ -12,6 +12,7 @@ icon = ExtResource("1_o8yyb")
 category = 1
 weight = 0.6
 max_stack = 3
+price = 6
 use_verb = "Beber"
 restore_water = 40.0
 world_shape = 2

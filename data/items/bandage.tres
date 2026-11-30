@@ -12,6 +12,7 @@ icon = ExtResource("1_wgyej")
 category = 2
 weight = 0.05
 max_stack = 6
+price = 6
 use_verb = "Usar"
 restore_health = 15.0
 world_size = Vector3(0.1, 0.05, 0.1)

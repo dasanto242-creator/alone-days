@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/shield.png" id="1_db1xx"]
+[ext_resource type="PackedScene" path="res://assets/models/weapons/shield.glb" id="2_h6rxl"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="3_l6jbp"]
+
+[resource]
+script = ExtResource("3_l6jbp")
+id = &"iron_shield"
+display_name = "Escudo de ferro"
+description = "Escudo redondo forrado de ferro. Defende gastando menos fôlego."
+icon = ExtResource("1_db1xx")
+category = 6
+weight = 5.0
+price = 95
+armor = 0.35
+equip_slot = 5
+model = ExtResource("2_h6rxl")
+world_rotation = Vector3(-90, 0, 0)
+world_size = Vector3(0.7, 0.1, 0.7)
+world_color = Color(0.5, 0.5, 0.52, 1)

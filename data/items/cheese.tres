@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="1_db6y0"]
+
+[resource]
+script = ExtResource("1_db6y0")
+id = &"cheese"
+display_name = "Queijo"
+description = "Roda pequena de queijo curado. Mata a fome e dura muito."
+category = 0
+weight = 0.3
+max_stack = 4
+price = 4
+use_verb = "Comer"
+restore_food = 26.0
+restore_stamina = 10.0
+world_shape = 1
+world_size = Vector3(0.14, 0.06, 0.14)
+world_color = Color(0.92, 0.78, 0.36, 1)

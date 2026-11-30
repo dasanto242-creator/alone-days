@@ -90,11 +90,15 @@ var _water_depth := 0.0
 var _water_tick := 0.0
 ## Altura (m) a partir da qual a queda machuca.
 @export var fall_damage_height := 3.2
+## Moedas no começo do jogo.
+@export var starting_coins := 25
 
 
 func _ready() -> void:
 	add_to_group("player")
 	camera_height = stand_camera_height
+	if inventory.stacks.is_empty():
+		inventory.add_item(&"coin", starting_coins)   # bolsa com umas moedas para a primeira vila
 	inventory.changed.connect(func() -> void: _animator.show_equipment(inventory))
 	_animator.show_equipment(inventory)
 	stats.died.connect(_on_died)
@@ -346,7 +350,7 @@ func _leave_horse() -> void:
 	_visual.rotation = Vector3(0, h.global_rotation.y, 0)
 	reset_physics_interpolation()
 	collision_layer = 2
-	collision_mask = 1 | 16 | MOUNT_MASK
+	collision_mask = 1 | 16 | 64 | MOUNT_MASK
 	h.set_rider(null)
 	_last_prompt = ""
 	Events.interaction_target_changed.emit("", "")
@@ -492,7 +496,7 @@ func _leave_dragon() -> void:
 	_visual.rotation = Vector3(0, d.global_rotation.y - PI * 0.5, 0)
 	reset_physics_interpolation()
 	collision_layer = 2
-	collision_mask = 1 | 16 | MOUNT_MASK
+	collision_mask = 1 | 16 | 64 | MOUNT_MASK
 	d.set_rider(null)
 	_last_prompt = ""
 	Events.interaction_target_changed.emit("", "")
@@ -646,10 +650,19 @@ func is_dead() -> bool:
 	return stats.is_dead
 
 
+## Fração do dano que a roupa do corpo segura (0 = sem proteção).
+func armor_value() -> float:
+	var body := inventory.equipped(ItemData.Slot.BODY)
+	var d := body.data() if body else null
+	return clampf(d.armor if d else 0.0, 0.0, 0.8)
+
+
 ## Dano direto (golpe que passou, queda, fogo). Flash vermelho, vibração e um tranco na câmera.
 func take_hit(amount: float, from: Node3D = null) -> void:
 	if stats.is_dead:
 		return
+	if from != null:   # golpe ou flecha: a roupa/armadura segura parte do dano
+		amount *= 1.0 - armor_value()
 	stats.apply_damage(amount)
 	Events.player_damaged.emit(amount)
 	Sfx.play_3d(&"player_hurt", global_position + Vector3.UP * 1.5)

@@ -22,7 +22,13 @@ const CAMP_SPOT := Vector3(24.0, 0.0, -30.0)
 const DRAGON_SCENE := "res://scenes/characters/dragon.tscn"
 const DRAGON_SPOT := Vector3(30.0, 0.0, 4.0)
 const WORLD_SCENE := "res://scenes/world/world_terrain.scn"
+const PLACES_SCENE := "res://scenes/world/places.scn"
+const CAVES_SCENE := "res://scenes/world/caves.scn"
+const VILLAGER_SCENE := "res://scenes/characters/villager.tscn"
+const VILLAGER_MODEL := "res://assets/models/villager/villager.glb"
 const WorldGen := preload("res://tools/world_gen.gd")
+const WorldPlaces := preload("res://tools/world_places.gd")
+var wp: WorldPlaces
 var wg: WorldGen
 const CATALOG_PATH := "res://data/item_catalog.tres"
 
@@ -42,6 +48,7 @@ func _ready() -> void:
 	ok = _save(_build_player(), PLAYER_SCENE) and ok
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://scenes/characters"))
 	ok = _save(_build_bandit(), BANDIT_SCENE) and ok
+	ok = _save(_build_villager(), VILLAGER_SCENE) and ok
 	ok = _save(_build_horse(), HORSE_SCENE) and ok
 	ok = _save(_build_dragon(), DRAGON_SCENE) and ok
 	ok = _save(_build_camera_rig(), CAMERA_SCENE) and ok
@@ -180,7 +187,7 @@ func _block(parent: Node, node_name: String, size: Vector3, pos: Vector3, color:
 func _build_player() -> Node:
 	var player := _node(CharacterBody3D, "Player", null, "res://scripts/player/player_controller.gd") as CharacterBody3D
 	player.collision_layer = LAYER_PLAYER
-	player.collision_mask = LAYER_WORLD | LAYER_ENEMY | 32  # não atravessa inimigos nem montarias
+	player.collision_mask = LAYER_WORLD | LAYER_ENEMY | 32 | 64  # não atravessa inimigos, montarias nem moradores
 	player.floor_max_angle = deg_to_rad(46.0)
 	player.floor_snap_length = 0.35
 
@@ -240,6 +247,26 @@ func _build_bandit() -> Node:
 	return z
 
 
+## Morador das vilas: mesmo esqueleto/animações, roupa clara que cada um tinge com uma cor.
+func _build_villager() -> Node:
+	var v := _node(CharacterBody3D, "Villager", null, "res://scripts/ai/villager.gd") as CharacterBody3D
+	v.collision_layer = 64 | LAYER_INTERACTABLE
+	v.collision_mask = LAYER_WORLD | 64
+	v.floor_snap_length = 0.3
+	var capsule := CapsuleShape3D.new()
+	capsule.radius = 0.3
+	capsule.height = 1.8
+	var col := _node(CollisionShape3D, "CollisionShape3D", v) as CollisionShape3D
+	col.shape = capsule
+	col.position.y = 0.9
+	var visual := _node(Node3D, "Visual", v, "res://scripts/player/survivor_animator.gd")
+	var model := (load(VILLAGER_MODEL) as PackedScene).instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE) as Node3D
+	model.name = "Model"
+	model.rotation_degrees.y = 180.0
+	visual.add_child(model)
+	return v
+
+
 ## Cavalo: colisão (pés + tronco), modelo num pivô que acompanha a rampa e inclina nas curvas,
 ## área "Montar" do lado esquerdo.
 func _build_horse() -> Node:
@@ -289,7 +316,7 @@ func _build_camera_rig() -> Node:
 	var cam := _node(Camera3D, "Camera3D", arm) as Camera3D
 	cam.fov = 68.0
 	cam.near = 0.05
-	cam.far = 350.0
+	cam.far = 700.0
 	return rig
 
 
@@ -408,6 +435,9 @@ func _build_hud() -> Node:
 	var cont := _node(Control, "ContainerScreen", hud, "res://scripts/ui/container_screen.gd") as Control
 	cont.set_anchors_preset(Control.PRESET_FULL_RECT)
 	cont.unique_name_in_owner = true
+	var shop_ui := _node(Control, "ShopScreen", hud, "res://scripts/ui/shop_screen.gd") as Control
+	shop_ui.set_anchors_preset(Control.PRESET_FULL_RECT)
+	shop_ui.unique_name_in_owner = true
 	var death := _node(Control, "DeathScreen", hud, "res://scripts/ui/death_screen.gd") as Control
 	death.set_anchors_preset(Control.PRESET_FULL_RECT)
 	return hud
@@ -478,13 +508,31 @@ func _build_sandbox() -> Node:
 
 	var world := (load(WORLD_SCENE) as PackedScene).instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE)
 	root.add_child(world)
+	# vilas, cidade, ruínas, estradas, baús, acampamentos e cavernas (cenas separadas, binárias)
+	var places_root := Node3D.new()
+	places_root.name = "Places"
+	var caves_root := Node3D.new()
+	caves_root.name = "Caves"
+	caves_root.set_script(load("res://scripts/world/cave_system.gd"))
+	wp = WorldPlaces.new(wg)
+	wp.build_all(places_root, caves_root)
+	for i in wp.camp_spots.size():
+		_build_camp(places_root, wp.camp_spots[i], "BanditCamp%d" % (i + 2))
+	for i in wp.bridges.size():
+		var br: Array = wp.bridges[i]
+		_build_bridge(places_root, br[0], br[2], br[1], "Bridge%d" % (i + 2))
+	_bake_world_map()
+	_save(places_root, PLACES_SCENE)
+	_save(caves_root, CAVES_SCENE)
+	root.add_child((load(PLACES_SCENE) as PackedScene).instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE))
+	root.add_child((load(CAVES_SCENE) as PackedScene).instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE))
 	_build_ground(root)
 	_build_house(root, Vector3(0, 0, -14))
 	_build_stairs(root, Vector3(12, 0, -4))
 	_build_props(root)
 	_build_choppable_trees(root)
 	_build_loot(root)
-	_build_camp(root)
+	_build_camp(root, CAMP_SPOT, "BanditCamp")
 	_node(Node3D, "AmbientLife", root, "res://scripts/world/ambient_life.gd")
 	for i in HORSES.size():
 		var hc: Array = HORSES[i]
@@ -526,9 +574,10 @@ func _build_ground(root: Node) -> void:
 
 ## Ponte de madeira da estrada sobre o rio: tabuado, vigas, pilares na água e guarda-corpos.
 ## Tudo junto em 2 malhas (madeira clara/escura) = 2 chamadas de desenho.
-func _build_bridge(root: Node, at: Vector3, half: float) -> void:
-	var b := _node(StaticBody3D, "Bridge", root) as StaticBody3D
+func _build_bridge(root: Node, at: Vector3, half: float, yaw := 0.0, node_name := "Bridge") -> void:
+	var b := _node(StaticBody3D, node_name, root) as StaticBody3D
 	b.position = at
+	b.rotation.y = yaw
 	b.collision_layer = LAYER_WORLD
 	b.collision_mask = 0
 	var length := half * 2.0 + 0.6
@@ -583,25 +632,34 @@ func _merged_boxes(boxes: Array) -> ArrayMesh:
 	return st.commit()
 
 
-## Mapa do mundo (512 x 512 px, 2 m por pixel) desenhado a partir do terreno: relevo sombreado,
-## grama, mata, rocha, neve, rio, estrada, ponte e construções. Usado no minimapa e no mapa.
+## Mapa do mundo (1024 x 1024 px, 2 m por pixel) desenhado a partir do terreno: relevo sombreado,
+## grama, mata, rocha, neve, rio, estradas, pontes, vilas, cidade, ruínas e cavernas.
+## Usado no minimapa e no mapa inteiro.
 func _bake_world_map() -> void:
-	var n := 512
+	var n := 1024
 	var img := Image.create(n, n, false, Image.FORMAT_RGB8)
 	var half := WorldGen.SIZE * 0.5
 	var px := WorldGen.SIZE / n
 	var light := Vector3(-0.6, 0.75, -0.4).normalized()
+	var hs := PackedFloat32Array()
+	hs.resize(n * n)
+	for j in n:
+		for i in n:
+			hs[j * n + i] = wg.height(-half + (i + 0.5) * px, -half + (j + 0.5) * px)
 	for j in n:
 		for i in n:
 			var x := -half + (i + 0.5) * px
 			var z := -half + (j + 0.5) * px
-			var h: float = wg.height(x, z)
-			var nrm: Vector3 = wg.normal(x, z)
+			var h: float = hs[j * n + i]
+			var dx := hs[j * n + mini(i + 1, n - 1)] - hs[j * n + maxi(i - 1, 0)]
+			var dz := hs[mini(j + 1, n - 1) * n + i] - hs[maxi(j - 1, 0) * n + i]
+			var nrm := Vector3(-dx, 2.0 * px, -dz).normalized()
 			var shade := clampf(nrm.dot(light) * 1.1, 0.35, 1.15)
 			var f: float = wg.n_forest.get_noise_2d(x, z)
 			var col := Color(0.46, 0.55, 0.3).lerp(Color(0.55, 0.58, 0.34), wg.n_hills.get_noise_2d(x * 3.0, z * 3.0) * 0.5 + 0.5)
 			var d := maxf(absf(x), absf(z)) - WorldGen.FLAT
-			if f > -0.12 + (0.25 if d < 0 else 0.0) and d > -34.0 and nrm.y > 0.8 and h < 112.0 + f * 30.0:
+			if f > -0.12 + (0.25 if d < 0 else 0.0) and d > -34.0 and nrm.y > 0.8 and h < 112.0 + f * 30.0 \
+					and not wg._cleared(x, z, 2.0):
 				col = Color(0.2, 0.33, 0.17).lerp(Color(0.15, 0.26, 0.14), clampf(f, 0.0, 1.0))
 			var slope := 1.0 - nrm.y
 			col = col.lerp(Color(0.48, 0.46, 0.42), clampf((slope - 0.3) / 0.18, 0.0, 1.0))
@@ -614,14 +672,57 @@ func _bake_world_map() -> void:
 			elif rd < rw + 1.5:
 				col = col.lerp(Color(0.42, 0.38, 0.28), 0.6)
 			img.set_pixel(i, j, Color(col.r * shade, col.g * shade, col.b * shade))
-	var road := Color(0.62, 0.5, 0.33)
+	var road := Color(0.66, 0.53, 0.35)
 	_map_rect(img, Rect2(-14.5, -88.0, 5.0, 176.0), road)
+	for line: PackedVector2Array in wp.map_roads:
+		for p in line:
+			_map_dot(img, p, 2.4, road)
 	var rz: float = wg.river_z(-12.0)
 	_map_rect(img, Rect2(-14.2, rz - 8.3, 4.4, 16.6), Color(0.45, 0.3, 0.16))
+	for br: Array in wp.bridges:
+		var c: Vector3 = br[0]
+		var dir := Vector2(sin(br[1]), cos(br[1]))
+		for t in range(-int(br[2]), int(br[2]) + 1):
+			_map_dot(img, Vector2(c.x, c.z) + dir * t, 2.2, Color(0.45, 0.3, 0.16))
+	for poly_col: Array in wp.map_polys:
+		_map_poly(img, poly_col[0], poly_col[1])
 	_map_rect(img, Rect2(-4.0, -17.0, 8.0, 6.0), Color(0.72, 0.38, 0.3))     # casa (telhado)
 	_map_rect(img, Rect2(CAMP_SPOT.x - 5.0, CAMP_SPOT.z - 4.5, 10.0, 9.0), Color(0.55, 0.47, 0.36))
+	for sp: Vector3 in wp.camp_spots:
+		_map_rect(img, Rect2(sp.x - 5.0, sp.z - 4.5, 10.0, 9.0), Color(0.55, 0.47, 0.36))
 	img.generate_mipmaps()
 	img.save_png("res://assets/textures/ui/world_map.png")
+
+
+func _map_px(p: Vector2, img: Image) -> Vector2:
+	var half := WorldGen.SIZE * 0.5
+	return (p + Vector2(half, half)) * (img.get_width() / WorldGen.SIZE)
+
+
+func _map_dot(img: Image, p: Vector2, r_m: float, c: Color) -> void:
+	var q := _map_px(p, img)
+	var r := r_m * img.get_width() / WorldGen.SIZE
+	for j in range(int(q.y - r), int(q.y + r) + 1):
+		for i in range(int(q.x - r), int(q.x + r) + 1):
+			if i >= 0 and j >= 0 and i < img.get_width() and j < img.get_height() \
+					and Vector2(i + 0.5, j + 0.5).distance_to(q) <= r:
+				img.set_pixel(i, j, c)
+
+
+func _map_poly(img: Image, poly: PackedVector2Array, c: Color) -> void:
+	var pp := PackedVector2Array()
+	var lo := Vector2(INF, INF)
+	var hi := -lo
+	for p in poly:
+		var q := _map_px(p, img)
+		pp.append(q)
+		lo = lo.min(q)
+		hi = hi.max(q)
+	for j in range(int(lo.y), int(hi.y) + 1):
+		for i in range(int(lo.x), int(hi.x) + 1):
+			if i >= 0 and j >= 0 and i < img.get_width() and j < img.get_height() \
+					and Geometry2D.is_point_in_polygon(Vector2(i + 0.5, j + 0.5), pp):
+				img.set_pixel(i, j, c)
 
 
 func _map_rect(img: Image, r: Rect2, c: Color) -> void:
@@ -655,7 +756,6 @@ func _setup_world_gen() -> void:
 	world.add_child(wg.build_bushes())
 	world.add_child(wg.build_river())
 	_save(world, WORLD_SCENE)
-	_bake_world_map()
 
 
 func _build_house(root: Node, origin: Vector3) -> void:
@@ -840,12 +940,28 @@ func _item(id: String, display_name: String, desc: String, category: int, weight
 		if ResourceLoader.exists(icon_path):
 			d.icon = load(icon_path)
 			break
-	var model_path := "res://assets/models/weapons/%s.glb" % id
+	var model_id: String = extra.get("model_from", id)
+	var model_path := "res://assets/models/weapons/%s.glb" % model_id
 	if ResourceLoader.exists(model_path):
 		d.model = load(model_path)
+	if d.icon == null and extra.has("model_from"):
+		d.icon = load("res://assets/icons/items/%s.png" % model_id)
 	for key in extra:
-		d.set(key, extra[key])
+		if key != "model_from":
+			d.set(key, extra[key])
+	if not PRICES.has(id):
+		push_error("sem preço: " + id)
+	d.price = PRICES.get(id, 1)
 	return d
+
+
+## Preços nas lojas (moedas). Vender rende 40%.
+const PRICES := {
+	"can_beans": 3, "cereal_bar": 5, "water_bottle": 6, "soda_can": 2, "bandage": 6, "cheese": 4, "meat_pie": 9,
+	"backpack": 30, "jacket": 25, "leather_armor": 65, "chainmail": 150,
+	"sword": 40, "steel_sword": 115, "shield": 35, "iron_shield": 95, "bow": 45, "war_bow": 125, "arrow": 1,
+	"axe": 30, "firewood": 1, "coin": 1,
+}
 
 
 func _build_items() -> bool:
@@ -871,6 +987,34 @@ func _build_items() -> bool:
 		_item("backpack", "Bolsa de viagem", "Bolsa de couro com alças. Aumenta muito o que você consegue carregar.",
 			C.BACKPACK, 1.2, 1, W.BAG, Vector3(0.36, 0.46, 0.2), Color(0.33, 0.22, 0.13),
 			{"equip_slot": ItemData.Slot.BACK, "capacity_bonus": 16.0, "max_durability": 100.0}),
+		_item("cheese", "Queijo", "Roda pequena de queijo curado. Mata a fome e dura muito.",
+			C.FOOD, 0.3, 4, W.CYLINDER, Vector3(0.14, 0.06, 0.14), Color(0.92, 0.78, 0.36),
+			{"use_verb": "Comer", "restore_food": 26.0, "restore_stamina": 10.0}),
+		_item("meat_pie", "Torta de carne", "Torta de massa grossa recheada de carne e cebola. Refeição de verdade.",
+			C.FOOD, 0.5, 3, W.CYLINDER, Vector3(0.2, 0.06, 0.2), Color(0.7, 0.45, 0.2),
+			{"use_verb": "Comer", "restore_food": 55.0, "restore_health": 8.0}),
+		_item("coin", "Moedas", "Moedas de prata de Valdoria. Compram comida, roupas e armas nas vilas.",
+			C.MISC, 0.0, 9999, W.CYLINDER, Vector3(0.1, 0.035, 0.1), Color(0.86, 0.7, 0.3)),
+		_item("leather_armor", "Armadura de couro", "Couro fervido e rebitado sobre o gibão. Segura um quarto do dano.",
+			C.CLOTHING, 4.0, 1, W.BOX, Vector3(0.45, 0.12, 0.35), Color(0.45, 0.28, 0.16),
+			{"equip_slot": ItemData.Slot.BODY, "armor": 0.25, "capacity_bonus": 1.0}),
+		_item("chainmail", "Cota de malha", "Milhares de anéis de ferro. Pesada, mas segura quase metade do dano.",
+			C.CLOTHING, 9.0, 1, W.BOX, Vector3(0.45, 0.12, 0.35), Color(0.62, 0.64, 0.66),
+			{"equip_slot": ItemData.Slot.BODY, "armor": 0.42}),
+		_item("steel_sword", "Espada de aço", "Aço temperado de Valdoria: mais dano e não perde o fio tão fácil.",
+			C.WEAPON, 1.5, 1, W.BOX, Vector3(0.08, 0.06, 1.0), Color(0.75, 0.77, 0.8),
+			{"equip_slot": ItemData.Slot.MELEE, "weapon_kind": ItemData.WeaponKind.MELEE, "damage": 36.0,
+			"attack_range": 2.0, "attack_stamina": 11.0, "attack_cooldown": 0.5, "max_durability": 900.0,
+			"world_rotation": Vector3(0, 0, 90), "model_from": "sword"}),
+		_item("iron_shield", "Escudo de ferro", "Escudo redondo forrado de ferro. Defende gastando menos fôlego.",
+			C.WEAPON, 5.0, 1, W.BOX, Vector3(0.7, 0.1, 0.7), Color(0.5, 0.5, 0.52),
+			{"equip_slot": ItemData.Slot.SHIELD, "armor": 0.35, "world_rotation": Vector3(-90, 0, 0),
+			"model_from": "shield"}),
+		_item("war_bow", "Arco de guerra", "Arco de chifre e tendão: atira mais forte e mais longe.",
+			C.WEAPON, 1.2, 1, W.BOX, Vector3(0.06, 0.2, 1.45), Color(0.3, 0.18, 0.08),
+			{"equip_slot": ItemData.Slot.RANGED, "weapon_kind": ItemData.WeaponKind.BOW, "damage": 62.0,
+			"attack_range": 150.0, "attack_cooldown": 0.85, "magazine_size": 1, "ammo_item": &"arrow",
+			"max_durability": 500.0, "world_rotation": Vector3(90, 0, 0), "model_from": "bow"}),
 		_item("jacket", "Gibão acolchoado", "Gibão de linho em camadas costuradas. Amortece golpes e aquece.",
 			C.CLOTHING, 1.5, 1, W.BOX, Vector3(0.45, 0.08, 0.35), Color(0.36, 0.29, 0.2),
 			{"equip_slot": ItemData.Slot.BODY, "capacity_bonus": 4.0, "max_durability": 100.0}),
@@ -957,9 +1101,12 @@ func _build_dragon() -> Node:
 
 
 ## Acampamento de bandidos: fogueira, duas barracas de lona, toras para sentar e um baú.
-func _build_camp(root: Node) -> void:
-	var camp := _node(Node3D, "BanditCamp", root, "res://scripts/ai/bandit_camp.gd") as Node3D
-	camp.position = CAMP_SPOT
+func _build_camp(root: Node, spot: Vector3, node_name: String) -> void:
+	var camp := _node(Node3D, node_name, root, "res://scripts/ai/bandit_camp.gd") as Node3D
+	camp.position = spot
+	if spot != CAMP_SPOT:
+		# acampamentos longe: baú com o que roubaram na estrada
+		wp.chest(camp, Vector3(-1.2, 0, -4.4), 0.3, 1, "Baú dos bandidos")
 	for i in 3:
 		var m := _node(Marker3D, "Spawn%d" % i, camp) as Marker3D
 		m.position = [Vector3(2.0, 0, 1.0), Vector3(-2.2, 0, 0.6), Vector3(0.4, 0, -2.4)][i]

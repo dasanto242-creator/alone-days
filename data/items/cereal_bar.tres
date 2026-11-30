@@ -11,6 +11,7 @@ description = "Tira de carne salgada e seca ao sol. Leve e dura semanas."
 icon = ExtResource("1_32s02")
 category = 0
 max_stack = 6
+price = 5
 use_verb = "Comer"
 restore_food = 18.0
 world_size = Vector3(0.14, 0.02, 0.05)

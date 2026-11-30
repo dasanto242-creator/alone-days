@@ -259,6 +259,44 @@ O jogo virou fantasia medieval: sem carro, sem pistola e sem zumbis. Tudo o que 
   volta se curvam com o vento das asas. Encostando nas árvores elas envergam e voltam
   balançando; batida forte quebra o tronco e a árvore tomba com física (estalo e folhas).
 
+## Ajustes de 30/11 — mapa de 2 km, vilas, cidade, lojas, cavernas e saque
+- **Mapa 4x maior** (2 km x 2 km). O vale plano do começo continua no meio; em volta, colinas,
+  **quatro maciços de montanha** com cristas e neve no alto e uma **cordilheira** fechando a
+  borda. Florestas espalhadas pelo mapa todo (~6 300 pinheiros), arbustos e pedras. O rio agora
+  corta o mapa inteiro. Câmera enxerga até 700 m (montanhas ao longe com névoa).
+- **Estradas de terra** ligando o início às vilas e à cidade (acompanham o relevo); onde cruzam o
+  rio, **ponte de madeira**.
+- **Vilas** (Vila do Moinho, Pedra Funda) e a aldeia **Recanto**: praça de pedra com poço, casas
+  enxaimel (reboco, vigas escuras, janelas com venezianas, telhado de telha ou palha, chaminé),
+  ruas, **moinho de vento** com pás girando, campos de trigo cercados, carroças, barris, feno e
+  placa com o nome na entrada.
+- **Valdoria**, a cidade: **muralha** com ameias, quatro portões com torres, torres redondas nos
+  cantos, ruas de pedra em cruz, praça com chafariz e feira, **igreja** com torre, **castelo**,
+  ~60 casas de dois andares e **guardas** armados nos portões.
+- **Moradores**: andam pela vila, param, olham para quem chega e **conversam** (dicas e boatos:
+  baús nas cavernas, bandidos na estrada...). Cada um com roupa de uma cor. Só existem com o
+  jogador perto (nascem a ~170 m) e não fazem sombra — custo baixo no celular.
+- **Lojas** (bancas da feira com vendedor e placa): **Mercearia** (pão, carne seca, maçã, queijo,
+  torta de carne, odre, atadura), **Alfaiate** (gibão, armadura de couro, cota de malha, bolsa) e
+  **Armeiro** (espada, machado, escudo, arco, flechas em feixe de 10). Itens melhores só na cidade:
+  **espada de aço**, **arco de guerra**, **escudo de ferro**, **cota de malha** (cidade cobra 15% a
+  mais). Toque para comprar; toque no que é seu para **vender por 40%**.
+- **Moedas**: começa com 25. Bandidos deixam bolsas de moedas; baús também têm.
+- **Armadura**: couro segura 25% do dano dos golpes/flechas, cota de malha 42% (o gibão muda de
+  cor/brilho no corpo). Escudo de ferro gasta menos fôlego ao defender.
+- **Cavernas** (Gruta do Lobo, Caverna dos Cristais, Mina Abandonada, Toca do Urso), uma em cada
+  maciço: boca de pedra na encosta com tochas. **Entrar na caverna** leva a um túnel escavado e
+  sinuoso com três salões (estalagmites, tochas, um salão de **cristais azuis**), escuridão de
+  verdade (o personagem acende uma luz), bandidos morando em duas delas e o **baú do tesouro** no
+  fundo. O mundo lá de cima fica escondido enquanto você está dentro (não pesa).
+- **Saque espalhado e difícil**: 33 baús com conteúdo sorteado (sempre o mesmo por baú) — comuns
+  nas vilas e na mata, raros nas ruínas e acampamentos, **épicos** no fundo das cavernas (aço, cota
+  de malha, arco de guerra, muitas moedas). 16 baús **escondidos na mata**, longe das estradas.
+- **Ruínas** (Torre Velha, Ruínas do Vigia, Capela Esquecida, Forte Partido, Altar de Pedra) com
+  baú e achados; dois **acampamentos de bandidos** novos com baú do que roubaram.
+- **Mapa** redesenhado (1024 px): estradas, pontes, telhados das casas, muralha, campos e os
+  **nomes** das vilas, cidade, ruínas e cavernas no mapa inteiro.
+
 ## Personagem 3D
 - Gerado no Blender por `tools/character/` (ver README lá). Base humana MakeHuman (CC0).
 - ~22 mil triângulos, 67 ossos, texturas próprias comprimidas para celular.

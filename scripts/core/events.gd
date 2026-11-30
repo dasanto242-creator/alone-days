@@ -56,3 +56,9 @@ signal dragon_changed(dragon: Node)
 signal lock_changed(target: Node)
 ## Montou num cavalo (ou desmontou: null).
 signal horse_changed(horse: Node)
+
+## Jogador falou com um vendedor (abre a tela da loja).
+signal shop_requested(shop: Node)
+
+## Jogador entrou ou saiu de uma caverna.
+signal cave_changed(inside: bool)

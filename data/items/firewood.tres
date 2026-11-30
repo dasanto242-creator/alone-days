@@ -12,6 +12,7 @@ description = "Madeira de árvore cortada. Três lenhas fazem uma fogueira; uma 
 icon = ExtResource("1_1u050")
 weight = 1.0
 max_stack = 10
+price = 1
 model = ExtResource("2_nrgse")
 world_rotation = Vector3(0, 30, 0)
 world_size = Vector3(0.42, 0.13, 0.13)

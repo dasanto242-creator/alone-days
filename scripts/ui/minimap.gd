@@ -5,7 +5,7 @@ extends Control
 ## casa e inimigos que viram você. Tocar abre o mapa inteiro.
 
 const MAP_PATH := "res://assets/textures/ui/world_map.png"
-const WORLD := 1024.0
+const WORLD := 2048.0
 const RANGE := 70.0          # metros do centro até a borda
 
 var _player: Node3D
@@ -18,6 +18,7 @@ var _tick := 0.0
 func _ready() -> void:
 	add_to_group("touch_blocker")
 	mouse_filter = Control.MOUSE_FILTER_STOP
+	Events.cave_changed.connect(func(inside: bool) -> void: visible = not inside)
 	_map = TextureRect.new()
 	_map.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_map.mouse_filter = Control.MOUSE_FILTER_IGNORE

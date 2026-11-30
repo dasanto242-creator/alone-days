@@ -1,0 +1,98 @@
+class_name Shop
+extends StaticBody3D
+## Banca de feira/loja: o vendedor fica atrás do balcão. "Comprar" abre a tela da loja.
+## stock: [id do item, quantidade por compra] (flechas saem em feixes de 10).
+
+const KINDS := {
+	"food": "Mercearia",
+	"clothes": "Alfaiate e couros",
+	"weapons": "Ferreiro e armeiro",
+}
+const STOCKS := {
+	"food": [["can_beans", 1], ["cereal_bar", 1], ["soda_can", 1], ["cheese", 1], ["meat_pie", 1],
+		["water_bottle", 1], ["bandage", 1]],
+	"clothes": [["jacket", 1], ["leather_armor", 1], ["chainmail", 1], ["backpack", 1]],
+	"weapons": [["sword", 1], ["steel_sword", 1], ["axe", 1], ["shield", 1], ["iron_shield", 1], ["bow", 1],
+		["war_bow", 1], ["arrow", 10]],
+}
+## Itens caros só nas lojas da cidade.
+const CITY_ONLY := [&"chainmail", &"steel_sword", &"war_bow", &"iron_shield"]
+
+@export var kind := "food"
+@export var town := ""
+@export var is_city := false
+
+
+func _ready() -> void:
+	collision_layer = 1 | 4   # balcão sólido + interativo
+	add_to_group("shops")
+
+
+func shop_title() -> String:
+	return "%s — %s" % [KINDS.get(kind, "Loja"), town] if town != "" else KINDS.get(kind, "Loja")
+
+
+func stock() -> Array:
+	var out := []
+	for e in STOCKS.get(kind, []):
+		if not is_city and StringName(e[0]) in CITY_ONLY:
+			continue
+		out.append([StringName(e[0]), int(e[1])])
+	return out
+
+
+## Preço de compra (cidade cobra 15% a mais) e de venda (40% do preço base).
+func buy_price(id: StringName, qty := 1) -> int:
+	var d := Items.get_item(id)
+	if d == null:
+		return 0
+	return maxi(1, roundi(d.price * qty * (1.15 if is_city else 1.0)))
+
+
+static func sell_price(id: StringName, durability := 100.0) -> int:
+	var d := Items.get_item(id)
+	if d == null or id == &"coin":
+		return 0
+	var cond := clampf(durability / 100.0, 0.3, 1.0) if d.max_durability > 0.0 else 1.0
+	return maxi(1 if d.price >= 2 else 0, floori(d.price * 0.4 * cond))
+
+
+## Compra: tira as moedas e põe o item na mochila. Retorna uma mensagem de erro ("" = deu certo).
+func buy(player: Node, id: StringName, qty := 1) -> String:
+	var inv: Inventory = player.inventory
+	var cost := buy_price(id, qty)
+	if inv.count_of(&"coin") < cost:
+		return "Moedas insuficientes"
+	if inv.room_for(id) < qty:
+		return "Não cabe na mochila"
+	inv.consume(&"coin", cost)
+	inv.add_item(id, qty, 100.0)
+	return ""
+
+
+## Venda de uma unidade da pilha `index` da mochila.
+func sell(player: Node, index: int) -> int:
+	var inv: Inventory = player.inventory
+	if index < 0 or index >= inv.stacks.size():
+		return 0
+	var s := inv.stacks[index]
+	if s.item_id == &"coin":
+		return 0
+	var value := sell_price(s.item_id, s.durability)
+	if value <= 0:
+		return 0
+	inv.take_from(index, 1)
+	inv.add_item(&"coin", value)
+	return value
+
+
+func get_interaction_prompt() -> String:
+	return "Comprar"
+
+
+func get_interaction_name() -> String:
+	return shop_title()
+
+
+func interact(_actor: Node) -> void:
+	Events.shop_requested.emit(self)

@@ -12,6 +12,7 @@ icon = ExtResource("1_yov7t")
 category = 0
 weight = 0.45
 max_stack = 4
+price = 3
 use_verb = "Comer"
 restore_food = 35.0
 restore_water = 2.0

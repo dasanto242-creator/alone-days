@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/bow.png" id="1_tswpe"]
+[ext_resource type="PackedScene" path="res://assets/models/weapons/bow.glb" id="2_efapd"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="3_r7h6j"]
+
+[resource]
+script = ExtResource("3_r7h6j")
+id = &"war_bow"
+display_name = "Arco de guerra"
+description = "Arco de chifre e tendão: atira mais forte e mais longe."
+icon = ExtResource("1_tswpe")
+category = 6
+weight = 1.2
+max_durability = 500.0
+price = 125
+equip_slot = 6
+weapon_kind = 3
+damage = 62.0
+attack_range = 150.0
+attack_cooldown = 0.85
+magazine_size = 1
+ammo_item = &"arrow"
+model = ExtResource("2_efapd")
+world_rotation = Vector3(90, 0, 0)
+world_size = Vector3(0.06, 0.2, 1.45)
+world_color = Color(0.3, 0.18, 0.08, 1)

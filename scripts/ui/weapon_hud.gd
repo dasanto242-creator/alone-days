@@ -8,6 +8,7 @@ var _hit_flash := 0.0
 var _ammo_label: Label
 var _gap := 6.0
 var _weapons: WeaponHandler
+var _was_aiming := false
 
 
 func _ready() -> void:
@@ -36,13 +37,16 @@ func _process(delta: float) -> void:
 	if _hit_flash > 0.0:
 		_hit_flash = maxf(_hit_flash - delta, 0.0)
 		queue_redraw()
-	if _kind != ItemData.WeaponKind.PISTOL:
+	if _kind != ItemData.WeaponKind.PISTOL and _kind != ItemData.WeaponKind.BOW:
 		return
 	# a mira abre quando a arma fica imprecisa (andando, correndo, pulando) e fecha parado
 	if _weapons == null or not is_instance_valid(_weapons):
 		var p := get_tree().get_first_node_in_group("player")
 		_weapons = p.get_node_or_null("Weapons") as WeaponHandler if p else null
 	if _weapons:
+		if _kind == ItemData.WeaponKind.BOW and _weapons.aiming != _was_aiming:
+			_was_aiming = _weapons.aiming
+			queue_redraw()
 		var cam := get_viewport().get_camera_3d()
 		var px_per_deg := size.y / (cam.fov if cam else 70.0)
 		var target := 4.0 + _weapons.current_spread_degrees() * px_per_deg
@@ -54,11 +58,23 @@ func _process(delta: float) -> void:
 
 func _on_weapon_state_changed(kind: int, ammo_text: String, _has_weapons: bool) -> void:
 	_kind = kind
-	_ammo_label.text = ("PISTOLA  " + ammo_text) if not ammo_text.is_empty() else ""
+	var label := "ARCO  " if kind == ItemData.WeaponKind.BOW else "PISTOLA  "
+	_ammo_label.text = (label + ammo_text) if not ammo_text.is_empty() else ""
 	queue_redraw()
 
 
 func _draw() -> void:
+	if _kind == ItemData.WeaponKind.BOW:
+		# arco: círculo que fecha conforme a mira firma (só mirando)
+		if _weapons == null or not _weapons.aiming:
+			return
+		var cc := size * 0.5
+		var col := UiTheme.DANGER if _hit_flash > 0.0 else Color(0.95, 0.93, 0.85, 0.9)
+		var r := 6.0 + _gap
+		draw_arc(cc, r, 0, TAU, 32, Color(0, 0, 0, 0.45), 3.5)
+		draw_arc(cc, r, 0, TAU, 32, col, 1.6)
+		draw_circle(cc, 2.0, col)
+		return
 	if _kind != ItemData.WeaponKind.PISTOL:
 		return
 	var c := size * 0.5

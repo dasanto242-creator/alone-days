@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/arrow.png" id="1_jhgp1"]
+[ext_resource type="PackedScene" path="res://assets/models/weapons/arrow.glb" id="2_kgl3r"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="3_gm26c"]
+
+[resource]
+script = ExtResource("3_gm26c")
+id = &"arrow"
+display_name = "Flechas"
+description = "Flechas com ponta de ferro e penas. Dá para recolher as que não quebram."
+icon = ExtResource("1_jhgp1")
+category = 7
+weight = 0.04
+max_stack = 30
+model = ExtResource("2_kgl3r")
+world_rotation = Vector3(90, 0, 0)
+world_size = Vector3(0.02, 0.02, 0.8)
+world_color = Color(0.62, 0.48, 0.3, 1)

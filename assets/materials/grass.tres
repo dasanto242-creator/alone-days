@@ -1,0 +1,10 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/grass.gdshader" id="1_prref"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_prref")
+shader_parameter/wind_strength = 0.09
+shader_parameter/fade_start = 18.0
+shader_parameter/fade_end = 30.0

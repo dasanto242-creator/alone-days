@@ -86,6 +86,8 @@ var _air_time := 0.0
 ## Pulo parado: o impulso sai depois da preparação (agachar antes de pular).
 var _jump_timer := -1.0
 var _air_peak_y := 0.0
+var _water_depth := 0.0
+var _water_tick := 0.0
 ## Altura (m) a partir da qual a queda machuca.
 @export var fall_damage_height := 3.2
 
@@ -147,7 +149,14 @@ func _physics_process(delta: float) -> void:
 
 	if combat and combat.blocking and is_sprinting:
 		_set_sprinting(false)
+	_water_tick -= delta
+	if _water_tick <= 0.0:
+		_water_tick = 0.15
+		var river := get_tree().get_first_node_in_group("river") as River
+		_water_depth = river.depth_at(global_position) if river else 0.0
 	var target_velocity := direction * _target_speed(strength) * _direction_factor(direction)
+	if _water_depth > 0.25:
+		target_velocity *= clampf(1.0 - _water_depth * 0.45, 0.5, 1.0)   # andar dentro do rio é mais pesado
 	if fighting:
 		# golpe/esquiva: o corpo é levado pelo movimento do golpe (avanço, rolamento, tranco)
 		target_velocity = combat.motion_velocity()
@@ -198,6 +207,7 @@ func _physics_process(delta: float) -> void:
 	_animator.update_pose(0.0 if fighting else ground_speed, sprint_speed, is_on_floor(), is_crouching, delta,
 		_local_move_dir(), _aiming())
 	_update_interaction_focus()
+	RenderingServer.global_shader_parameter_set(&"player_pos", global_position)
 
 
 ## Fim de uma ação de corpo inteiro: a arma volta para a mão (se não estiver segurando um item).
@@ -540,6 +550,35 @@ func build_campfire() -> bool:
 	return true
 
 
+## Ajoelha na margem, pega água com as mãos em concha e bebe (dois goles).
+func drink_from_river(river: River) -> void:
+	if _busy > 0.0 or stats.is_dead or horse != null or dragon != null or held != null:
+		return
+	var n := river.nearest(global_position)
+	if n.is_empty():
+		return
+	_lower_weapon()
+	_set_sprinting(false)
+	if is_crouching:
+		_set_crouching(false)
+	var to: Vector3 = n.point - global_position
+	to.y = 0.0
+	if to.length_squared() > 0.01:
+		_visual.rotation.y = atan2(-to.x, -to.z)
+	velocity = Vector3(0, velocity.y, 0)
+	var length := _animator.play_use(&"drink_river")
+	_busy = length - 0.1
+	for t in [0.62, 1.55]:
+		get_tree().create_timer(t * length / 2.6).timeout.connect(func() -> void:
+			Sfx.play_3d(&"water_splash", global_position + to.normalized() * 0.6, -4.0))
+	for t in [1.0, 1.95]:
+		get_tree().create_timer(t * length / 2.6).timeout.connect(func() -> void:
+			if not stats.is_dead:
+				stats.water = minf(stats.water + 18.0, 100.0)
+				Sfx.play_3d(&"drink", global_position + Vector3.UP * 1.2, -2.0))
+	Events.notify.emit("Bebendo água do rio")
+
+
 ## Começa um salto/escalada (chamado pelo Parkour).
 func begin_parkour(anim: StringName, fwd: Vector3, length: float) -> void:
 	_lower_weapon()
@@ -711,6 +750,8 @@ func _footsteps(delta: float, ground_speed: float) -> void:
 	var floor_hit := get_last_slide_collision()
 	if floor_hit and floor_hit.get_collider() is Node and (floor_hit.get_collider() as Node).name != "Ground":
 		surface = &"step_hard"
+	if _water_depth > 0.05:
+		surface = &"step_water"
 	var vol := -12.0 if is_crouching else (-4.0 if ground_speed < 2.4 else 0.0)
 	Sfx.play_3d(surface, global_position, vol)
 
@@ -998,7 +1039,8 @@ func auto_equip(item_id: StringName) -> void:
 		return
 	var index := inventory.index_of(item_id)
 	if index >= 0 and inventory.equip(index):
-		Events.notify.emit("%s %s" % [d.display_name, "na cintura" if d.equip_slot == ItemData.Slot.MELEE else "no coldre"])
+		var where := {ItemData.Slot.MELEE: "na cintura", ItemData.Slot.RANGED: "nas costas"}
+		Events.notify.emit("%s %s" % [d.display_name, where.get(d.equip_slot, "no coldre")])
 
 
 ## Come, bebe ou usa o item da pilha `index`.

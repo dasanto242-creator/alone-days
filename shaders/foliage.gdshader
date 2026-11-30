@@ -13,6 +13,9 @@ uniform float mode = 0.0;
 uniform float tree_height = 10.0;
 uniform float translucency = 0.4;
 uniform float base_shade = 0.55;
+// rajada do dragão: árvores perto se curvam para longe dele (força pelo alto da árvore)
+global uniform vec4 wind_gust;
+global uniform float wind_gust_radius;
 
 varying float vshade;
 varying vec3 vcol;
@@ -36,6 +39,14 @@ void vertex() {
 		NORMAL = normalize(mix(NORMAL, normalize(VERTEX - c), 0.8));
 	}
 	vec3 gust = vec3(sin(t) + 0.4 * sin(t * 2.3 + 1.7), 0.0, 0.6 * sin(t * 0.83 + 0.9)) * wind_strength * w;
+	vec3 gd = origin - wind_gust.xyz;
+	float gdist = length(gd.xz);
+	float gk = wind_gust.w * smoothstep(wind_gust_radius * 1.4, 0.0, gdist);
+	if (gk > 0.001) {
+		float hk = mode < 0.5 ? w : clamp(VERTEX.y / tree_height, 0.0, 1.0);
+		gust += vec3(gd.x, 0.0, gd.z) / max(gdist, 0.1) * gk * hk * hk * (mode < 0.5 ? 0.4 : 1.6)
+			* (0.75 + 0.25 * sin(TIME * 9.0 + gdist));
+	}
 	VERTEX += (inverse(MODEL_MATRIX) * vec4(gust, 0.0)).xyz;
 	vcol = COLOR.rgb;
 }

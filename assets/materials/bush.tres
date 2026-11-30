@@ -1,0 +1,10 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/grass.gdshader" id="1_k20ix"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_k20ix")
+shader_parameter/wind_strength = 0.03
+shader_parameter/fade_start = 70.0
+shader_parameter/fade_end = 90.0

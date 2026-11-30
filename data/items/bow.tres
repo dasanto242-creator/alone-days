@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/bow.png" id="1_hiqf6"]
+[ext_resource type="PackedScene" path="res://assets/models/weapons/bow.glb" id="2_thjit"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="3_ca8yi"]
+
+[resource]
+script = ExtResource("3_ca8yi")
+id = &"bow"
+display_name = "Arco longo"
+description = "Arco de teixo com empunhadura de couro. Mire com calma e solte: a flecha cai com a distância."
+icon = ExtResource("1_hiqf6")
+category = 6
+weight = 1.0
+max_durability = 300.0
+equip_slot = 6
+weapon_kind = 3
+damage = 42.0
+attack_range = 120.0
+attack_cooldown = 0.85
+magazine_size = 1
+ammo_item = &"arrow"
+model = ExtResource("2_thjit")
+world_rotation = Vector3(90, 0, 0)
+world_size = Vector3(0.06, 0.2, 1.45)
+world_color = Color(0.42, 0.24, 0.1, 1)

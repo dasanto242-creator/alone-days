@@ -45,6 +45,7 @@ var _base_fov := 70.0
 
 
 func _ready() -> void:
+	add_to_group("camera_rig")
 	top_level = true
 	physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	_pitch_deg = start_pitch

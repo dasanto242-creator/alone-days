@@ -41,8 +41,62 @@ static func _smooth(a: float, b: float, x: float) -> float:
 	return t * t * (3.0 - 2.0 * t)
 
 
-## Altura do terreno (m) no ponto (x, z).
+# ================================================================ rio
+# Um rio atravessa o mapa de oeste para leste, serpenteando ao sul da área inicial (passa sob a
+# ponte da estrada) e alargando num remanso a leste. O leito é escavado no terreno; a água fica
+# 0,55 m abaixo da margem e tem ~1 m de fundo no meio (dá para atravessar a pé ou a cavalo).
+const RIVER_X0 := -500.0
+const RIVER_X1 := 500.0
+const RIVER_DROP := 0.55       # da margem até a água
+const RIVER_DEPTH := 1.0       # da água até o fundo, no meio
+const RIVER_BANK := 6.0        # largura do barranco
+
+
+func river_z(x: float) -> float:
+	return 58.0 + 14.0 * sin(x * 0.018 + 0.6) + 7.0 * sin(x * 0.047 + 2.1)
+
+
+func river_slope(x: float) -> float:
+	return 14.0 * 0.018 * cos(x * 0.018 + 0.6) + 7.0 * 0.047 * cos(x * 0.047 + 2.1)
+
+
+func river_half_width(x: float) -> float:
+	return 4.5 + 7.5 * exp(-pow((x - 150.0) / 32.0, 2.0)) + 1.2 * sin(x * 0.09)
+
+
+## Distância (horizontal) até o meio do rio.
+func river_dist(x: float, z: float) -> float:
+	if x < RIVER_X0 - 20.0 or x > RIVER_X1 + 20.0:
+		return 9999.0
+	return absf(z - river_z(x)) / sqrt(1.0 + pow(river_slope(x), 2.0))
+
+
+## Nível da água (m): quase plano, descendo de leve para leste (a correnteza vai para +x).
+func water_level(x: float) -> float:
+	return -RIVER_DROP - 0.0025 * x
+
+
+## Altura do terreno (m) no ponto (x, z), com o leito do rio escavado. Nos morros o rio corta
+## um vale (o terreno desce em rampa até a margem), então a água nunca sobe ladeira.
 func height(x: float, z: float) -> float:
+	var b := base_height(x, z)
+	var d := river_dist(x, z)
+	if d > 160.0:
+		return b
+	var w := river_half_width(x)
+	var wl := water_level(x)
+	if d < w:
+		var u := d / w
+		return minf(b, wl - RIVER_DEPTH * (1.0 - u * u))
+	var e := d - w
+	var valley := wl + 0.12 * e + 0.011 * e * e
+	# mínimo suave (sem quina onde o vale encontra o terreno)
+	var k := 1.5
+	var hh := clampf(0.5 + 0.5 * (valley - b) / k, 0.0, 1.0)
+	return lerpf(valley, b, hh) - k * hh * (1.0 - hh)
+
+
+func base_height(x: float, z: float) -> float:
 	var d := maxf(absf(x), absf(z)) - FLAT
 	if d <= 0.0:
 		return 0.0
@@ -60,6 +114,8 @@ func normal(x: float, z: float) -> Vector3:
 
 
 func _cleared(x: float, z: float, margin := 0.0) -> bool:
+	if river_dist(x, z) < river_half_width(x) + 1.0 + margin:
+		return true
 	for r in keep_clear:
 		if absf(x - r[0]) < r[2] + margin and absf(z - r[1]) < r[3] + margin:
 			return true
@@ -136,6 +192,18 @@ func make_materials() -> void:
 	grass.set_shader_parameter("base_shade", 0.62)
 	grass.set_shader_parameter("tint", Color(0.92, 0.95, 0.85))
 	_save_mat("grass_blades", grass)
+	var g2 := ShaderMaterial.new()
+	g2.shader = load("res://shaders/grass.gdshader")
+	_save_mat("grass", g2)
+	var bush := ShaderMaterial.new()
+	bush.shader = load("res://shaders/grass.gdshader")
+	bush.set_shader_parameter("fade_start", 70.0)
+	bush.set_shader_parameter("fade_end", 90.0)
+	bush.set_shader_parameter("wind_strength", 0.03)
+	_save_mat("bush", bush)
+	var water := ShaderMaterial.new()
+	water.shader = load("res://shaders/water.gdshader")
+	_save_mat("water", water)
 	var bark := StandardMaterial3D.new()
 	bark.albedo_texture = _tex("bark_albedo")
 	bark.normal_enabled = true
@@ -171,7 +239,15 @@ func build_terrain() -> Node3D:
 						break
 				if not flat:
 					break
+			var river := false
+			for k in 9:
+				var rx := x0 + CHUNK * k / 8.0
+				var rz := river_z(rx)
+				if rz > z0 - 30.0 and rz < z0 + CHUNK + 30.0:
+					river = true
 			var res := 1 if flat else RES
+			if river and x0 + CHUNK > RIVER_X0 and x0 < RIVER_X1:
+				res = 64   # 2 m: margens e leito bem definidos
 			var st := SurfaceTool.new()
 			st.begin(Mesh.PRIMITIVE_TRIANGLES)
 			for j in res + 1:
@@ -197,13 +273,13 @@ func build_terrain() -> Node3D:
 			mi.material_override = mat
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			root.add_child(mi)
-	# colisão: mapa de altura (161 x 161 pontos a cada 6,4 m), escalado
+	# colisão: mapa de altura (513 x 513 pontos a cada 2 m), escalado
 	var body := StaticBody3D.new()
 	body.name = "Ground"
 	body.collision_layer = 1
 	body.collision_mask = 0
 	root.add_child(body)
-	var w := int(SIZE / (CHUNK / RES)) + 1
+	var w := int(SIZE / 2.0) + 1
 	var step := SIZE / float(w - 1)
 	var data := PackedFloat32Array()
 	data.resize(w * w)
@@ -369,7 +445,10 @@ func build_forest() -> Node3D:
 		near_root.add_child(node)
 		for kind in 2:
 			if not near_cells[cell][kind].is_empty():
-				node.add_child(_mmi("Pines%d" % kind, pines[kind], near_cells[cell][kind], 0.0, 100.0, true))
+				var pm := _mmi("Pines%d" % kind, pines[kind], near_cells[cell][kind], 0.0, 100.0, true)
+				# cópia das posições (a física das árvores lê daqui; o buffer da GPU nem sempre)
+				pm.set_meta("xforms", near_cells[cell][kind])
+				node.add_child(pm)
 	print("  floresta: %d pinheiros, %d pedras, %d pedaços" % [count, rock_count, chunks.size()])
 	return root
 
@@ -392,73 +471,331 @@ func _mmi(name: String, mesh: Mesh, xforms: Array, vis_begin: float, vis_end: fl
 
 # ================================================================ grama
 
-func _grass_clump() -> ArrayMesh:
+## Tufo de grama de verdade: 9 lâminas finas (sem textura nem transparência, que no celular é
+## o que mais pesa), cada uma curvada, com a base escura e a ponta clara (cor por vértice) e
+## UV.y = altura (0 base, 1 ponta) para o vento e o empurrão.
+func _grass_clump(blades := 9, radius := 0.16, seed := 5) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var w := 0.55
-	var h := 0.5
-	for k in 3:
-		var a := k * PI / 3.0
-		var s := Vector3(cos(a), 0, sin(a)) * w
-		var n := Vector3(-sin(a), 0, cos(a))
-		var v := [-s, s, s + Vector3(0, h, 0), -s + Vector3(0, h, 0)]
-		var uv := [Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0)]
-		for idx in [0, 1, 2, 0, 2, 3]:
+	for i in blades:
+		var a := rng.randf() * TAU
+		var r := sqrt(rng.randf()) * radius
+		var base := Vector3(cos(a) * r, 0.0, sin(a) * r)
+		var h := rng.randf_range(0.2, 0.48)
+		var w := rng.randf_range(0.02, 0.032)
+		var face := rng.randf() * TAU
+		var side := Vector3(cos(face), 0, sin(face)) * w
+		var bend_dir := Vector3(cos(a), 0, sin(a)) * rng.randf_range(0.06, 0.16)
+		var mid := base + Vector3(0, h * 0.55, 0) + bend_dir * 0.35
+		var tip := base + Vector3(0, h, 0) + bend_dir
+		var c0 := Color(0.3, 0.36, 0.17)
+		var c1 := Color(0.5, 0.6, 0.3)
+		var c2 := Color(0.72, 0.76, 0.45)
+		var n := Vector3(-sin(face), 0.35, cos(face)).normalized()
+		var verts := [base - side, base + side, mid + side * 0.7, mid - side * 0.7, tip]
+		var cols := [c0, c0, c1, c1, c2]
+		var hs := [0.0, 0.0, 0.55, 0.55, 1.0]
+		for idx in [0, 1, 2, 0, 2, 3, 3, 2, 4]:
 			st.set_normal(n)
-			st.set_uv(uv[idx])
-			st.add_vertex(v[idx])
+			st.set_color(cols[idx])
+			st.set_uv(Vector2(0.5, hs[idx]))
+			st.add_vertex(verts[idx])
 	var m := st.commit()
-	m.surface_set_material(0, materials["grass_blades"])
+	m.surface_set_material(0, materials["grass"])
 	return m
 
 
+## Flor: haste + 5 pétalas em estrela (cor vem da instância).
+func _flower_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var h := 0.36
+	var stem := Color(0.3, 0.45, 0.2)
+	for k in 2:
+		var a := k * PI * 0.5
+		var s := Vector3(cos(a), 0, sin(a)) * 0.006
+		for v in [-s, s, s + Vector3(0, h, 0), -s, s + Vector3(0, h, 0), -s + Vector3(0, h, 0)]:
+			st.set_normal(Vector3.UP)
+			st.set_color(stem)
+			st.set_uv(Vector2(0.5, v.y / h))
+			st.add_vertex(v)
+	var top := Vector3(0, h, 0)
+	for p in 5:
+		var a0 := p * TAU / 5.0
+		var a1 := a0 + 0.55
+		var a2 := a0 - 0.55
+		var tip := top + Vector3(cos(a0) * 0.05, 0.012, sin(a0) * 0.05)
+		for v in [top, top + Vector3(cos(a1) * 0.022, 0.004, sin(a1) * 0.022), tip,
+				top, tip, top + Vector3(cos(a2) * 0.022, 0.004, sin(a2) * 0.022)]:
+			st.set_normal(Vector3.UP)
+			st.set_color(Color(1, 1, 1))
+			st.set_uv(Vector2(0.5, 1.0))
+			st.add_vertex(v)
+	var m := st.commit()
+	m.surface_set_material(0, materials["grass"])
+	return m
+
+
+## Grama em pedaços de 12 m (o celular só desenha os pedaços perto e na tela), mais densa perto
+## do caminho do jogador; flores espalhadas em manchas.
 func build_grass() -> Node3D:
 	var root := Node3D.new()
 	root.name = "Grass"
 	root.set_script(load("res://scripts/world/grass_field.gd"))
-	var clump := _grass_clump()
+	var clumps := [_grass_clump(12, 0.17, 5), _grass_clump(12, 0.22, 9)]
+	var flower := _flower_mesh()
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 91
-	var size := 24.0
-	var extent := 96.0
-	var per := 360
+	var size := 12.0
+	var extent := 108.0
 	var total := 0
+	var flowers := 0
+	var palette := [Color(0.95, 0.93, 0.85), Color(0.98, 0.82, 0.25), Color(0.62, 0.45, 0.85), Color(0.85, 0.2, 0.15),
+		Color(0.4, 0.55, 0.95)]
 	var cz := -extent
 	while cz < extent:
 		var cx := -extent
 		while cx < extent:
-			var xs: Array = []
-			var cols: Array = []
+			var xs: Array = [[], []]
+			var cols: Array = [[], []]
+			var fx: Array = []
+			var fc: Array = []
+			var per := 250
 			for i in per:
 				var px := cx + rng.randf() * size
 				var pz := cz + rng.randf() * size
 				if _cleared(px, pz):
 					continue
 				var nrm := normal(px, pz)
-				if nrm.y < 0.88:
+				if nrm.y < 0.86:
 					continue
-				var s := rng.randf_range(0.7, 1.35)
-				var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.8, 1.3), s))
-				xs.append(Transform3D(b, Vector3(px, height(px, pz) - 0.02, pz)))
-				var g := rng.randf_range(0.82, 1.1)
-				cols.append(Color(g * rng.randf_range(0.95, 1.12), g, g * rng.randf_range(0.8, 1.0)))
-			if not xs.is_empty():
-				var mm := MultiMesh.new()
-				mm.transform_format = MultiMesh.TRANSFORM_3D
-				mm.use_colors = true
-				mm.mesh = clump
-				mm.instance_count = xs.size()
-				for i in xs.size():
-					mm.set_instance_transform(i, xs[i])
-					mm.set_instance_color(i, cols[i])
-				var mmi := MultiMeshInstance3D.new()
-				mmi.name = "G_%d_%d" % [int(cx), int(cz)]
-				mmi.multimesh = mm
-				mmi.visibility_range_end = 55.0
-				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-				root.add_child(mmi)
-				total += xs.size()
+				# manchas: a densidade varia com um ruído (clareiras e touceiras)
+				var dens := n_forest.get_noise_2d(px * 3.1, pz * 3.1) * 0.5 + 0.65
+				if rng.randf() > dens:
+					continue
+				var s := rng.randf_range(0.75, 1.3)
+				var b := Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * rng.randf_range(0.8, 1.35), s))
+				var kind := rng.randi() % 2
+				xs[kind].append(Transform3D(b, Vector3(px, height(px, pz) - 0.02, pz)))
+				var g := rng.randf_range(0.85, 1.12)
+				var dry := clampf(n_hills.get_noise_2d(px * 2.0, pz * 2.0) * 0.8 + 0.3, 0.0, 1.0)
+				cols[kind].append(Color(g * (1.0 + 0.16 * dry), g * (1.0 - 0.02 * dry), g * (0.85 - 0.25 * dry)))
+				var fl := n_mount.get_noise_2d(px * 4.0, pz * 4.0)
+				if fl > 0.25 and rng.randf() < 0.32:
+					var fs := rng.randf_range(0.7, 1.2)
+					var fp := Vector3(px + rng.randf_range(-0.2, 0.2), height(px, pz) - 0.02, pz + rng.randf_range(-0.2, 0.2))
+					fx.append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * fs), fp))
+					fc.append(palette[int(absf(fl * 37.0 + px * 0.01)) % palette.size()])
+			var cell := Node3D.new()
+			cell.name = "C_%d_%d" % [int(cx), int(cz)]
+			var used := false
+			for kind in 2:
+				if xs[kind].is_empty():
+					continue
+				cell.add_child(_colored_mmi("G%d" % kind, clumps[kind], xs[kind], cols[kind], 30.0))
+				total += xs[kind].size()
+				used = true
+			if not fx.is_empty():
+				cell.add_child(_colored_mmi("Flowers", flower, fx, fc, 26.0))
+				flowers += fx.size()
+				used = true
+			if used:
+				root.add_child(cell)
+			else:
+				cell.free()
 			cx += size
 		cz += size
-	print("  grama: %d tufos" % total)
+	print("  grama: %d tufos, %d flores" % [total, flowers])
+	return root
+
+
+func _colored_mmi(name: String, mesh: Mesh, xforms: Array, colors: Array, vis_end: float) -> MultiMeshInstance3D:
+	var mm := MultiMesh.new()
+	mm.transform_format = MultiMesh.TRANSFORM_3D
+	mm.use_colors = true
+	mm.mesh = mesh
+	mm.instance_count = xforms.size()
+	for i in xforms.size():
+		mm.set_instance_transform(i, xforms[i])
+		mm.set_instance_color(i, colors[i])
+	var mmi := MultiMeshInstance3D.new()
+	mmi.name = name
+	mmi.multimesh = mm
+	mmi.visibility_range_end = vis_end
+	mmi.visibility_range_end_margin = 6.0
+	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	return mmi
+
+
+# ================================================================ rio (água)
+
+## Faixa de água ao longo do rio (a cada 2 m), com UV.x = de margem a margem e UV.y = distância
+## rio abaixo (a correnteza anda nesse sentido). Devolve também as amostras usadas pelo jogo
+## (beber, passos na água, mapa, som): Vector4(x, z, nível, meia-largura).
+func build_river() -> Node3D:
+	var root := Node3D.new()
+	root.name = "River"
+	root.set_script(load("res://scripts/world/river.gd"))
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var samples := PackedVector4Array()
+	var step := 2.0
+	var x := RIVER_X0
+	var along := 0.0
+	var rows: Array = []
+	while x <= RIVER_X1:
+		var z := river_z(x)
+		var sl := river_slope(x)
+		var nrm := Vector2(-sl, 1.0).normalized()
+		var w := river_half_width(x) + 0.7
+		var lv := water_level(x)
+		samples.append(Vector4(x, z, lv, w - 0.7))
+		var row := []
+		for k in 5:
+			var u := k / 4.0
+			var off := lerpf(-w, w, u)
+			row.append([Vector3(x + nrm.x * off, lv, z + nrm.y * off), Vector2(u, along * 0.12)])
+		rows.append(row)
+		along += step * sqrt(1.0 + sl * sl)
+		x += step
+	for r in rows.size() - 1:
+		for k in 4:
+			var a: Array = rows[r][k]
+			var b: Array = rows[r][k + 1]
+			var c: Array = rows[r + 1][k + 1]
+			var d: Array = rows[r + 1][k]
+			for v in [a, b, c, a, c, d]:
+				st.set_normal(Vector3.UP)
+				st.set_uv(v[1])
+				st.add_vertex(v[0])
+	# a faixa é dividida em pedaços de ~64 m para o celular só desenhar o que está na tela
+	var full := st.commit_to_arrays()
+	var verts: PackedVector3Array = full[Mesh.ARRAY_VERTEX]
+	var uvs: PackedVector2Array = full[Mesh.ARRAY_TEX_UV]
+	var per := 32 * 4 * 6
+	var piece := 0
+	var i := 0
+	while i < verts.size():
+		var n := mini(per, verts.size() - i)
+		var arrays := []
+		arrays.resize(Mesh.ARRAY_MAX)
+		arrays[Mesh.ARRAY_VERTEX] = verts.slice(i, i + n)
+		arrays[Mesh.ARRAY_TEX_UV] = uvs.slice(i, i + n)
+		var nn := PackedVector3Array()
+		nn.resize(n)
+		nn.fill(Vector3.UP)
+		arrays[Mesh.ARRAY_NORMAL] = nn
+		var m := ArrayMesh.new()
+		m.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+		m.surface_set_material(0, materials["water"])
+		var mi := MeshInstance3D.new()
+		mi.name = "Water%d" % piece
+		mi.mesh = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visibility_range_end = 420.0
+		root.add_child(mi)
+		piece += 1
+		i += n
+	root.set("samples", samples)
+	# área de "Beber água": faixas nas duas margens (onde dá para ajoelhar)
+	var area := Area3D.new()
+	area.name = "DrinkZone"
+	area.set_script(load("res://scripts/world/river_drink.gd"))
+	area.collision_layer = 4
+	area.collision_mask = 0
+	area.monitoring = false
+	root.add_child(area)
+	var box := BoxShape3D.new()
+	box.size = Vector3(6.2, 2.0, 2.6)
+	for si in range(0, samples.size() - 3, 3):
+		var p0 := samples[si]
+		var p1 := samples[si + 3]
+		var mid := Vector2((p0.x + p1.x) * 0.5, (p0.y + p1.y) * 0.5)
+		var dir := Vector2(p1.x - p0.x, p1.y - p0.y).normalized()
+		var side := Vector2(-dir.y, dir.x)
+		for sgn: float in [-1.0, 1.0]:
+			var off: float = p0.w + 0.6
+			var c := mid + side * off * sgn
+			var cs := CollisionShape3D.new()
+			cs.shape = box
+			cs.position = Vector3(c.x, p0.z + 0.6, c.y)
+			cs.rotation.y = -atan2(dir.y, dir.x)
+			area.add_child(cs)
+	return root
+
+
+# ================================================================ arbustos
+
+func _bush_mesh(seed: int) -> ArrayMesh:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for b in 5:
+		var c := Vector3(rng.randf_range(-0.35, 0.35), rng.randf_range(0.35, 0.65), rng.randf_range(-0.35, 0.35))
+		var r := rng.randf_range(0.32, 0.5)
+		var sph := SphereMesh.new()
+		sph.radius = r
+		sph.height = r * 1.6
+		sph.radial_segments = 7
+		sph.rings = 4
+		var arr := sph.get_mesh_arrays()
+		var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var ns: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+		var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+		var shade := rng.randf_range(0.8, 1.1)
+		for k in idx:
+			var v := vs[k]
+			var jitter := 1.0 + 0.12 * sin(v.x * 23.0 + v.y * 17.0 + v.z * 11.0 + b)
+			st.set_normal(ns[k])
+			var top := clampf(v.y / r * 0.5 + 0.5, 0.0, 1.0)
+			st.set_color(Color(0.26, 0.34, 0.16).lerp(Color(0.46, 0.56, 0.28), top) * shade)
+			st.set_uv(Vector2(0.5, clampf((c.y + v.y) / 1.1, 0.0, 1.0)))
+			st.add_vertex(c + v * jitter)
+	var m := st.commit()
+	m.surface_set_material(0, materials["bush"])
+	return m
+
+
+## Arbustos espalhados na beira da mata e do rio (sem colisão: o personagem passa raspando).
+func build_bushes() -> Node3D:
+	var root := Node3D.new()
+	root.name = "Bushes"
+	var meshes := [_bush_mesh(3), _bush_mesh(8)]
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 404
+	var cells := {}
+	for i in 1400:
+		var px := rng.randf_range(-260.0, 260.0)
+		var pz := rng.randf_range(-260.0, 260.0)
+		if _cleared(px, pz, 1.5):
+			continue
+		var near_river := river_dist(px, pz) < river_half_width(px) + 14.0
+		var edge := absf(n_forest.get_noise_2d(px, pz) + 0.12) < 0.12
+		if not (near_river or edge) and rng.randf() > 0.15:
+			continue
+		var nrm := normal(px, pz)
+		if nrm.y < 0.82:
+			continue
+		var s := rng.randf_range(0.7, 1.5)
+		var key := Vector2i(int(floor(px / 48.0)), int(floor(pz / 48.0)))
+		if not cells.has(key):
+			cells[key] = [[], []]
+		cells[key][rng.randi() % 2].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3(s, s * 0.8, s)),
+			Vector3(px, height(px, pz) - 0.08, pz)))
+	var count := 0
+	for key in cells:
+		var node := Node3D.new()
+		node.name = "B_%d_%d" % [key.x, key.y]
+		root.add_child(node)
+		for k in 2:
+			if cells[key][k].is_empty():
+				continue
+			var mmi := _mmi("Bush%d" % k, meshes[k], cells[key][k], 0.0, 90.0, true)
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			node.add_child(mmi)
+			count += cells[key][k].size()
+	print("  arbustos: %d" % count)
 	return root

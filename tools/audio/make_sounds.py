@@ -490,6 +490,86 @@ def _save_raw(name, x, peak):
     print(f"{name:16s} {len(x) / SR:5.2f} s (loop)")
 
 
+def nature_and_bow():
+    """Arco e flecha, rio, pássaros, rajada do dragão e árvores rangendo/quebrando."""
+    # puxar a corda: madeira rangendo + corda esticando
+    d = 0.6
+    n = int(d * SR)
+    t = t_axis(d)
+    creak = bp(noise(d), 300, 1400) * (0.5 + 0.5 * np.abs(np.sin(2 * np.pi * 23 * t))) * env(n, 0.25, 0.4, 0.3, 2.0)
+    stretch = tone(180 + 120 * t / d, d, "saw") * 0.05 * env(n, 0.3, 0.3, 0.5, 1.0)
+    save("bow_draw", lp(creak + stretch, 3000), 0.55)
+    # soltar: estalo da corda + zunido da flecha saindo
+    d = 0.5
+    n = int(d * SR)
+    t = t_axis(d)
+    twang = sum(np.sin(2 * np.pi * f * t) * a for f, a in ((110, 0.6), (220, 0.3), (330, 0.15))) * env(n, 0.001, 0.25)
+    snap = bp(noise(d), 1200, 6000) * env(n, 0.001, 0.02) * 0.8
+    zip_ = bp(noise(d), 2000, 7000) * np.exp(-t * 9) * np.sin(np.pi * np.clip(t / 0.3, 0, 1)) * 0.4
+    save("bow_release", twang + snap + zip_, 0.85)
+    # flecha cravando: na madeira (toc seco) e na carne
+    d = 0.3
+    n = int(d * SR)
+    t = t_axis(d)
+    thock = sum(np.sin(2 * np.pi * f * t) * a for f, a in ((420, 0.5), (760, 0.3), (1300, 0.15))) * env(n, 0.001, 0.08)
+    vib = np.sin(2 * np.pi * 95 * t) * env(n, 0.005, 0.2) * 0.25
+    save("arrow_hit_wood", thock + bp(noise(d), 800, 4000) * env(n, 0.001, 0.02) * 0.6 + vib, 0.85)
+    save("arrow_hit_flesh", lp(brown(d), 400) * env(n, 0.002, 0.1) * 2.0 + bp(noise(d), 300, 1500) * env(n, 0.005, 0.12) * 0.6, 0.8)
+    # pegar/espirrar água e passo dentro do rio
+    d = 0.5
+    n = int(d * SR)
+    t = t_axis(d)
+    bubbles = sum(np.sin(2 * np.pi * (f + 900 * t) * t) * env(n, 0.003 + k * 0.03, 0.05) for k, f in enumerate((700, 950, 1300, 1700)))
+    splash = bp(noise(d), 500, 6000) * env(n, 0.005, 0.18) * 1.2
+    save("water_splash", splash + bubbles * 0.25, 0.75)
+    for k in range(3):
+        d = 0.35
+        n = int(d * SR)
+        sp = bp(noise(d), 400 + k * 120, 4500) * env(n, 0.01, 0.12) + lp(brown(d), 250) * env(n, 0.005, 0.1) * 0.8
+        save("step_water_%d" % k, sp, 0.7)
+    # rio correndo (loop): ruído filtrado com borbulhas aleatórias
+    d = 4.0
+    n = int(d * SR)
+    base = bp(noise(d), 300, 2600) * (0.7 + 0.3 * lp(rng.normal(0, 1, n), 2) * 3)
+    gl = np.zeros(n)
+    for i in range(160):
+        p = rng.integers(0, n - 2000)
+        f = rng.uniform(500, 1600)
+        tt = np.arange(1500) / SR
+        gl[p:p + 1500] += np.sin(2 * np.pi * (f + 2500 * tt) * tt) * np.exp(-tt * 60) * 0.3
+    x = base * 0.5 + gl
+    x[: int(0.2 * SR)] *= np.linspace(0, 1, int(0.2 * SR)) ** 0.5
+    x[-int(0.2 * SR):] *= np.linspace(1, 0, int(0.2 * SR)) ** 0.5
+    loop = x[: n // 2] + np.roll(x, n // 2)[: n // 2]
+    _save_raw("river_loop", loop, 0.5)
+    # pássaros (três cantos diferentes)
+    for k, (f0, notes, step) in enumerate(((3200, 5, 0.11), (2400, 3, 0.18), (4100, 8, 0.07))):
+        d = notes * step + 0.2
+        out = np.zeros(int(d * SR))
+        for i in range(notes):
+            dd = step * 0.8
+            tt = t_axis(dd)
+            f = f0 * (1 + 0.25 * np.sin(np.pi * tt / dd) * (1 if i % 2 else -0.6)) * (1 + 0.04 * i)
+            chirp = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.sin(np.pi * tt / dd) ** 2
+            a = int(i * step * SR)
+            out[a:a + len(chirp)] += chirp
+        save("bird_%d" % k, out, 0.45)
+    # rajada do dragão: vento forte que cresce e passa
+    d = 1.8
+    n = int(d * SR)
+    t = t_axis(d)
+    gust = lp(brown(d), 700) * np.sin(np.pi * np.clip(t / d, 0, 1)) ** 1.5 * 2.0
+    hiss = bp(noise(d), 800, 4000) * np.sin(np.pi * np.clip(t / d, 0, 1)) ** 2 * 0.4
+    save("dragon_gust", gust + hiss, 0.85)
+    # árvore rangendo (envergando) e tronco quebrando
+    d = 1.2
+    n = int(d * SR)
+    t = t_axis(d)
+    f = 90 + 60 * np.sin(np.pi * t / d)
+    groan = tone(f, d, "saw") * (0.6 + 0.4 * np.abs(np.sin(2 * np.pi * 7 * t)))
+    save("tree_creak", bp(groan, 120, 1200) * env(n, 0.15, 0.9, 0.2, 1.5), 0.6)
+
+
 if __name__ == "__main__":
     os.makedirs(OUT, exist_ok=True)
     footsteps()
@@ -501,3 +581,4 @@ if __name__ == "__main__":
     fire()
     dragon()
     medieval()
+    nature_and_bow()

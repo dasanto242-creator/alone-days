@@ -102,9 +102,11 @@ func _physics_process(delta: float) -> void:
 	var to_p := _player.global_position - global_position
 	to_p.y = 0.0
 	var dist := to_p.length()
-	# longe e sem ter visto: dorme (economiza CPU)
-	if dist > 70.0 and awareness < 0.5:
+	# longe e sem ter visto: dorme (nem a animação é calculada)
+	if dist > 55.0 and awareness < 0.5:
+		_anim.set_anim_active(false)
 		return
+	_anim.set_anim_active(true)
 	guard = minf(guard + (14.0 if not _blocking else 4.0) * delta, 100.0)
 	_think -= delta
 	if _think <= 0.0:

@@ -39,6 +39,7 @@ func _physics_process(delta: float) -> void:
 		reload()
 	if Input.is_action_just_pressed("attack"):
 		attack()
+	_bow_tick()
 
 
 ## Mirar: só com arma de fogo em mãos. Câmera sobre o ombro com zoom, arma na linha dos olhos,
@@ -48,7 +49,12 @@ var aiming := false
 
 func can_aim() -> bool:
 	var d := wielded_data()
-	return d != null and d.weapon_kind == ItemData.WeaponKind.PISTOL
+	return d != null and d.weapon_kind in [ItemData.WeaponKind.PISTOL, ItemData.WeaponKind.BOW]
+
+
+func has_bow_in_hand() -> bool:
+	var d := wielded_data()
+	return d != null and d.weapon_kind == ItemData.WeaponKind.BOW
 
 
 func set_aiming(on: bool) -> void:
@@ -59,7 +65,17 @@ func set_aiming(on: bool) -> void:
 	if on and _player.is_sprinting:
 		_player.call("_set_sprinting", false)
 	_player.animator().set_aim(on)
+	if has_bow_in_hand():
+		_player.face_camera = on
+		if on:
+			_bow_draw()
+		else:
+			_bow_release_string()
 	if _player.camera_rig():
+		# arco: câmera um pouco mais afastada e ao lado (o corpo fica de lado ao puxar a corda)
+		var bow := has_bow_in_hand()
+		_player.camera_rig().aim_distance = 1.9 if bow else 1.25
+		_player.camera_rig().aim_shoulder = 0.8 if bow else 0.58
 		_player.camera_rig().aiming = on
 	Events.aim_changed.emit(on)
 
@@ -75,7 +91,8 @@ func wielded_data() -> ItemData:
 
 func has_weapons() -> bool:
 	var inv := _player.inventory
-	return inv.equipped(ItemData.Slot.MELEE) != null or inv.equipped(ItemData.Slot.SIDEARM) != null
+	return inv.equipped(ItemData.Slot.MELEE) != null or inv.equipped(ItemData.Slot.SIDEARM) != null \
+		or inv.equipped(ItemData.Slot.RANGED) != null
 
 
 ## Armas para a barra de armas: primeiro as que estão no corpo (costas e coldre), depois as que
@@ -83,7 +100,7 @@ func has_weapons() -> bool:
 func weapon_entries() -> Array:
 	var inv := _player.inventory
 	var out := []
-	for slot in [ItemData.Slot.MELEE, ItemData.Slot.SIDEARM]:
+	for slot in [ItemData.Slot.MELEE, ItemData.Slot.RANGED, ItemData.Slot.SIDEARM]:
 		var s := inv.equipped(slot)
 		if s:
 			out.append({"stack": s, "slot": slot, "equipped": true, "index": -1})
@@ -118,7 +135,7 @@ func select_entry(i: int) -> void:
 func cycle_weapon() -> void:
 	if _busy > 0.0:
 		return
-	var order := [-1, ItemData.Slot.MELEE, ItemData.Slot.SIDEARM]
+	var order := [-1, ItemData.Slot.MELEE, ItemData.Slot.RANGED, ItemData.Slot.SIDEARM]
 	var i := order.find(wielded_slot)
 	for step in range(1, order.size() + 1):
 		var slot: int = order[(i + step) % order.size()]
@@ -141,6 +158,8 @@ func set_wielded(slot: int, animate := true) -> void:
 	if aiming and slot != ItemData.Slot.SIDEARM:
 		set_aiming(false)
 	_player.face_camera = slot == ItemData.Slot.SIDEARM  # pistola: corpo acompanha a câmera
+	if old == ItemData.Slot.RANGED:
+		_bow_release_string()
 	var anim_ok := animate and not _player.is_busy() and not _player.in_vehicle() and _player.dragon == null
 	if anim_ok and slot == ItemData.Slot.MELEE:
 		_player.animator().play_action(&"draw_sword")
@@ -164,6 +183,9 @@ func set_wielded(slot: int, animate := true) -> void:
 func attack() -> void:
 	var d := wielded_data()
 	if d == null or _cooldown > 0.0 or _busy > 0.0 or _player.is_busy():
+		return
+	if d.weapon_kind == ItemData.WeaponKind.BOW:
+		_bow_attack()
 		return
 	if d.weapon_kind == ItemData.WeaponKind.MELEE:
 		if _player.combat == null:
@@ -317,6 +339,8 @@ func current_spread_degrees() -> float:
 
 func ammo_text() -> String:
 	var d := wielded_data()
+	if d and d.weapon_kind == ItemData.WeaponKind.BOW:
+		return "%d flechas" % _player.inventory.count_of(&"arrow")
 	if d == null or d.weapon_kind != ItemData.WeaponKind.PISTOL:
 		return ""
 	return "%d/%d  (+%d)" % [wielded_stack().loaded, d.magazine_size, _player.inventory.count_of(d.ammo_item)]
@@ -326,3 +350,120 @@ func _emit_state() -> void:
 	Events.weapons_changed.emit()
 	var d := wielded_data()
 	Events.weapon_state_changed.emit(d.weapon_kind if d else ItemData.WeaponKind.NONE, ammo_text(), has_weapons())
+
+
+# ---------------------------------------------------------------- arco
+
+## Arco: ao mirar a mão direita pega uma flecha na aljava, encaixa e puxa até o queixo
+## (~0,65 s). Com a corda puxada, Atacar solta a flecha; a mão já busca a próxima (0,85 s por
+## flecha). Tocar em Atacar sem estar mirando mira e atira assim que a corda estiver puxada.
+const BOW_DRAW_TIME := 0.66
+const BOW_REFIRE := 0.85
+const ARROW_SPEED := 58.0
+
+var _bow_ready_at := INF
+var _bow_queued := false
+var _bow_clock := 0.0
+var _bow_timers: Array = []
+
+
+func _bow_visual() -> Node3D:
+	var w := _player.animator().weapon_node(ItemData.Slot.RANGED)
+	return w if w and w.has_method("launch_point") else null
+
+
+func _bow_draw() -> void:
+	_player.animator().play_action(&"bow_draw")
+	Sfx.play_3d(&"bow_draw", _player.global_position + Vector3.UP * 1.4, -4.0)
+	_bow_ready_at = _bow_clock + BOW_DRAW_TIME
+	_bow_later(0.3, _bow_nock)
+
+
+func _bow_nock() -> void:
+	var v := _bow_visual()
+	if v == null or not aiming:
+		return
+	v.set("pull", _player.animator().hand_socket("R"))
+	v.set("nocked", _player.inventory.count_of(&"arrow") > 0)
+
+
+func _bow_release_string() -> void:
+	_bow_ready_at = INF
+	_bow_queued = false
+	var v := _bow_visual()
+	if v:
+		v.set("pull", null)
+		v.set("nocked", false)
+
+
+## Agenda algo para daqui a `t` s (cancelado se o arco sair da mão).
+func _bow_later(t: float, fn: Callable) -> void:
+	_bow_timers.append([_bow_clock + t, fn])
+
+
+func _bow_tick() -> void:
+	_bow_clock += get_physics_process_delta_time()
+	for e in _bow_timers.duplicate():
+		if _bow_clock >= e[0]:
+			_bow_timers.erase(e)
+			if has_bow_in_hand():
+				(e[1] as Callable).call()
+	if _bow_queued and aiming and _bow_clock >= _bow_ready_at:
+		_bow_queued = false
+		_bow_shoot()
+
+
+func _bow_attack() -> void:
+	if _player.is_busy() or _player.in_vehicle():
+		return
+	if _player.inventory.count_of(&"arrow") <= 0:
+		Events.notify.emit("Sem flechas")
+		return
+	if not aiming:
+		set_aiming(true)
+		_bow_queued = true
+		return
+	if _bow_clock >= _bow_ready_at:
+		_bow_shoot()
+	else:
+		_bow_queued = true
+
+
+func _bow_shoot() -> void:
+	var d := wielded_data()
+	var v := _bow_visual()
+	if d == null or v == null or _player.inventory.consume(&"arrow", 1) <= 0:
+		return
+	_player.snap_to_camera()
+	# a flecha vai do arco até o ponto que está no centro da tela
+	var cam := _player.get_viewport().get_camera_3d()
+	var from := cam.global_position
+	var dir := -cam.global_basis.z
+	var spread := deg_to_rad(current_spread_degrees())
+	if spread > 0.0:
+		var a := randf() * TAU
+		var r := sqrt(randf()) * spread
+		dir = (dir + (cam.global_basis.x * cos(a) + cam.global_basis.y * sin(a)) * tan(r)).normalized()
+	var q := PhysicsRayQueryParameters3D.create(from, from + dir * 150.0, 1 | 16 | 32)
+	q.exclude = [_player.get_rid()]
+	var hit := _player.get_world_3d().direct_space_state.intersect_ray(q)
+	var target: Vector3 = hit.position if hit else from + dir * 150.0
+	var start: Vector3 = v.launch_point()
+	var to := target - start
+	# compensa a queda (a mira aponta para onde a flecha vai chegar)
+	var t := to.length() / ARROW_SPEED
+	var aim := (to + Vector3.UP * 0.5 * ArrowProjectile.GRAVITY * t * t) / maxf(t, 0.001)
+	ArrowProjectile.fire(_player.get_parent(), start + to.normalized() * 0.2, aim.normalized() * ARROW_SPEED,
+		d.damage, _player)
+	v.set("pull", null)
+	v.set("nocked", false)
+	_player.animator().play_action(&"bow_fire")
+	Sfx.play_3d(&"bow_release", start, 0.0, 0.05)
+	Events.noise_emitted.emit(_player.global_position, 8.0, _player)
+	if _player.camera_rig():
+		_player.camera_rig().add_shake(0.08)
+	_wear(wielded_stack(), 0.5)
+	_bow_ready_at = _bow_clock + BOW_REFIRE
+	_bow_later(0.5, _bow_nock)
+	_bow_later(0.45, func() -> void: Sfx.play_3d(&"bow_draw", _player.global_position + Vector3.UP * 1.4, -8.0))
+	_emit_state()

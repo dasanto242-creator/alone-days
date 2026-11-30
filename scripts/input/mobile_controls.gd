@@ -188,10 +188,11 @@ func _on_weapon_state_changed(kind: int, _ammo: String, _has_weapons: bool) -> v
 	if _driving or _dragon:
 		return
 	var melee := kind == ItemData.WeaponKind.MELEE
+	var ranged := kind == ItemData.WeaponKind.PISTOL or kind == ItemData.WeaponKind.BOW
 	_set_button_visible(_attack_button, kind != ItemData.WeaponKind.NONE)
-	_attack_button.label = "Atirar" if kind == ItemData.WeaponKind.PISTOL else "Atacar"
+	_attack_button.label = "Atirar" if ranged else "Atacar"
 	_set_button_visible(_reload_button, kind == ItemData.WeaponKind.PISTOL)
-	_set_button_visible(_aim_button, kind == ItemData.WeaponKind.PISTOL)
+	_set_button_visible(_aim_button, ranged)
 	_set_button_visible(_block_button, melee)
 	_set_button_visible(_lock_button, melee)
 

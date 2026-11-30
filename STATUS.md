@@ -32,7 +32,7 @@
 | 2.7 | Tela de inventário por toque com ações contextuais (Comer, Beber, Usar, Equipar, Largar) | ✅ Concluído (testado) |
 | 2.8 | HUD discreta (vida, fome, sede, stamina), avisos na tela, tela de morte | ✅ Concluído |
 
-**Testes automáticos:** `tools/smoke_test.tscn` — 200 verificações, 200 aprovadas (rodam também no GitHub a cada build).
+**Testes automáticos:** `tools/smoke_test.tscn` — 227 verificações, 227 aprovadas (rodam também no GitHub a cada build).
 
 ## Com problemas / limitações conhecidas
 - Rosto ainda sem textura fotográfica (pele procedural); cabelo raspado pintado sob o gorro.
@@ -227,6 +227,37 @@ O jogo virou fantasia medieval: sem carro, sem pistola e sem zumbis. Tudo o que 
   gibão acolchoado); estrada de terra; carroça quebrada no lugar do carro; muros de pedra.
 - Botões novos: Defender, Esquivar, Travar, Cavalo; a cavalo Correr vira Galopar e Pular vira
   Empinar.
+
+## Ajustes de 29/11 (2) — desempenho, arco, rio, grama, mapa, vento do dragão
+- **Desempenho no celular** (estava em ~10 FPS):
+  - texturas de bandido, cavalo e dragão estavam SEM compressão (2048 px, ~20 MB cada na
+    memória de vídeo): agora tudo comprimido (ETC2/ASTC) e limitado a 1024 px
+    (`tools/fix_texture_imports.py`);
+  - grama refeita em lâminas de verdade, sem transparência (a transparência por recorte era o
+    que mais pesava na placa de vídeo), em pedaços de 12 m que só desenham perto;
+  - terreno com versão leve no Baixo (3 leituras de textura, sem relevo);
+  - sombras: árvores só projetam sombra no Alto; Baixo = sombra só bem perto (16 m);
+  - brilho (glow), ajuste de cor e distorção de calor da fogueira só no Alto/Médio;
+  - resolução 3D automática: se o FPS cai abaixo de 26, a imagem 3D é desenhada um pouco
+    menor (a interface continua nítida);
+  - física a 30 passos/s no celular (interpolada), cavalos/bandidos/dragão longe da câmera
+    param de calcular animação; no celular o jogo começa no gráfico Baixo.
+- **Arco e flecha**: arco longo e aljava próprios. Guardado, o arco fica nas costas (na
+  diagonal, por fora do escudo) e a aljava no quadril. **Mirar**: câmera sobre o ombro, a mão
+  pega a flecha na aljava, encaixa e puxa a corda até o queixo (a corda estica de verdade);
+  **Atirar** solta, a flecha voa com queda e crava na madeira/no inimigo (cabeça = dano dobrado,
+  o escudo do bandido defende); a mão já busca a próxima. Mira em círculo no centro da tela.
+- **Rio** que atravessa o mapa (passa ao sul do início, vira um remanso a leste): leito escavado
+  no terreno, água com correnteza, espuma nas margens e som; **ponte de madeira** na estrada.
+  Na margem aparece **Beber água**: o personagem ajoelha, pega água com as mãos em concha e
+  leva à boca (dois goles). Dá para atravessar a pé (mais devagar, com som de água).
+- **Grama nova** (lâminas curvadas, base escura e ponta clara, ondas de vento, afasta quando
+  você passa), flores coloridas, arbustos, pássaros voando em bando, borboletas e cantos.
+- **Minimapa** no canto superior esquerdo (gira com a câmera; mostra cavalos, dragão,
+  acampamento e inimigos que viram você). Tocar abre o **mapa inteiro**.
+- **Dragão**: ao decolar, pousar ou bater asas baixo, levanta poeira e a grama e as árvores em
+  volta se curvam com o vento das asas. Encostando nas árvores elas envergam e voltam
+  balançando; batida forte quebra o tronco e a árvore tomba com física (estalo e folhas).
 
 ## Personagem 3D
 - Gerado no Blender por `tools/character/` (ver README lá). Base humana MakeHuman (CC0).

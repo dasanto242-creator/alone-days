@@ -473,3 +473,123 @@ def create_all(rig):
     draw_sheathe(rig)
     horse_riding(rig)
     horse_mount(rig)
+    bow_anims(rig)
+    drink_river(rig)
+
+
+# ---------------------------------------------------------------- arco e flecha
+# Posições do arco (mão esquerda) e da mão direita no referencial do CORPO (relativas ao centro
+# do peito, sem girar com o tronco): assim a mira fica sempre para a frente mesmo com o tronco
+# de lado (postura de arqueiro: ombro esquerdo para o alvo).
+
+def bow_base(rig):
+    ga = rig.ground_ankle
+    return {
+        "hips": V(0.0, 0.0, -0.03), "yaw": -10.0, "lean": 4.0, "head": (4.0, 0.0),
+        "lf": V(0.13, -0.08, ga), "rf": V(-0.13, 0.08, ga),
+        "bg": V(0.22, -0.28, -0.38), "bu": D(0.25, -0.35, 1.0),
+        "rh": V(-0.24, -0.06, -0.42), "rfist": 0.3, "rpole": V(-0.5, 0.7, -0.4),
+    }
+
+
+def bow_aim(rig):
+    b = bow_base(rig)
+    ga = rig.ground_ankle
+    b.update({"hips": V(0.0, 0.03, -0.05), "yaw": -52.0, "lean": 3.0, "head": (2.0, 0.0),
+              "lf": V(0.16, -0.14, ga), "rf": V(-0.16, 0.17, ga),
+              "bg": V(0.04, -0.66, 0.06), "bu": D(-0.12, 0.0, 1.0),
+              "rh": V(-0.05, -0.09, 0.15), "rfist": 0.55, "rpole": V(-0.55, 0.45, 0.12)})
+    return b
+
+
+def bow_apply(rig, p):
+    rig.begin()
+    rig.pelvis(p["hips"], yaw=p["yaw"] * 0.45)
+    rig.torso(lean=p["lean"], yaw=p["yaw"])
+    rig.head(pitch=p["head"][0], yaw=p["head"][1])
+    rig.foot("L", Vector(p["lf"]), yaw=8.0 + p["yaw"] * 0.4)
+    rig.foot("R", Vector(p["rf"]), yaw=-14.0 + p["yaw"] * 0.4)
+    cc = chest_center(rig)
+    grip = cc + p["bg"]
+    arm_dir = (grip - rig.shoulder_pos("L")).normalized()
+    up = Vector(p["bu"]).normalized()
+    up = (up - arm_dir * up.dot(arm_dir)).normalized()
+    rig.hand("L", grip, fwd=arm_dir, thumb=up, fist=1.0, pole=cc + V(0.55, 0.2, -0.45))
+    rig.hand("R", cc + p["rh"], fist=p["rfist"], pole=cc + p["rpole"])
+
+
+def bow_bake(rig, name, track, cyclic=False, step=1):
+    act = new_action(rig, name, track.frames)
+    for f in list(range(0, track.frames + 1, step)) + ([track.frames] if track.frames % step else []):
+        bow_apply(rig, track.at(f))
+        rig.key(f)
+    finish(rig, act, cyclic=cyclic)
+
+
+def bow_anims(rig):
+    h = bow_base(rig)
+    a = bow_aim(rig)
+    bow_bake(rig, "hold_bow", Track(h, [(0, {}), (30, {"bg": h["bg"] + V(0, 0, 0.008)}), (60, {"bg": h["bg"]})]),
+             cyclic=True, step=6)
+    bow_bake(rig, "aim_bow", Track(a, [(0, {}), (30, {"bg": a["bg"] + V(0, 0, 0.004), "rh": a["rh"] + V(0, 0.004, 0)}),
+                                       (60, {"bg": a["bg"], "rh": a["rh"]})]), cyclic=True, step=6)
+    quiver = V(-0.27, 0.12, -0.28)
+    nock = {"bg": V(0.06, -0.5, -0.06), "bu": D(-0.45, 0.0, 1.0), "rh": V(0.0, -0.4, -0.03), "rfist": 0.7, "yaw": -40.0,
+            "head": (8.0, 0.0)}
+    # puxar a primeira flecha: mão à aljava, encaixa na corda e puxa até o queixo
+    bow_bake(rig, "bow_draw", Track(h, [
+        (0, {}),
+        (5, {"rh": quiver, "rfist": 0.85, "yaw": -22.0, "head": (10.0, -18.0)}, "in"),
+        (10, nock),
+        (14, {**a, "rh": V(-0.02, -0.3, 0.1)}),
+        (20, dict(a), "smooth"),
+    ]))
+    # soltar: a mão abre e escapa para trás; pega outra flecha, encaixa e puxa de novo
+    bow_bake(rig, "bow_fire", Track(a, [
+        (0, {}),
+        (2, {"rh": a["rh"] + V(-0.05, 0.1, 0.02), "rfist": 0.05}, "snap"),
+        (6, {"rh": a["rh"] + V(-0.06, 0.12, 0.0), "rfist": 0.1}),
+        (11, {"rh": quiver + V(0.0, 0.0, 0.06), "rfist": 0.85, "bg": a["bg"] + V(0, 0, -0.06), "head": (6.0, -10.0)}),
+        (15, {**nock, "bg": V(0.05, -0.58, 0.02), "rh": V(0.0, -0.46, 0.02), "yaw": -48.0}),
+        (24, dict(a)),
+    ]))
+    # guardar o arco depois de mirar (só abaixa)
+    bow_bake(rig, "bow_lower", Track(a, [(0, {}), (10, dict(h))]))
+
+
+# ---------------------------------------------------------------- beber no rio
+
+def drink_river(rig):
+    """Ajoelha na margem, junta as mãos em concha na água, leva à boca (duas vezes) e levanta."""
+    ga = rig.ground_ankle
+    frames = 78
+    act = new_action(rig, "drink_river", frames)
+    from survivor_anims import keyed
+    # quadro: (queda do quadril, inclinação, mãos: 0 = soltas, 1 = na água, 2 = na boca, cabeça)
+    keys = [(0, (0.0, 3, 0.0, 2)), (12, (0.5, 40, 1.0, 30)), (19, (0.52, 44, 1.0, 34)),
+            (29, (0.46, 14, 2.0, -6)), (37, (0.46, 10, 2.0, -24)), (45, (0.5, 42, 1.0, 32)),
+            (51, (0.52, 44, 1.0, 34)), (60, (0.46, 13, 2.0, -20)), (66, (0.46, 12, 1.6, -4)),
+            (78, (0.0, 3, 0.0, 2))]
+    for f in range(0, frames + 1, 2):
+        drop, lean, reach, head = keyed(keys, f)
+        rig.begin()
+        k = drop / 0.52
+        rig.pelvis(V(0.0, 0.06 * k, -drop), pitch=lean * 0.25)
+        rig.torso(lean=lean)
+        rig.head(pitch=head)
+        # pé esquerdo à frente, joelho direito no chão
+        rig.foot("L", V(0.15, -0.2 * k - 0.04, ga), yaw=10)
+        rig.foot("R", V(-0.15, 0.06 + 0.3 * k, ga + 0.06 * k), pitch=-70 * k, yaw=-12)
+        mouth = rig.pos("head") + rig.chest_vec(V(0.0, -0.13, -0.04))
+        water = V(0.0, -0.62, 0.06)
+        for side, sx in (("L", 1.0), ("R", -1.0)):
+            rest = rig.shoulder_pos(side) + rig.chest_vec(V(sx * 0.08, -0.05, -0.55))
+            w = water + V(sx * 0.05, 0, 0)
+            m = mouth + rig.chest_vec(V(sx * 0.04, 0.0, -0.04))
+            if reach <= 1.0:
+                p = rest.lerp(w, smooth(reach))
+            else:
+                p = w.lerp(m, smooth(reach - 1.0))
+            rig.hand(side, p, fist=0.45, pole=rig.chest_vec(V(sx * 0.6, 0.5, -0.5)))
+        rig.key(f)
+    finish(rig, act, cyclic=False)

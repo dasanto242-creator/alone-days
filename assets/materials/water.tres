@@ -1,0 +1,10 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/water.gdshader" id="1_mlyr4"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_mlyr4")
+shader_parameter/deep = Color(0.05, 0.16, 0.17, 1)
+shader_parameter/shallow = Color(0.22, 0.33, 0.27, 1)
+shader_parameter/flow_speed = 0.35

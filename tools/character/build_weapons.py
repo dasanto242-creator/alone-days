@@ -388,6 +388,110 @@ def shield():
     return ob
 
 
+def _stave(b, mat, z0, z1, n, y_of, w_of, t_of):
+    """Peça alongada no eixo Z com seção arredondada (8 lados)."""
+    rows = []
+    for i in range(n + 1):
+        z = z0 + (z1 - z0) * i / n
+        y, w, t = y_of(z), w_of(z), t_of(z)
+        ring = []
+        for k in range(8):
+            a = 2 * math.pi * k / 8
+            ring.append(b.bm.verts.new((math.cos(a) * w, y + math.sin(a) * t, z)))
+        rows.append(ring)
+    verts = [v for r in rows for v in r]
+    for ra, rb in zip(rows, rows[1:]):
+        for k in range(8):
+            j = (k + 1) % 8
+            b.bm.faces.new((ra[k], ra[j], rb[j], rb[k]))
+    b.bm.faces.new(list(reversed(rows[0])))
+    b.bm.faces.new(rows[-1])
+    b._finish_part(verts, mat)
+    return verts
+
+
+BOW_HALF = 0.72          # meio comprimento do arco (m)
+BOW_TIP_Y = -0.13        # pontas recuadas para o lado de quem atira (a corda passa por elas)
+
+
+def bow_y(z):
+    u = min(abs(z) / BOW_HALF, 1.0)
+    y = BOW_TIP_Y * u ** 1.6
+    if u > 0.9:  # pontas levemente recurvadas para a frente
+        y += 0.05 * ((u - 0.9) / 0.1) ** 2
+    return y
+
+
+def bow():
+    """Arco longo de madeira (teixo), empunhadura de couro e pontas de chifre.
+    Origem = empunhadura; +Z = braço de cima; +Y = frente (lado do alvo); a corda fica em -Y
+    e é desenhada no jogo (estica até a mão ao puxar)."""
+    wood = material("ArcoTeixo", (0.42, 0.24, 0.1), 0.55)
+    leather = material("ArcoCouro", (0.16, 0.09, 0.05), 0.8)
+    horn = material("ArcoChifre", (0.82, 0.76, 0.62), 0.4)
+    b = Builder("Bow")
+    _stave(b, wood, -BOW_HALF, BOW_HALF, 28, bow_y,
+           lambda z: 0.0135 - 0.0075 * min(abs(z) / BOW_HALF, 1.0),
+           lambda z: 0.0125 - 0.006 * min(abs(z) / BOW_HALF, 1.0))
+    b.lathe([(0.0, -0.075), (0.017, -0.07), (0.019, -0.04), (0.02, 0.0), (0.019, 0.04), (0.017, 0.07), (0.0, 0.075)],
+            leather, 12)
+    for sgn in (1, -1):
+        z = sgn * (BOW_HALF - 0.01)
+        b.lathe([(0.0, -0.025), (0.0085, -0.018), (0.009, 0.0), (0.006, 0.018), (0.0, 0.026)], horn, 8,
+                offset=Vector((0, bow_y(z), z)))
+    return b.build()
+
+
+def _arrow_parts(b, steel, shaft_mat, feather, base=Vector(), length=0.76):
+    """Flecha ao longo de +Z a partir de `base` (fim com o encaixe da corda)."""
+    b.cylinder(base + Vector((0, 0, length * 0.5)), 0.0042, length, shaft_mat, "Z", 6)
+    b.lathe([(0.0047, 0.0), (0.0052, 0.012), (0.0045, 0.02)], shaft_mat, 6, offset=base)
+    tip = base + Vector((0, 0, length))
+    verts = [b.bm.verts.new(tip + Vector(v)) for v in
+             ((0, 0, 0.075), (0.016, 0, 0.012), (0, 0.0025, 0.015), (-0.016, 0, 0.012), (0, -0.0025, 0.015),
+              (0, 0, -0.004))]
+    for f in ((0, 1, 2), (0, 2, 3), (0, 3, 4), (0, 4, 1), (5, 2, 1), (5, 3, 2), (5, 4, 3), (5, 1, 4)):
+        b.bm.faces.new([verts[i] for i in f])
+    b._finish_part(verts, steel)
+    for k in range(3):  # três penas
+        a = 2 * math.pi * k / 3
+        rot = Matrix.Rotation(a, 3, "Z")
+        b.box(base + rot @ Vector((0.009, 0, 0.09)), (0.011, 0.0012, 0.1), feather, 0.0, rot)
+
+
+def arrow():
+    """Flecha: haste de madeira, ponta de ferro, três penas. Origem = encaixe da corda, +Z = ponta."""
+    steel = material("PontaFerro", (0.3, 0.3, 0.32), 0.4, 1.0)
+    shaft = material("Haste", (0.62, 0.48, 0.3), 0.7)
+    feather = material("Pena", (0.75, 0.72, 0.66), 0.85)
+    b = Builder("Arrow")
+    _arrow_parts(b, steel, shaft, feather)
+    return b.build()
+
+
+def quiver():
+    """Aljava de couro com 8 flechas. Origem = presilha no cinto; +Z = boca (as penas saem por ela)."""
+    leather = material("AljavaCouro", (0.3, 0.17, 0.08), 0.8)
+    strap = material("AljavaTira", (0.15, 0.09, 0.05), 0.85)
+    shaft = material("Haste", (0.62, 0.48, 0.3), 0.7)
+    feather = material("Pena", (0.75, 0.72, 0.66), 0.85)
+    b = Builder("Quiver")
+    b.lathe([(0.0, -0.3), (0.045, -0.298), (0.052, -0.28), (0.056, 0.0), (0.062, 0.2), (0.064, 0.215)], leather, 14,
+            cap=False)
+    for z in (-0.2, 0.12):
+        b.lathe([(0.059, z - 0.012), (0.061, z), (0.059, z + 0.012)], strap, 14, cap=False)
+    pts = [(0.02, 0.01), (-0.018, 0.02), (0.0, -0.022), (0.03, -0.015), (-0.03, -0.01), (0.012, 0.032),
+           (-0.012, 0.0), (0.028, 0.028)]
+    for i, (x, y) in enumerate(pts):
+        base = Vector((x, y, 0.29 + (i % 3) * 0.015))
+        b.cylinder(base + Vector((0, 0, -0.17)), 0.0042, 0.34, shaft, "Z", 6)
+        for k in range(3):
+            a = 2 * math.pi * k / 3 + i
+            rot = Matrix.Rotation(a, 3, "Z")
+            b.box(base + rot @ Vector((0.009, 0, -0.06)), (0.011, 0.0012, 0.1), feather, 0.0, rot)
+    return b.build()
+
+
 # ---------------------------------------------------------------- exportação e ícones
 
 def export(ob, path):
@@ -449,6 +553,9 @@ def main():
         ("campfire", campfire, (0.8, -0.8, 0.9)),
         ("sword", sword, (1.0, -0.2, 0.15)),
         ("shield", shield, (0.25, 1.0, 0.2)),
+        ("bow", bow, (1.0, 0.0, 0.0)),
+        ("arrow", arrow, (1.0, 0.0, 0.0)),
+        ("quiver", quiver, (1.0, -0.3, 0.2)),
     ]
     only = os.environ.get("ONLY")
     for name, fn, view in items:
@@ -459,7 +566,7 @@ def main():
         tris = sum(len(p.vertices) - 2 for p in ob.data.polygons)
         print(f"{name}: {tris} triângulos")
         export(ob, os.path.join(OUT, f"{name}.glb"))
-        if name in ("baseball_bat", "pipe_wrench", "axe", "sword"):
+        if name in ("baseball_bat", "pipe_wrench", "axe", "sword", "arrow"):
             ob.rotation_euler = (math.radians(-50), 0, 0)  # na diagonal, fica melhor no ícone
             bpy.context.view_layer.update()
         render_icon(ob, os.path.abspath(os.path.join(ICONS, f"{name}.png")), view)

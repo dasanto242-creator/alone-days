@@ -20,6 +20,7 @@ var _check_timer := 0.0
 
 
 func _ready() -> void:
+	add_to_group("bandit_camps")
 	_scene = load(BANDIT_SCENE)
 	var points := _points()
 	for i in mini(max_alive, points.size()):

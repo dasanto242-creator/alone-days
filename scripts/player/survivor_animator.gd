@@ -33,19 +33,20 @@ const LOOPING: Array[StringName] = [&"idle", &"walk", &"run", &"sprint", &"crouc
 	&"run_right", &"crouch_walk_back", &"crouch_walk_left", &"crouch_walk_right", &"walk_aim", &"walk_aim_back",
 	&"walk_aim_left", &"walk_aim_right", &"fall", &"aim_pistol", &"drive", &"drive_left", &"drive_right",
 	&"ride", &"ride_left", &"ride_right", &"hold_sword", &"block", &"horse_ride", &"horse_trot", &"horse_canter",
-	&"horse_gallop", &"horse_ride_left", &"horse_ride_right"]
+	&"horse_gallop", &"horse_ride_left", &"horse_ride_right", &"hold_bow", &"aim_bow"]
 const LANDS: Array[StringName] = [&"land", &"land_hard"]
 const AIR: Array[StringName] = [&"jump", &"jump_run", &"fall"]
-const HOLDS: Array[StringName] = [&"hold_melee", &"hold_pistol", &"hold_item", &"aim_pistol", &"hold_sword", &"block"]
+const HOLDS: Array[StringName] = [&"hold_melee", &"hold_pistol", &"hold_item", &"aim_pistol", &"hold_sword", &"block",
+	&"hold_bow", &"aim_bow"]
 const ACTIONS: Array[StringName] = [&"attack_melee", &"fire_pistol", &"reload_pistol", &"fire_pistol_aim",
-	&"draw_sword", &"sheathe_sword"]
+	&"draw_sword", &"sheathe_sword", &"bow_draw", &"bow_fire", &"bow_lower"]
 ## Usos que começam/terminam com o corpo teletransportado (assento da montaria): sem mistura.
 const SNAP_USES: Array[StringName] = [&"mount_dragon", &"dismount_dragon", &"horse_mount", &"horse_dismount"]
 ## Corpo inteiro, rápidos (entram em 0,05 s): golpes, defesa, esquiva e reações.
 const COMBAT: Array[StringName] = [&"sw_atk1", &"sw_atk2", &"sw_atk3", &"sw_atk4", &"sw_heavy", &"sw_riposte",
 	&"sw_parry", &"sw_block_hit", &"sw_stagger", &"hit_light", &"hit_heavy", &"dodge_roll", &"dodge_back"]
 const USES: Array[StringName] = [&"drink", &"eat", &"pickup", &"vault", &"climb", &"mantle_low", &"climb_high",
-	&"build_fire", &"mount_dragon", &"dismount_dragon", &"horse_mount", &"horse_dismount"]
+	&"build_fire", &"mount_dragon", &"dismount_dragon", &"horse_mount", &"horse_dismount", &"drink_river"]
 const UPPER_BONES := ["spine02", "spine01", "neck", "head", "jaw", "clavicle", "shoulder", "upperarm",
 	"lowerarm", "wrist", "finger"]
 const ACTION_BONES := ["spine04", "spine03"]
@@ -99,7 +100,7 @@ func _ready() -> void:
 	if _holster:
 		_holster.visible = false
 	for socket in ["Socket_Hand_R", "Socket_Back", "Socket_Back_Pack", "Socket_Holster", "Socket_Shield",
-			"Socket_Back_Shield", "Socket_Hip_L"]:
+			"Socket_Back_Shield", "Socket_Hip_L", "Socket_Hand_L", "Socket_Back_Bow", "Socket_Quiver"]:
 		_sockets[socket] = _model.find_child(socket, true, false)
 	for anim_name in LOOPING:
 		if _anim.has_animation(anim_name):
@@ -238,6 +239,8 @@ func set_wielded(slot: int, inventory: Inventory) -> void:
 		_tree.set("parameters/hold_kind/transition_request", "block" if _guard else "hold_sword")
 	elif slot == ItemData.Slot.SIDEARM:
 		_tree.set("parameters/hold_kind/transition_request", "aim_pistol" if _aim else "hold_pistol")
+	elif slot == ItemData.Slot.RANGED:
+		_tree.set("parameters/hold_kind/transition_request", "aim_bow" if _aim else "hold_bow")
 	_refresh_weapons(inventory)
 
 
@@ -249,6 +252,8 @@ func set_aim(on: bool) -> void:
 	_aim = on
 	if _wielded == ItemData.Slot.SIDEARM:
 		_tree.set("parameters/hold_kind/transition_request", "aim_pistol" if on else "hold_pistol")
+	elif _wielded == ItemData.Slot.RANGED:
+		_tree.set("parameters/hold_kind/transition_request", "aim_bow" if on else "hold_bow")
 
 
 func is_aiming() -> bool:
@@ -343,6 +348,11 @@ func play_use(anim_name: StringName, item: ItemData = null, show_from := 0.0, sh
 
 ## Segurando um item consumível na mão (antes de decidir consumir ou guardar).
 var _held_prop: Node3D
+var _quiver: Node3D
+
+
+func hand_socket(side: String) -> Node3D:
+	return _sockets.get("Socket_Hand_" + side) as Node3D
 
 
 func set_holding(item: ItemData) -> void:
@@ -475,6 +485,12 @@ func play_death() -> void:
 	_set_loco(&"death")
 
 
+## Longe da câmera: para de calcular a animação (economia de CPU no celular).
+func set_anim_active(on: bool) -> void:
+	if _tree and _tree.active != on:
+		_tree.active = on
+
+
 func current_animation() -> StringName:
 	return _current
 
@@ -493,7 +509,7 @@ func _set_loco(anim_name: StringName, force := false) -> void:
 
 
 func _refresh_weapons(inventory: Inventory) -> void:
-	for slot in [ItemData.Slot.MELEE, ItemData.Slot.SIDEARM, ItemData.Slot.SHIELD]:
+	for slot in [ItemData.Slot.MELEE, ItemData.Slot.SIDEARM, ItemData.Slot.SHIELD, ItemData.Slot.RANGED]:
 		var stack := inventory.equipped(slot)
 		var id: StringName = stack.item_id if stack else &""
 		if _weapon_ids.get(slot, &"") != id:
@@ -509,11 +525,15 @@ func _refresh_weapons(inventory: Inventory) -> void:
 					(g as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				if d.weapon_kind == ItemData.WeaponKind.PISTOL:
 					_attach_flash(w)
+				elif d.weapon_kind == ItemData.WeaponKind.BOW:
+					w.set_script(load("res://scripts/combat/bow_visual.gd"))
 				_weapon_nodes[slot] = w
 		if not _weapon_nodes.has(slot):
 			continue
 		var socket := "Socket_Hand_R"
-		if slot == ItemData.Slot.SHIELD:
+		if slot == ItemData.Slot.RANGED:
+			socket = "Socket_Hand_L" if _wielded == ItemData.Slot.RANGED else "Socket_Back_Bow"
+		elif slot == ItemData.Slot.SHIELD:
 			socket = "Socket_Shield" if _wielded == ItemData.Slot.MELEE else "Socket_Back_Shield"
 		elif slot != _wielded:
 			if slot == ItemData.Slot.SIDEARM:
@@ -526,6 +546,15 @@ func _refresh_weapons(inventory: Inventory) -> void:
 		node.transform = Transform3D.IDENTITY
 	if _holster:
 		_holster.visible = inventory.equipped(ItemData.Slot.SIDEARM) != null
+	# aljava no quadril enquanto tiver o arco
+	var has_bow := inventory.equipped(ItemData.Slot.RANGED) != null
+	if has_bow and _quiver == null and _sockets.get("Socket_Quiver"):
+		_quiver = (load("res://assets/models/weapons/quiver.glb") as PackedScene).instantiate() as Node3D
+		(_sockets["Socket_Quiver"] as Node3D).add_child(_quiver)
+		for g in _quiver.find_children("*", "GeometryInstance3D", true, false):
+			(g as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if _quiver:
+		_quiver.visible = has_bow
 
 
 func _build_tree() -> void:

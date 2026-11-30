@@ -373,7 +373,7 @@ func _build_hud() -> Node:
 	notes.offset_bottom = 200
 
 	var overlay := _node(PanelContainer, "PerformanceOverlay", hud, "res://scripts/diagnostics/performance_overlay.gd") as PanelContainer
-	overlay.position = Vector2(14, 12)
+	overlay.position = Vector2(196, 12)
 	overlay.mouse_filter = Control.MOUSE_FILTER_PASS
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.04, 0.05, 0.04, 0.6)
@@ -395,6 +395,12 @@ func _build_hud() -> Node:
 		b.focus_mode = Control.FOCUS_NONE
 		b.add_theme_font_size_override("font_size", 13)
 
+	# minimapa (canto superior esquerdo) e mapa inteiro
+	var mini := _node(Control, "Minimap", safe, "res://scripts/ui/minimap.gd") as Control
+	mini.position = Vector2(16, 14)
+	mini.size = Vector2(166, 166)
+	var wmap := _node(Control, "WorldMapScreen", hud, "res://scripts/ui/world_map_screen.gd") as Control
+	wmap.set_anchors_preset(Control.PRESET_FULL_RECT)
 	var inv_screen := _node(Control, "InventoryScreen", hud, "res://scripts/ui/inventory_screen.gd") as Control
 	inv_screen.set_anchors_preset(Control.PRESET_FULL_RECT)
 	inv_screen.unique_name_in_owner = true
@@ -459,7 +465,7 @@ func _build_sandbox() -> Node:
 	env.glow_intensity = 0.55
 	env.glow_hdr_threshold = 1.15
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
-	var world_env := _node(WorldEnvironment, "WorldEnvironment", root) as WorldEnvironment
+	var world_env := _node(WorldEnvironment, "WorldEnvironment", root, "res://scripts/world/environment_quality.gd") as WorldEnvironment
 	world_env.environment = env
 
 	var sun := _node(DirectionalLight3D, "Sun", root, "res://scripts/world/sun_light.gd") as DirectionalLight3D
@@ -479,6 +485,7 @@ func _build_sandbox() -> Node:
 	_build_choppable_trees(root)
 	_build_loot(root)
 	_build_camp(root)
+	_node(Node3D, "AmbientLife", root, "res://scripts/world/ambient_life.gd")
 	for i in HORSES.size():
 		var hc: Array = HORSES[i]
 		var horse := (load(HORSE_SCENE) as PackedScene).instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE) as Node3D
@@ -505,12 +512,125 @@ func _build_sandbox() -> Node:
 
 
 func _build_ground(root: Node) -> void:
-	# estrada de terra batida (carroças e cavalos)
-	var road := BoxMesh.new()
-	road.size = Vector3(5, 0.03, 176)
-	_mesh(root, "Road", road, wg.materials["dirt_road"], Vector3(-12, 0.0, 0))
+	# estrada de terra batida (carroças e cavalos), interrompida pela ponte sobre o rio
+	var rz: float = wg.river_z(-12.0)
+	var gap := 8.0
+	for part in [[-88.0, rz - gap], [rz + gap, 88.0]]:
+		var road := BoxMesh.new()
+		road.size = Vector3(5, 0.03, part[1] - part[0])
+		_mesh(root, "Road", road, wg.materials["dirt_road"], Vector3(-12, 0.0, (part[0] + part[1]) * 0.5))
+	_build_bridge(root, Vector3(-12.0, 0.0, rz), gap)
 	# calçamento de pedra antigo ao lado da estrada (degrau de 15 cm)
 	_block(root, "StonePaving", Vector3(1.6, 0.15, 10), Vector3(-8.2, 0.075, -4), wg.materials["rock"])
+
+
+## Ponte de madeira da estrada sobre o rio: tabuado, vigas, pilares na água e guarda-corpos.
+## Tudo junto em 2 malhas (madeira clara/escura) = 2 chamadas de desenho.
+func _build_bridge(root: Node, at: Vector3, half: float) -> void:
+	var b := _node(StaticBody3D, "Bridge", root) as StaticBody3D
+	b.position = at
+	b.collision_layer = LAYER_WORLD
+	b.collision_mask = 0
+	var length := half * 2.0 + 0.6
+	var light: Array = []   # [tamanho, posição, giro y (graus)]
+	var dark: Array = []
+	var n := int(length / 0.31)
+	for i in n:
+		light.append([Vector3(4.4, 0.06, 0.28), Vector3(0, 0.03 + sin(i * 1.9) * 0.006, -length * 0.5 + 0.16 + i * 0.31),
+			sin(i * 2.7) * 0.8])
+	for sx in [-1.0, 1.0]:
+		dark.append([Vector3(0.22, 0.32, length), Vector3(sx * 1.9, -0.18, 0), 0.0])
+		var z := -length * 0.5 + 0.2
+		while z <= length * 0.5:
+			dark.append([Vector3(0.14, 1.05, 0.14), Vector3(sx * 2.1, 0.5, z), 0.0])
+			z += 2.4
+		light.append([Vector3(0.1, 0.1, length), Vector3(sx * 2.1, 0.98, 0), 0.0])
+		light.append([Vector3(0.06, 0.08, length), Vector3(sx * 2.1, 0.55, 0), 0.0])
+		for pz in [-half * 0.45, half * 0.45]:
+			dark.append([Vector3(0.3, 2.3, 0.3), Vector3(sx * 1.6, -1.2, pz), 45.0])
+	_mesh(b, "Wood", _merged_boxes(light), wg.materials["wood"])
+	_mesh(b, "WoodDark", _merged_boxes(dark), wg.materials["wood_dark"])
+	for c in [[Vector3(4.4, 0.3, length), Vector3(0, -0.09, 0)], [Vector3(0.14, 1.1, length), Vector3(-2.1, 0.55, 0)],
+			[Vector3(0.14, 1.1, length), Vector3(2.1, 0.55, 0)]]:
+		var shape := BoxShape3D.new()
+		shape.size = c[0]
+		var col := _node(CollisionShape3D, "Col", b) as CollisionShape3D
+		col.shape = shape
+		col.position = c[1]
+
+
+## Várias caixas numa única malha (menos chamadas de desenho).
+func _merged_boxes(boxes: Array) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var src := BoxMesh.new()
+	src.size = Vector3.ONE
+	var arr := src.get_mesh_arrays()
+	var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+	var ns: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+	var uvs: PackedVector2Array = arr[Mesh.ARRAY_TEX_UV]
+	var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+	for bx in boxes:
+		var size: Vector3 = bx[0]
+		var xf := Transform3D(Basis(Vector3.UP, deg_to_rad(bx[2])), bx[1])
+		for k in idx:
+			st.set_normal((xf.basis * ns[k]).normalized())
+			var v := vs[k] * size
+			# UV em metros (a textura não estica nas peças compridas)
+			st.set_uv(Vector2(v.x + v.z, v.y) if absf(ns[k].y) < 0.5 else Vector2(v.x, v.z))
+			st.add_vertex(xf * v)
+	st.generate_tangents()
+	return st.commit()
+
+
+## Mapa do mundo (512 x 512 px, 2 m por pixel) desenhado a partir do terreno: relevo sombreado,
+## grama, mata, rocha, neve, rio, estrada, ponte e construções. Usado no minimapa e no mapa.
+func _bake_world_map() -> void:
+	var n := 512
+	var img := Image.create(n, n, false, Image.FORMAT_RGB8)
+	var half := WorldGen.SIZE * 0.5
+	var px := WorldGen.SIZE / n
+	var light := Vector3(-0.6, 0.75, -0.4).normalized()
+	for j in n:
+		for i in n:
+			var x := -half + (i + 0.5) * px
+			var z := -half + (j + 0.5) * px
+			var h: float = wg.height(x, z)
+			var nrm: Vector3 = wg.normal(x, z)
+			var shade := clampf(nrm.dot(light) * 1.1, 0.35, 1.15)
+			var f: float = wg.n_forest.get_noise_2d(x, z)
+			var col := Color(0.46, 0.55, 0.3).lerp(Color(0.55, 0.58, 0.34), wg.n_hills.get_noise_2d(x * 3.0, z * 3.0) * 0.5 + 0.5)
+			var d := maxf(absf(x), absf(z)) - WorldGen.FLAT
+			if f > -0.12 + (0.25 if d < 0 else 0.0) and d > -34.0 and nrm.y > 0.8 and h < 112.0 + f * 30.0:
+				col = Color(0.2, 0.33, 0.17).lerp(Color(0.15, 0.26, 0.14), clampf(f, 0.0, 1.0))
+			var slope := 1.0 - nrm.y
+			col = col.lerp(Color(0.48, 0.46, 0.42), clampf((slope - 0.3) / 0.18, 0.0, 1.0))
+			col = col.lerp(Color(0.92, 0.93, 0.95), clampf((h - 110.0) / 25.0, 0.0, 1.0) * clampf((0.6 - slope) / 0.3, 0.0, 1.0))
+			var rd: float = wg.river_dist(x, z)
+			var rw: float = wg.river_half_width(x)
+			if rd < rw:
+				col = Color(0.18, 0.38, 0.52).lerp(Color(0.3, 0.5, 0.6), rd / rw)
+				shade = 1.0
+			elif rd < rw + 1.5:
+				col = col.lerp(Color(0.42, 0.38, 0.28), 0.6)
+			img.set_pixel(i, j, Color(col.r * shade, col.g * shade, col.b * shade))
+	var road := Color(0.62, 0.5, 0.33)
+	_map_rect(img, Rect2(-14.5, -88.0, 5.0, 176.0), road)
+	var rz: float = wg.river_z(-12.0)
+	_map_rect(img, Rect2(-14.2, rz - 8.3, 4.4, 16.6), Color(0.45, 0.3, 0.16))
+	_map_rect(img, Rect2(-4.0, -17.0, 8.0, 6.0), Color(0.72, 0.38, 0.3))     # casa (telhado)
+	_map_rect(img, Rect2(CAMP_SPOT.x - 5.0, CAMP_SPOT.z - 4.5, 10.0, 9.0), Color(0.55, 0.47, 0.36))
+	img.generate_mipmaps()
+	img.save_png("res://assets/textures/ui/world_map.png")
+
+
+func _map_rect(img: Image, r: Rect2, c: Color) -> void:
+	var half := WorldGen.SIZE * 0.5
+	var k := img.get_width() / WorldGen.SIZE
+	for j in range(int((r.position.y + half) * k), int((r.end.y + half) * k) + 1):
+		for i in range(int((r.position.x + half) * k), int((r.end.x + half) * k) + 1):
+			if i >= 0 and j >= 0 and i < img.get_width() and j < img.get_height():
+				img.set_pixel(i, j, c)
 
 
 ## Áreas onde o gerador não põe árvores, pedras nem grama.
@@ -532,7 +652,10 @@ func _setup_world_gen() -> void:
 	world.add_child(wg.build_terrain())
 	world.add_child(wg.build_forest())
 	world.add_child(wg.build_grass())
+	world.add_child(wg.build_bushes())
+	world.add_child(wg.build_river())
 	_save(world, WORLD_SCENE)
+	_bake_world_map()
 
 
 func _build_house(root: Node, origin: Vector3) -> void:
@@ -759,6 +882,14 @@ func _build_items() -> bool:
 		_item("shield", "Escudo redondo", "Escudo de tábuas com aro e umbo de ferro. Defende e apara golpes.",
 			C.WEAPON, 3.5, 1, W.BOX, Vector3(0.76, 0.1, 0.76), Color(0.42, 0.3, 0.18),
 			{"equip_slot": ItemData.Slot.SHIELD, "max_durability": 300.0, "world_rotation": Vector3(-90, 0, 0)}),
+		_item("bow", "Arco longo", "Arco de teixo com empunhadura de couro. Mire com calma e solte: a flecha cai com a distância.",
+			C.WEAPON, 1.0, 1, W.BOX, Vector3(0.06, 0.2, 1.45), Color(0.42, 0.24, 0.1),
+			{"equip_slot": ItemData.Slot.RANGED, "weapon_kind": ItemData.WeaponKind.BOW, "damage": 42.0,
+			"attack_range": 120.0, "attack_cooldown": 0.85, "magazine_size": 1, "ammo_item": &"arrow",
+			"max_durability": 300.0, "world_rotation": Vector3(90, 0, 0)}),
+		_item("arrow", "Flechas", "Flechas com ponta de ferro e penas. Dá para recolher as que não quebram.",
+			C.AMMO, 0.04, 30, W.BOX, Vector3(0.02, 0.02, 0.8), Color(0.62, 0.48, 0.3),
+			{"world_rotation": Vector3(90, 0, 0)}),
 		_item("axe", "Machado", "Machado de lenhador. Corta árvores e é uma arma brutal, mas pesada.",
 			C.WEAPON, 1.8, 1, W.BOX, Vector3(0.05, 0.25, 0.75), Color(0.55, 0.38, 0.22),
 			{"equip_slot": ItemData.Slot.MELEE, "weapon_kind": ItemData.WeaponKind.MELEE, "damage": 34.0,
@@ -880,6 +1011,9 @@ func _build_loot(root: Node) -> void:
 	_pickup(loot, "sword", Vector3(6.6, 0.04, 4.8))
 	_pickup(loot, "shield", Vector3(10.4, 0.06, 1.0))
 	_pickup(loot, "axe", Vector3(-15.0, 0.03, 13.0))
+	_pickup(loot, "bow", Vector3(8.6, 0.05, 6.4))
+	_pickup(loot, "arrow", Vector3(9.4, 0.05, 6.9), 20)
+	_pickup(loot, "arrow", CAMP_SPOT + Vector3(4.4, 0.65, 0.8), 12)
 	_pickup(loot, "sword", Vector3(2.5, 0.87, -15.3))
 	_build_targets(root)
 

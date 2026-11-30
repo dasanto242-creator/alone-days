@@ -5,8 +5,8 @@ extends Resource
 ## arquivo — nenhum código novo é necessário.
 
 enum Category { FOOD, DRINK, MEDICAL, BACKPACK, CLOTHING, TOOL, WEAPON, AMMO, MISC }
-enum Slot { NONE, BACK, BODY, MELEE, SIDEARM, SHIELD }
-enum WeaponKind { NONE, MELEE, PISTOL }
+enum Slot { NONE, BACK, BODY, MELEE, SIDEARM, SHIELD, RANGED }
+enum WeaponKind { NONE, MELEE, PISTOL, BOW }
 enum WorldShape { BOX, CYLINDER, BAG }
 
 const CATEGORY_NAMES := {

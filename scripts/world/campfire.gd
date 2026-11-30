@@ -71,8 +71,8 @@ func _ready() -> void:
 	_light.position = Vector3(0, 0.6, 0)
 	_light.shadow_enabled = GameSettings.quality >= GameSettings.Quality.HIGH
 	add_child(_light)
-	if GameSettings.quality >= GameSettings.Quality.MEDIUM:
-		_heat = _make_heat_haze()
+	if GameSettings.quality >= GameSettings.Quality.HIGH:
+		_heat = _make_heat_haze()  # lê a tela (caro no celular): só no Alto
 	_audio = AudioStreamPlayer3D.new()
 	var stream: AudioStream = Sfx.stream(&"fire_loop")
 	if stream is AudioStreamWAV:

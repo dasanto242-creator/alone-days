@@ -237,15 +237,26 @@ func _enter(s: State) -> void:
 		State.TAKEOFF:
 			_set_anim(&"takeoff")
 			Sfx.play_3d(&"dragon_flap", global_position + Vector3.UP * 2.0, 2.0)
+			Sfx.play_3d(&"dragon_gust", global_position + Vector3.UP * 1.0, 3.0)
 		State.FLYING:
 			_flap_clock = 0.0
 		State.LANDING:
 			_set_anim(&"hover")
+			Sfx.play_3d(&"dragon_gust", global_position, 2.0)
 		State.TOUCHDOWN:
 			_set_anim(&"land")
 
 
 func _physics_process(delta: float) -> void:
+	# deitado, sem cavaleiro e longe: não calcula animação nem física
+	if rider == null and state == State.LYING:
+		var cam := get_viewport().get_camera_3d()
+		var far := cam != null and cam.global_position.distance_squared_to(global_position) > 70.0 * 70.0
+		_tree.active = not far
+		if far:
+			return
+	elif not _tree.active:
+		_tree.active = true
 	_state_time += delta
 	match state:
 		State.LYING, State.LIE_DOWN, State.STAND_UP, State.ROAR:
@@ -268,6 +279,97 @@ func _physics_process(delta: float) -> void:
 			_touchdown(delta)
 	_update_visual(delta)
 	_update_audio(delta)
+	_update_gust(delta)
+
+
+# ================================================================ rajada das asas
+
+## Força do vento das asas no chão (0..~1,3): forte ao decolar, ao pairar para pousar e ao
+## bater asas voando baixo. Vai para os shaders (grama e árvores se curvam para longe do
+## dragão) e levanta poeira e folhas no chão.
+var gust := 0.0
+var _dust: CPUParticles3D
+var _gust_tick := 0
+
+
+func _update_gust(delta: float) -> void:
+	var want := 0.0
+	var alt := altitude()
+	match state:
+		State.TAKEOFF:
+			want = clampf(_state_time / 0.5, 0.0, 1.0) * 1.3
+		State.LANDING, State.TOUCHDOWN:
+			want = clampf(1.0 - alt / 18.0, 0.0, 1.0) * 1.3
+		State.FLYING:
+			if alt < 14.0:
+				want = (1.0 - alt / 14.0) * (0.9 if _flapping else 0.35)
+	gust = lerpf(gust, want, 1.0 - exp(-(4.0 if want > gust else 1.5) * delta))
+	if gust < 0.01 and want == 0.0:
+		if gust != 0.0:
+			gust = 0.0
+			RenderingServer.global_shader_parameter_set(&"wind_gust", Vector4(0, -1000, 0, 0))
+		if _dust and _dust.emitting:
+			_dust.emitting = false
+		return
+	var ground := global_position.y - alt
+	var c := global_transform * CENTER
+	RenderingServer.global_shader_parameter_set(&"wind_gust", Vector4(c.x, ground, c.z, gust))
+	RenderingServer.global_shader_parameter_set(&"wind_gust_radius", 18.0 + gust * 6.0)
+	if _dust == null:
+		_dust = _make_dust()
+	_dust.global_position = Vector3(c.x, ground + 0.2, c.z)
+	_dust.emitting = gust > 0.35 and alt < 16.0
+	_dust.initial_velocity_min = 4.0 + gust * 4.0
+	_dust.initial_velocity_max = 8.0 + gust * 8.0
+
+
+func _make_dust() -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.55, 0.5, 0.4, 0.35)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mat.vertex_color_use_as_albedo = true
+	# mancha redonda e macia (sem textura ficaria um quadrado)
+	var tex := GradientTexture2D.new()
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(0.5, 0.0)
+	var g := Gradient.new()
+	g.set_color(0, Color(1, 1, 1, 1))
+	g.set_color(1, Color(1, 1, 1, 0))
+	tex.gradient = g
+	tex.width = 64
+	tex.height = 64
+	mat.albedo_texture = tex
+	var q := QuadMesh.new()
+	q.size = Vector2(1.6, 1.6)
+	q.material = mat
+	p.mesh = q
+	p.amount = 40
+	p.lifetime = 1.6
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_RING
+	p.emission_ring_axis = Vector3.UP
+	p.emission_ring_radius = 3.0
+	p.emission_ring_inner_radius = 1.5
+	p.emission_ring_height = 0.2
+	p.direction = Vector3(1, 0.15, 0)
+	p.spread = 180.0
+	p.flatness = 0.85
+	p.gravity = Vector3(0, 0.3, 0)
+	p.damping_min = 3.0
+	p.damping_max = 5.0
+	p.scale_amount_min = 0.6
+	p.scale_amount_max = 2.0
+	var grad := Gradient.new()
+	grad.set_color(0, Color(1, 1, 1, 0.0))
+	grad.add_point(0.15, Color(1, 1, 1, 0.8))
+	grad.set_color(grad.get_point_count() - 1, Color(1, 1, 1, 0.0))
+	p.color_ramp = grad
+	p.emitting = false
+	get_parent().add_child(p)
+	return p
 
 
 func _gravity(delta: float) -> void:

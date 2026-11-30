@@ -379,6 +379,8 @@ func _run_stage2() -> void:
 	await _run_world_and_dragon()
 	await _run_combat()
 	await _run_horse()
+	await _run_bow()
+	await _run_river_map_world()
 
 	# --- Morte
 	stats.apply_damage(500.0)
@@ -861,6 +863,164 @@ func _run_combat() -> void:
 	weapons.set_wielded(-1, false)
 	stats.health = 100.0
 	await _frames(5)
+
+
+# ================================================================ ARCO
+
+func _run_bow() -> void:
+	print("\n-- Arco e flecha --")
+	var inv := _player.inventory
+	var weapons := _player.get_node("Weapons") as WeaponHandler
+	var animator := _player.get_node("Visual") as SurvivorAnimator
+	var world := _player.get_parent()
+	_player.stats.health = 100.0
+	await _approach(Vector3(8.6, 0.0, 6.4))
+	await _pickup_wait()
+	var bow := inv.equipped(ItemData.Slot.RANGED)
+	_check("Arco vai direto para as costas", bow != null and bow.item_id == &"bow")
+	var bow_node := animator.weapon_node(ItemData.Slot.RANGED)
+	_check("Arco pendurado nas costas (%s)" % (bow_node.get_parent().name if bow_node else "nenhum"),
+		bow_node != null and bow_node.get_parent().name == "Socket_Back_Bow")
+	var quiver := _player.get_node("Visual/Model").find_child("Socket_Quiver", true, false) as Node3D
+	_check("Aljava aparece no quadril", quiver != null and quiver.get_child_count() > 0 and quiver.get_child(0).visible)
+	await _approach(Vector3(9.4, 0.0, 6.9))
+	await _pickup_wait()
+	_check("Pega flechas (%d)" % inv.count_of(&"arrow"), inv.count_of(&"arrow") >= 20)
+	# empunhar o arco (2º espaço da barra)
+	var entries := weapons.weapon_entries()
+	var idx := -1
+	for i in entries.size():
+		if entries[i].slot == ItemData.Slot.RANGED:
+			idx = i
+	weapons.select_entry(idx)
+	await get_tree().create_timer(0.4).timeout
+	_check("Arco na mão esquerda (%s)" % bow_node.get_parent().name, bow_node.get_parent().name == "Socket_Hand_L"
+		and weapons.wielded_slot == ItemData.Slot.RANGED)
+	var tree := animator.get("_tree") as AnimationTree
+	_check("Postura com o arco (%s)" % tree.get("parameters/hold_kind/current_state"),
+		tree.get("parameters/hold_kind/current_state") == "hold_bow")
+	_check("Botões Mirar e Atirar", (_hud.get_node("%AimButton") as ActionButton).visible
+		and (_hud.get_node("%AttackButton") as ActionButton).label == "Atirar")
+	# mira na placa de treino e atira
+	var board := world.get_node("PracticeTargets/ShootingTarget") as PracticeTarget
+	_teleport(Vector3(8.4, 0.05, 19.0), 0.0)
+	await _tap_action("aim")
+	await get_tree().create_timer(0.3).timeout
+	_check("Mirar: puxa a flecha da aljava (%s)" % tree.get("parameters/action_kind/current_state"),
+		weapons.aiming and tree.get("parameters/action_kind/current_state") == "bow_draw")
+	for i in 12:
+		var cam_pos := get_viewport().get_camera_3d().global_position
+		var to_board := board.global_position + Vector3.UP * 1.3 - cam_pos
+		_rig.set("_yaw_deg", rad_to_deg(atan2(-to_board.x, -to_board.z)))
+		_rig.set("_pitch_deg", rad_to_deg(asin(to_board.y / to_board.length())))
+		await _frames(6)
+	_check("Corda puxada até o rosto e flecha encaixada", bow_node.get("pull") != null and bow_node.get("nocked")
+		and tree.get("parameters/hold_kind/current_state") == "aim_bow")
+	var arrows := inv.count_of(&"arrow")
+	var hits := board.hits
+	await _tap_action("attack")
+	await _frames(3)
+	_check("Atirar: solta a flecha (%d → %d)" % [arrows, inv.count_of(&"arrow")], inv.count_of(&"arrow") == arrows - 1
+		and not bow_node.get("nocked"))
+	await get_tree().create_timer(0.8).timeout
+	_check("Flecha voa e crava na placa (acertos %d)" % board.hits, board.hits > hits)
+	var stuck := world.find_children("*", "ArrowProjectile", true, false).size()
+	_check("Flecha fica cravada (%d)" % stuck, stuck >= 1)
+	_check("Puxa a próxima flecha sozinho", bow_node.get("nocked"))
+	await _tap_action("aim")
+	await _frames(5)
+	_check("Sair da mira: corda solta", not weapons.aiming and bow_node.get("pull") == null)
+	weapons.set_wielded(-1, false)
+	await _frames(3)
+	_check("Guardar: arco volta para as costas", bow_node.get_parent().name == "Socket_Back_Bow")
+
+
+# ================================================================ RIO, MAPA, MUNDO
+
+func _run_river_map_world() -> void:
+	print("\n-- Rio, mapa, grama, vento do dragão --")
+	var world := _player.get_parent()
+	var river := world.find_child("River", true, false) as River
+	_check("Rio no mapa (%d trechos)" % (river.samples.size() if river else 0), river != null and river.samples.size() > 400)
+	var s := river.sample_at(30.0)
+	# vai até a margem
+	var n2 := Vector2(-0.0, 1.0)
+	_teleport(Vector3(30.0, 0.3, s.y - s.w - 1.2), 0.0)
+	await get_tree().create_timer(0.6).timeout
+	var interact_btn := _hud.get_node("%InteractButton") as ActionButton
+	_check("Na margem: 'Beber água' (%s)" % interact_btn.label, interact_btn.label == "Beber água")
+	_player.stats.water = 40.0
+	await _tap_action("interact")
+	await _frames(3)
+	var tree := (_player.get_node("Visual") as SurvivorAnimator).get("_tree") as AnimationTree
+	_check("Ajoelha e pega água com as mãos (%s)" % tree.get("parameters/use_kind/current_state"),
+		tree.get("parameters/use_kind/current_state") == "drink_river")
+	await get_tree().create_timer(2.8).timeout
+	_check("Beber do rio mata a sede (40 → %.0f)" % _player.stats.water, _player.stats.water >= 70.0)
+	# dentro da água: mais devagar
+	_teleport(Vector3(30.0, 0.5, s.y), 0.0)
+	await get_tree().create_timer(0.8).timeout
+	_check("Dentro do rio: com água pelas pernas (prof. %.2f m)" % _player.get("_water_depth"),
+		float(_player.get("_water_depth")) > 0.3 and _player.is_on_floor())
+	_teleport(Vector3(-12.0, 0.3, world.find_child("Bridge", true, false).global_position.z), 0.0)
+	await get_tree().create_timer(0.5).timeout
+	_check("Ponte sobre o rio aguenta o jogador (y %.2f)" % _player.global_position.y, _player.global_position.y > 0.0
+		and _player.is_on_floor())
+	# grama de verdade (lâminas, sem transparência)
+	var grass := world.find_child("Grass", true, false)
+	var mmi := grass.find_children("G*", "MultiMeshInstance3D", true, false)[0] as MultiMeshInstance3D
+	var mat := mmi.multimesh.mesh.surface_get_material(0) as ShaderMaterial
+	_check("Grama em lâminas (shader de grama, %d tufos no pedaço)" % mmi.multimesh.instance_count,
+		mat != null and mat.shader.resource_path.ends_with("grass.gdshader"))
+	_check("Flores e arbustos", grass.find_children("Flowers", "MultiMeshInstance3D", true, false).size() > 20
+		and world.find_child("Bushes", true, false) != null)
+	_check("Pássaros e borboletas", world.find_child("AmbientLife", true, false) != null)
+	# minimapa e mapa inteiro
+	var mini := _hud.find_child("Minimap", true, false) as Control
+	_check("Minimapa no canto superior esquerdo", mini != null and mini.visible and mini.global_position.x < 60.0
+		and mini.global_position.y < 60.0)
+	var screen := _hud.find_child("WorldMapScreen", true, false) as WorldMapScreen
+	_click(mini.get_global_rect().get_center())
+	await _frames(3)
+	_check("Tocar no minimapa abre o mapa inteiro", screen.visible)
+	screen.close()
+	await _frames(2)
+	_check("Fechar o mapa", not screen.visible)
+	# qualidade: Baixo deixa o terreno leve
+	var q0 := GameSettings.quality
+	GameSettings.set_quality(GameSettings.Quality.LOW)
+	await _frames(2)
+	_check("Gráfico Baixo: grama curta e resolução menor (%.2f)" % get_viewport().scaling_3d_scale,
+		is_equal_approx(float(mat.get_shader_parameter("fade_end")), 17.0) and get_viewport().scaling_3d_scale < 0.7)
+	GameSettings.set_quality(q0)
+	# vento do dragão
+	var d := world.get_node("Dragon") as Dragon
+	var phys := world.find_child("Forest", true, false).get_children().filter(func(c: Node) -> bool: return c is TreePhysics)
+	_check("Árvores com física indexadas", phys.size() == 1 and (phys[0] as TreePhysics).get("_grid").size() > 50)
+	d.set("state", Dragon.State.TAKEOFF)
+	d.set("_state_time", 0.0)
+	await get_tree().create_timer(0.6).timeout
+	_check("Decolando: rajada das asas levanta poeira (força %.2f)" % d.gust, d.gust > 0.5
+		and (d.get("_dust") as CPUParticles3D).emitting)
+	d.call("_enter", Dragon.State.LYING)
+	d.global_position = Vector3(30, 0.05, 4)
+	await get_tree().create_timer(2.0).timeout
+	# árvore: dragão voando rápido contra o tronco quebra a árvore
+	var tp := phys[0] as TreePhysics
+	var some: Array = tp.get("_grid").values()[10]
+	var t = some[0]
+	var o: Vector3 = t.base.origin
+	d.set("state", Dragon.State.FLYING)
+	d.global_position = o + Vector3(-3.0, 0.5, 0.0)
+	d.rotation.y = -PI * 0.5   # de frente para +X
+	d.velocity = Vector3(20.0, 0.0, 0.0)
+	tp.call("_dragon_contacts", d, 1.0 / 60.0)
+	_check("Dragão rápido contra o tronco: a árvore quebra e tomba", t.broken)
+	d.call("_enter", Dragon.State.LYING)
+	d.velocity = Vector3.ZERO
+	d.global_position = Vector3(30, 0.05, 4)
+	_teleport(Vector3(0, 0.05, 6), 0.0)
+	await _frames(10)
 
 
 # ================================================================ CAVALO

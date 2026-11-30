@@ -37,6 +37,20 @@ func _init() -> void:
 	s.set_setting("rendering/rendering_device/fallback_to_opengl3", true)
 	s.set_setting("rendering/textures/vram_compression/import_etc2_astc", true)
 	s.set_setting("rendering/anti_aliasing/quality/msaa_3d", 0)
+	# celular: sombras sem suavização cara, atlas menor, filtro anisotrópico 2x
+	s.set_setting("rendering/lights_and_shadows/directional_shadow/soft_shadow_filter_quality.mobile", 0)
+	s.set_setting("rendering/lights_and_shadows/positional_shadow/soft_shadow_filter_quality.mobile", 0)
+	s.set_setting("rendering/lights_and_shadows/directional_shadow/size.mobile", 2048)
+	s.set_setting("rendering/lights_and_shadows/positional_shadow/atlas_size.mobile", 1024)
+	s.set_setting("rendering/textures/default_filters/anisotropic_filtering_level", 1)
+	s.set_setting("rendering/anti_aliasing/quality/use_debanding", false)
+	# Variáveis globais dos shaders:
+	#  gfx_detail: 0 = terreno simples (celular fraco), 1 = médio, 2 = completo
+	#  wind_gust: rajada do dragão (xyz = centro, w = força) e wind_gust_radius
+	s.set_setting("shader_globals/gfx_detail", {"type": "float", "value": 1.0})
+	s.set_setting("shader_globals/wind_gust", {"type": "vec4", "value": Vector4(0, -1000, 0, 0)})
+	s.set_setting("shader_globals/wind_gust_radius", {"type": "float", "value": 20.0})
+	s.set_setting("shader_globals/player_pos", {"type": "vec3", "value": Vector3.ZERO})
 
 	# Física
 	s.set_setting("physics/3d/physics_engine", "Jolt Physics")

@@ -1,7 +1,7 @@
 # ALONE DAYS
 
 Jogo de ação e sobrevivência medieval em mundo aberto para Android, em terceira pessoa, feito no Godot 4
-(espada e escudo, bandidos, cavalos e dragão).
+(espada, escudo, arco e flecha, bandidos, cavalos, rio e dragão).
 
 ## Abrir e jogar no PC
 1. Baixe o **Godot 4.7.2 (versão padrão, não a .NET)** em godotengine.org. Não precisa instalar: é só descompactar e abrir.
@@ -11,7 +11,7 @@ Jogo de ação e sobrevivência medieval em mundo aberto para Android, em tercei
 Controles no PC (o mouse imita o dedo):
 - **Arrastar no lado esquerdo** da tela: joystick · **arrastar no lado direito**: câmera
 - Clicar nos botões redondos: Pular, Agachar, Correr, Interagir
-- Teclado: **W A S D** mover · **Shift** correr rápido · **C** agachar · **Espaço** pular / pular obstáculo / escalar · **E** interagir (Pegar, Beber, Comer, Montar) · **G** Guardar · **Tab/I** inventário · **Q** sacar/guardar a espada · **1–4** barra de armas · **F** atacar (segure: golpe forte) · **V** defender (no tempo certo: aparar) · **Alt** esquivar · **T** travar alvo · **H** chamar o cavalo · Cavalo: **WASD** guia, **Shift** galopar, **Espaço** empinar · Dragão: **E** montar/desmontar, **Espaço** voar/bater asas, **C** pousar, **R** rugir, **WASD** guiar
+- Teclado: **W A S D** mover · **Shift** correr rápido · **C** agachar · **Espaço** pular / pular obstáculo / escalar · **E** interagir (Pegar, Beber, Comer, Montar) · **G** Guardar · **Tab/I** inventário · **Q** sacar/guardar a espada · **1–4** barra de armas · **F** atacar (segure: golpe forte) · **V** defender (no tempo certo: aparar) · **Alt** esquivar · **T** travar alvo · **Z** mirar com o arco · **H** chamar o cavalo · Cavalo: **WASD** guia, **Shift** galopar, **Espaço** empinar · Dragão: **E** montar/desmontar, **Espaço** voar/bater asas, **C** pousar, **R** rugir, **WASD** guiar
 
 ## APK automático (GitHub)
 Cada envio para o GitHub roda os testes e gera o APK sozinho:

@@ -591,7 +591,8 @@ def build_backpack(arm, body, z_shift):
 # ---------------------------------------------------------------- pontos de fixação (armas)
 SOCKET_BONES = {"Socket_Hand_R": "wrist.R", "Socket_Back": "spine02", "Socket_Back_Pack": "spine02",
                 "Socket_Holster": "upperleg01.R", "Socket_Shield": "lowerarm02.L", "Socket_Back_Shield": "spine02",
-                "Socket_Hip_L": "pelvis.L"}
+                "Socket_Hip_L": "pelvis.L", "Socket_Hand_L": "wrist.L", "Socket_Back_Bow": "spine02",
+                "Socket_Quiver": "pelvis.R"}
 
 
 def _frame(pos, fwd, up):
@@ -625,6 +626,15 @@ def socket_frames(arm, jacket):
     back_l = -(curl_l - fore_l * curl_l.dot(fore_l)).normalized()
     return {
         "Socket_Hand_R": _frame(palm, wr - el, thumb),
+        # arco na mão esquerda: braço do arco no eixo do polegar, costas do arco para a frente
+        "Socket_Hand_L": _frame(wr_l + (h("finger3-1.L") - wr_l) * 0.55, wr_l - el_l,
+                                (h("finger2-1.L") - h("finger5-1.L")).normalized()),
+        # arco nas costas, na diagonal (braço de cima no ombro esquerdo), por fora do escudo
+        "Socket_Back_Bow": _frame(Vector((0.0, back_y + 0.17, h("spine02").z + 0.08)), Vector((0, 1, 0)),
+                                  Vector((0.55, 0.0, 1.0))),
+        # aljava no quadril direito, inclinada para trás (as penas ficam à mão)
+        "Socket_Quiver": _frame(Vector((hip.x - 0.13, hip.y + 0.1, hip.z + 0.02)), Vector((0, -1, 0)),
+                                Vector((-0.2, 0.35, 1.0))),
         # arma branca presa na diagonal: cabo sobre o ombro direito, ponta em direção ao quadril esquerdo
         "Socket_Back": _frame(Vector((-0.11, back_y + 0.035, top)), Vector((0, 1, 0)), down_left),
         "Socket_Back_Pack": _frame(Vector((-0.11, back_y + 0.235, top + 0.02)), Vector((0, 1, 0)), down_left),

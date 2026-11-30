@@ -249,6 +249,15 @@ func call_to(p: Node3D) -> void:
 # ================================================================ física
 
 func _physics_process(delta: float) -> void:
+	# solto e longe da câmera: congela (sem animação, sem raios no chão)
+	if rider == null and _called_by == null:
+		var cam := get_viewport().get_camera_3d()
+		var far := cam != null and cam.global_position.distance_squared_to(global_position) > 60.0 * 60.0
+		_tree.active = not far
+		if far:
+			return
+	elif not _tree.active:
+		_tree.active = true
 	if _rear_time >= 0.0:
 		_rear_time += delta
 		speed = move_toward(speed, 0.0, 10.0 * delta)
@@ -378,7 +387,13 @@ func _update_anim(delta: float) -> void:
 
 
 ## Corpo acompanha a rampa do chão e inclina para dentro da curva.
+var _body_tick := 0
+
+
 func _update_body(delta: float) -> void:
+	_body_tick += 1
+	if speed < 0.3 and _body_tick % 6 != 0:
+		return   # parado: a rampa quase não muda
 	var space := get_world_3d().direct_space_state
 	var fwd := -global_basis.z
 	var front := _ground_at(space, global_position + fwd * 1.0)

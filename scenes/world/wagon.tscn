@@ -1,0 +1,103 @@
+[gd_scene format=3]
+
+[ext_resource type="PackedScene" path="res://assets/models/horse/horse.glb" id="1_lqg7n"]
+[ext_resource type="Texture2D" path="res://assets/textures/world/wood_albedo.png" id="2_do2lv"]
+[ext_resource type="Script" path="res://scripts/world/shop.gd" id="3_1pgq4"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_su4f3"]
+albedo_texture = ExtResource("2_do2lv")
+uv1_scale = Vector3(0.8, 0.8, 0.8)
+uv1_triplanar = true
+
+[sub_resource type="BoxMesh" id="BoxMesh_t2o1e"]
+material = SubResource("StandardMaterial3D_su4f3")
+size = Vector3(1.6, 0.6, 3)
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_y7m1p"]
+cull_mode = 2
+albedo_color = Color(0.86, 0.8, 0.66, 1)
+roughness = 0.95
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_tgq6f"]
+material = SubResource("StandardMaterial3D_y7m1p")
+top_radius = 0.85
+bottom_radius = 0.85
+height = 2.8
+radial_segments = 14
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_c50qn"]
+material = SubResource("StandardMaterial3D_su4f3")
+top_radius = 0.45
+bottom_radius = 0.45
+height = 0.1
+radial_segments = 12
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_vphrf"]
+material = SubResource("StandardMaterial3D_su4f3")
+top_radius = 0.45
+bottom_radius = 0.45
+height = 0.1
+radial_segments = 12
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_k8wvk"]
+material = SubResource("StandardMaterial3D_su4f3")
+top_radius = 0.45
+bottom_radius = 0.45
+height = 0.1
+radial_segments = 12
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_5gi4o"]
+material = SubResource("StandardMaterial3D_su4f3")
+top_radius = 0.45
+bottom_radius = 0.45
+height = 0.1
+radial_segments = 12
+
+[sub_resource type="BoxMesh" id="BoxMesh_lqbfs"]
+material = SubResource("StandardMaterial3D_su4f3")
+size = Vector3(0.1, 0.1, 2.2)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_lp6rd"]
+size = Vector3(1.7, 1.8, 3)
+
+[node name="Wagon" type="Node3D" unique_id=1124889443]
+
+[node name="Horse" parent="." unique_id=673435756 instance=ExtResource("1_lqg7n")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 3.2)
+
+[node name="Body" type="MeshInstance3D" parent="." unique_id=251529456]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, -0.5)
+mesh = SubResource("BoxMesh_t2o1e")
+
+[node name="Cover" type="MeshInstance3D" parent="." unique_id=1435719713]
+transform = Transform3D(1, 0, 0, 0, -4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 1.35, -0.5)
+mesh = SubResource("CylinderMesh_tgq6f")
+
+[node name="Wheel0" type="MeshInstance3D" parent="." unique_id=1037984083]
+transform = Transform3D(-4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0, 1, 0.85, 0.45, 0.4)
+mesh = SubResource("CylinderMesh_c50qn")
+
+[node name="Wheel1" type="MeshInstance3D" parent="." unique_id=477816551]
+transform = Transform3D(-4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0, 1, -0.85, 0.45, 0.4)
+mesh = SubResource("CylinderMesh_vphrf")
+
+[node name="Wheel2" type="MeshInstance3D" parent="." unique_id=588918572]
+transform = Transform3D(-4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0, 1, 0.85, 0.45, -1.4)
+mesh = SubResource("CylinderMesh_k8wvk")
+
+[node name="Wheel3" type="MeshInstance3D" parent="." unique_id=540246900]
+transform = Transform3D(-4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0, 1, -0.85, 0.45, -1.4)
+mesh = SubResource("CylinderMesh_5gi4o")
+
+[node name="Shaft" type="MeshInstance3D" parent="." unique_id=262297233]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 1.9)
+mesh = SubResource("BoxMesh_lqbfs")
+
+[node name="Shop" type="StaticBody3D" parent="." unique_id=18844830]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, -0.5)
+script = ExtResource("3_1pgq4")
+kind = "general"
+town = "caravana"
+
+[node name="Shape" type="CollisionShape3D" parent="Shop" unique_id=1316422075]
+shape = SubResource("BoxShape3D_lp6rd")

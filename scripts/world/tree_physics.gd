@@ -51,7 +51,7 @@ func _index() -> void:
 	for cell in near.get_children():
 		for c in cell.get_children():
 			var mmi := c as MultiMeshInstance3D
-			if mmi == null or not c.name.begins_with("Pines"):
+			if mmi == null or not (c.name.begins_with("Pines") or c.name.begins_with("Oaks")):
 				continue
 			var h := 9.5 if c.name.ends_with("0") else 12.5
 			var xforms: Array = mmi.get_meta("xforms", [])

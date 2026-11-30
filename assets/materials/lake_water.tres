@@ -1,0 +1,20 @@
+[gd_resource type="ShaderMaterial" format=4]
+
+[ext_resource type="Shader" path="res://shaders/water.gdshader" id="1_kya0h"]
+[ext_resource type="Texture2D" path="res://assets/textures/world/water_foam.png" id="2_br0tk"]
+[ext_resource type="Texture2D" path="res://assets/textures/world/water_normal.png" id="3_sgxak"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_kya0h")
+shader_parameter/normal_tex = ExtResource("3_sgxak")
+shader_parameter/foam_tex = ExtResource("2_br0tk")
+shader_parameter/deep_color = Color(0.02, 0.1, 0.12, 1)
+shader_parameter/mid_color = Color(0.06, 0.2, 0.2, 1)
+shader_parameter/shallow_color = Color(0.3, 0.42, 0.36, 1)
+shader_parameter/foam_color = Color(0.9, 0.93, 0.92, 1)
+shader_parameter/normal_strength = 0.25
+shader_parameter/swell = 0.5
+shader_parameter/surf = 0.0
+shader_parameter/ripples = PackedVector4Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+shader_parameter/ripple_count = 0

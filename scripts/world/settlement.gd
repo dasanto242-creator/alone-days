@@ -1,29 +1,51 @@
 class_name Settlement
 extends Node3D
 ## Vila, aldeia ou cidade. Os moradores só existem quando o jogador está perto (nascem a
-## 170 m, somem a 240 m): no celular, personagens animados longe são custo à toa.
-## residents: [{pos (local), role, tint, yaw, shop (NodePath relativo, opcional)}]
+## ~150 m, somem a ~240 m): no celular, personagens animados longe são custo à toa.
+## Segue o relógio do mundo: de dia todo mundo sai (das portas das casas); de noite só ficam
+## guardas e a turma da taverna (os outros vão para casa sozinhos). Murmúrio da feira de dia.
+## residents: [{pos (local), role, job, tint, yaw, shop (NodePath), indoor, stay}]
 
 const VILLAGER_SCENE := "res://scenes/characters/villager.tscn"
 
 @export var place_name := ""
 @export_enum("village", "city", "hamlet") var kind := "village"
+@export var style := "timber"
 @export var radius := 50.0
 @export var residents: Array = []
 ## Pontos das ruas (locais): os moradores andam entre eles.
 @export var street_points := PackedVector3Array()
+## Lugares: homes (portas), smith/wood/cook/fish [pos, rumo], farm [[pos, rumo]], social, tavern {...}
+@export var spots := {}
 
 var _spawned: Array[Node] = []
+var _spawned_idx := {}       # índice do morador -> nó
 var _check := 0.0
+var _market: AudioStreamPlayer3D
+var _was_day := true
 
 
 func _ready() -> void:
 	add_to_group("settlements")
 	add_to_group("map_labels")
+	_market = AudioStreamPlayer3D.new()
+	_market.name = "Market"
+	_market.stream = Biomes.loop_stream("market_loop")
+	_market.max_distance = 70.0
+	_market.unit_size = 10.0
+	_market.volume_db = -6.0
+	add_child(_market)
 
 
 func map_kind() -> String:
 	return kind
+
+
+static func _day_now() -> bool:
+	if WorldTime.instance == null:
+		return true
+	var h := WorldTime.instance.hour
+	return h >= 6.0 and h < 21.0
 
 
 func _process(delta: float) -> void:
@@ -35,27 +57,49 @@ func _process(delta: float) -> void:
 	if player == null:
 		return
 	var d := Vector2(player.global_position.x - global_position.x, player.global_position.z - global_position.z).length()
-	if _spawned.is_empty() and d < radius + 120.0:
+	var near := d < radius + 100.0
+	var day := _day_now()
+	if near:
 		spawn_residents()
-	elif not _spawned.is_empty() and d > radius + 190.0:
+		if day and not _was_day:
+			spawn_residents()   # amanheceu: quem estava em casa sai
+	elif d > radius + 190.0 and not _spawned.is_empty():
 		for v in _spawned:
 			if is_instance_valid(v):
 				v.queue_free()
 		_spawned.clear()
+		_spawned_idx.clear()
+	_was_day = day
+	var market_on := near and day and kind != "hamlet" and d < radius + 40.0
+	if market_on and not _market.playing:
+		_market.play()
+	elif not market_on and _market.playing:
+		_market.stop()
 
 
+## Cria quem deve estar na rua agora (e ainda não existe). De noite só guardas e taverna.
 func spawn_residents() -> void:
-	if not _spawned.is_empty():
-		return
 	var scene := load(VILLAGER_SCENE) as PackedScene
 	var pts := PackedVector3Array()
 	for p in street_points:
 		pts.append(to_global(p))
-	for r: Dictionary in residents:
+	var day := _day_now()
+	var homes: PackedVector3Array = spots.get("homes", PackedVector3Array())
+	for i in residents.size():
+		var r: Dictionary = residents[i]
+		if _spawned_idx.has(i) and is_instance_valid(_spawned_idx[i]):
+			continue
+		var role: int = r.get("role", 0)
+		var night_ok: bool = role == 2 or bool(r.get("indoor", false))
+		if not day and not night_ok:
+			continue
 		var v := scene.instantiate()
-		v.set("role", r.get("role", 0))
+		v.set("role", role)
+		v.set("job", r.get("job", ""))
 		v.set("jacket_tint", r.get("tint", Color.WHITE))
 		v.set("face_yaw", r.get("yaw", 0.0))
+		v.set("indoor", r.get("indoor", false))
+		v.set("settlement", self)
 		if r.get("stay", false):
 			v.set("wander_radius", 2.0)   # guarda de portão: fica no posto
 		else:
@@ -63,9 +107,25 @@ func spawn_residents() -> void:
 		if r.has("shop"):
 			v.set_meta("shop", get_node_or_null(r["shop"]))
 		add_child(v)
-		(v as Node3D).position = r["pos"] + Vector3.UP * 0.05
+		var pos: Vector3 = r["pos"]
+		# de manhã sai de casa: nasce na porta mais perto e anda até o posto
+		var spawn_at := pos
+		if not _spawned.is_empty() and homes.size() > 0 and not r.get("indoor", false) and role in [0, 3, 4]:
+			var best := INF
+			for h in homes:
+				var dd := h.distance_to(pos)
+				if dd < best:
+					best = dd
+					spawn_at = h
+		(v as Node3D).position = spawn_at + Vector3.UP * 0.05
+		v.set("_home", to_global(pos))
 		_spawned.append(v)
+		_spawned_idx[i] = v
 
 
 func resident_count() -> int:
-	return _spawned.size()
+	var n := 0
+	for v in _spawned:
+		if is_instance_valid(v):
+			n += 1
+	return n

@@ -27,6 +27,13 @@ func _ready() -> void:
 		c.process_mode = Node.PROCESS_MODE_DISABLED
 	for z in get_tree().get_nodes_in_group("bandits"):
 		z.free()
+	# relógio parado, céu limpo, sem eventos nem bichos nos testes antigos (testados à parte)
+	var wt := world.get_node("WorldTime") as WorldTime
+	wt.frozen = true
+	wt.hour = 10.0
+	wt.set_weather(WorldTime.W.CLEAR, true)
+	(world.get_node("EventDirector") as EventDirector).enabled = false
+	(world.get_node("Wildlife") as Node).process_mode = Node.PROCESS_MODE_DISABLED
 	_check("Começa com uma bolsa de 25 moedas", _player.inventory.count_of(&"coin") == 25)
 	_player.inventory.consume(&"coin", 25)   # os testes antigos contam pilhas a partir do zero
 	_check("Três cavalos soltos no campo", get_tree().get_nodes_in_group("horses").size() == 3)
@@ -387,6 +394,7 @@ func _run_stage2() -> void:
 	await _run_river_map_world()
 	await _run_places()
 	await _run_water()
+	await _run_living_world()
 
 	# --- Morte
 	stats.apply_damage(500.0)
@@ -1029,6 +1037,188 @@ func _run_river_map_world() -> void:
 	await _frames(10)
 
 
+# ================================================================ MUNDO VIVO
+
+func _run_living_world() -> void:
+	print("\n-- Mundo vivo: dia/noite, clima, biomas, bichos, rotinas, eventos, segredos --")
+	var world := _player.get_parent()
+	var wt := world.get_node("WorldTime") as WorldTime
+	# dia e noite
+	wt.hour = 12.0
+	await _frames(3)
+	_check("Meio-dia claro (noite %.2f)" % wt.night, wt.night < 0.1)
+	wt.hour = 23.0
+	await get_tree().create_timer(1.3).timeout
+	var lamps := get_tree().get_nodes_in_group("night_lamps")
+	var lit := lamps.filter(func(l: Node) -> bool: return l.get("lit"))
+	_check("Meia-noite: lua, estrelas e lampiões acesos (%d de %d)" % [lit.size(), lamps.size()], wt.night > 0.9
+		and lamps.size() > 40 and lit.size() == lamps.size())
+	var sun := world.get_node("Sun") as DirectionalLight3D
+	_check("De noite a luz é a lua (fraca e azulada)", sun.light_energy < 0.4 and sun.light_color.b > sun.light_color.r)
+	wt.hour = 17.6
+	await _frames(3)
+	_check("Pôr do sol alaranjado", sun.light_color.r > sun.light_color.b + 0.3)
+	wt.hour = 10.0
+	# clima
+	wt.set_weather(WorldTime.W.STORM, true)
+	await get_tree().create_timer(1.5).timeout
+	_check("Tempestade: chuva caindo e chão molhando (%.2f)" % wt.wetness, (wt.get("_precip") as CPUParticles3D).emitting and wt.wetness > 0.0)
+	wt.strike()
+	await _frames(2)
+	_check("Raio: clarão no céu", wt.get("_flash") > 0.5)
+	wt.set_weather(WorldTime.W.CLEAR, true)
+	wt.wetness = 0.0
+	# biomas e água parada
+	_check("Deserto no sudeste, pântano no oeste, mar a leste", Biomes.desert(Vector3(560, 0, 790)) > 0.6
+		and Biomes.swamp(Vector3(-700, 0, 160)) > 0.6 and StillWater.depth_at(990.0, 0.0) > 1.5)
+	var oasis := world.find_child("OásisdeKharun", true, false) as Settlement
+	var porto := world.find_child("PortoSal", true, false) as Settlement
+	_check("Vilas com estilo próprio (oásis de adobe, porto caiado)", oasis != null and oasis.style == "desert"
+		and porto != null and porto.style == "coast")
+	_check("Cachoeira, lago e mar desenhados", world.find_child("Waterfall", true, false) != null
+		and world.find_child("Ocean", true, false) != null and world.find_child("Lake", true, false) != null)
+	# não entra no mar fundo
+	var beach_x := 860.0
+	while StillWater.depth_at(beach_x, 0.0) <= 0.0 and beach_x < 1000.0:
+		beach_x += 2.0
+	_teleport(_on_ground(beach_x - 6.0, 0.0), 0.0)
+	await get_tree().create_timer(1.0).timeout
+	(_player.get_node("Visual") as Node3D).rotation.y = deg_to_rad(-90.0)
+	_rig.set("_yaw_deg", -90.0)
+	Input.action_press("move_forward")
+	await get_tree().create_timer(5.0).timeout
+	Input.action_release("move_forward")
+	var dep := StillWater.depth_at(_player.global_position.x, _player.global_position.z)
+	_check("Mar fundo: o personagem não entra (profundidade %.2f)" % dep, dep < 1.5 and _player.global_position.x > beach_x - 6.0)
+	# bichos
+	var wl := world.get_node("Wildlife") as Wildlife
+	wl.process_mode = Node.PROCESS_MODE_INHERIT
+	_teleport(_on_ground(-150.0, 120.0), 0.0)
+	await get_tree().create_timer(1.0).timeout
+	var herd := wl.spawn_deer_at(_player.global_position + Vector3(0, 0, -35), 3)
+	await get_tree().create_timer(1.0).timeout
+	_check("Cervos pastando", herd.all(func(a: Animal) -> bool: return a.state in [Animal.S.GRAZE, Animal.S.IDLE, Animal.S.WANDER]))
+	_teleport(_player.global_position + Vector3(0, 0, -16), 0.0)
+	await get_tree().create_timer(1.5).timeout
+	_check("Cervos fogem do jogador", herd.any(func(a: Animal) -> bool: return a.state == Animal.S.FLEE))
+	wt.hour = 23.0
+	for a in herd:
+		(a as Node).queue_free()   # sem cervos por perto os lobos vão no jogador
+	var pack := wl.spawn_wolves_at(_player.global_position + Vector3(8, 0, 0), 2)
+	_player.stats.health = 100.0
+	await get_tree().create_timer(4.0).timeout
+	_check("Lobos atacam de noite (vida %.0f)" % _player.stats.health, pack.any(func(a: Animal) -> bool:
+		return a.state == Animal.S.ATTACK) and _player.stats.health < 100.0)
+	var amb := world.get_node("Ambience") as Ambience
+	await get_tree().create_timer(0.6).timeout
+	_check("Música de combate com lobos atacando", amb.current_mode == "combat")
+	var wolf := pack[0] as Animal
+	wolf.apply_damage(999.0, _player, wolf.global_position)
+	for a in pack:
+		if is_instance_valid(a):
+			(a as Animal).apply_damage(999.0, _player, (a as Node3D).global_position)
+	await _frames(3)
+	var pelts := _player.inventory.count_of(&"wolf_pelt")
+	wolf.interact(_player)
+	_check("Lobo morto: esfolar dá pele", wolf.is_dead() and _player.inventory.count_of(&"wolf_pelt") == pelts + 1)
+	_player.stats.health = 100.0
+	wt.hour = 10.0
+	wl.process_mode = Node.PROCESS_MODE_DISABLED
+	for a in get_tree().get_nodes_in_group("animals"):
+		a.queue_free()
+	# rotina dos moradores
+	var town := world.find_child("ViladoMoinho", true, false) as Settlement
+	_teleport(town.global_position + Vector3(0, 0.5, 6), 0.0)
+	await get_tree().create_timer(2.5).timeout
+	var vs := town.find_children("*", "Villager", false, false)
+	var jobs := {}
+	for cv: Caravan in get_tree().get_nodes_in_group("caravans"):
+		# caravana passando pela estrada do teste: adianta ela para longe
+		var road := Vector3(-12, 0, -40)
+		var tries := 0
+		while cv.pos_at(cv.s).distance_to(road) < 140.0 and tries < 40:
+			cv.s = fposmod(cv.s + 25.0, maxf(cv.get("_total"), 1.0))
+			tries += 1
+	for v in get_tree().get_nodes_in_group("villagers"):
+		jobs[String(v.get("job"))] = true
+	var kids := get_tree().get_nodes_in_group("villagers").filter(func(v: Node) -> bool: return v.get("role") == Villager.Role.CHILD)
+	_check("Vila com ofícios: ferreiro, lenhador, agricultor, cozinheira (%s)" % str(jobs.keys()), jobs.has("smith")
+		and jobs.has("wood") and jobs.has("cook"))
+	_check("Crianças brincando na praça (%d)" % kids.size(), kids.size() >= 2)
+	var tav := town.find_child("Shop_tavern", true, false) as Shop
+	_check("Taverna com interior e loja", tav != null and town.find_child("TavernIndoor", true, false) != null)
+	wt.hour = 22.0
+	await get_tree().create_timer(1.2).timeout
+	var going := get_tree().get_nodes_in_group("villagers").filter(func(v: Node) -> bool: return v.get("_going_home"))
+	_check("De noite os moradores voltam para casa (%d)" % going.size(), going.size() >= 3)
+	var stall := town.find_child("Shop_food", true, false) as Shop
+	_check("Banca fecha de noite, taverna não", not stall.is_open() and tav.is_open())
+	wt.hour = 10.0
+	# eventos e caravanas
+	var caravans := get_tree().get_nodes_in_group("caravans")
+	var s0: float = (caravans[0] as Caravan).s
+	await get_tree().create_timer(1.0).timeout
+	_check("Caravanas andando pelas estradas (%d)" % caravans.size(), caravans.size() >= 4
+		and absf((caravans[0] as Caravan).s - s0) > 0.5 or (caravans[0] as Caravan).paused > 0.0)
+	var dir := world.get_node("EventDirector") as EventDirector
+	_teleport(Vector3(-12, 0.5, 40), 0.0)
+	await get_tree().create_timer(0.5).timeout
+	var started := dir.start("battle")
+	await get_tree().create_timer(12.0).timeout
+	var hurt := get_tree().get_nodes_in_group("guards").filter(func(g: Node) -> bool: return float(g.get("health")) < float(g.get("max_health")))
+	var hurt_b := get_tree().get_nodes_in_group("bandits").filter(func(b: Node) -> bool: return b.health < b.max_health)
+	_check("Guerra entre grupos: soldados e bandidos lutando (%d/%d feridos)" % [hurt.size(), hurt_b.size()], started
+		and (hurt.size() + hurt_b.size()) >= 1)
+	for n in dir.get_children():
+		if not (n is Caravan):
+			n.queue_free()
+	# lugares escondidos, passagem secreta, bilhete
+	var temple := world.find_child("TemploAfundado", true, false) as Node3D
+	var site := temple.find_child("Discovery", false, false) as DiscoverySite
+	_check("Templo escondido fora do mapa", not site.discovered and not site.is_in_group("map_labels"))
+	_teleport(_on_ground(temple.global_position.x + 6.0, temple.global_position.z + 14.0), 0.0)
+	await get_tree().create_timer(1.5).timeout
+	_check("Chegar perto descobre o templo (entra no mapa)", site.discovered and site.is_in_group("map_labels"))
+	var lever := temple.find_child("AltarLever", false, false) as SecretLever
+	var door := temple.find_child("SecretDoor", false, false) as Node3D
+	var y0 := door.position.y
+	lever.interact(_player)
+	await get_tree().create_timer(3.0).timeout
+	_check("Altar abre a passagem secreta da cripta", door.position.y < y0 - 3.0)
+	var note := temple.find_child("Note_temple", false, false) as LoreNote
+	note.interact(_player)
+	await _frames(3)
+	var ns := _hud.find_child("NoteScreen", true, false) as NoteScreen
+	_check("Bilhete com história abre para ler", ns.visible)
+	ns.close_note()
+	_check("Castelo com chefe (Varn)", world.find_child("VarnCamp", true, false) != null)
+	# capim dos campos e pegadas
+	var gc := world.get_node("GroundCover") as GroundCover
+	_teleport(_on_ground(-200.0, -380.0), 0.0)
+	await get_tree().create_timer(3.0).timeout
+	var grass := 0
+	for c in gc.get_children():
+		if (c as MultiMeshInstance3D).visible:
+			grass += (c as MultiMeshInstance3D).multimesh.visible_instance_count
+	_check("Capim alto dos campos em volta do jogador (%d tufos)" % grass, grass > 200)
+	_teleport(_on_ground(560.0, 700.0), 0.0)
+	await get_tree().create_timer(1.0).timeout
+	var gl := world.get_node("GroundLife") as GroundLife
+	var before: int = gl.get("_print_i")
+	Input.action_press("move_forward")
+	await get_tree().create_timer(2.0).timeout
+	Input.action_release("move_forward")
+	_check("Pegadas na areia do deserto", int(gl.get("_print_i")) != before)
+	_teleport(Vector3(0, 0.05, 6), 0.0)
+	await get_tree().create_timer(1.0).timeout
+
+
+func _on_ground(x: float, z: float) -> Vector3:
+	var q := PhysicsRayQueryParameters3D.create(Vector3(x, 500, z), Vector3(x, -200, z), 1)
+	var hit := _player.get_world_3d().direct_space_state.intersect_ray(q)
+	return ((hit.position as Vector3) if not hit.is_empty() else Vector3(x, 0, z)) + Vector3.UP * 0.3
+
+
 # ================================================================ ÁGUA
 
 func _run_water() -> void:
@@ -1096,7 +1286,7 @@ func _run_places() -> void:
 	var tex := load(Minimap.MAP_PATH) as Texture2D
 	_check("Mapa desenhado em 1024 px", tex.get_width() == 1024)
 	var towns := get_tree().get_nodes_in_group("settlements")
-	_check("Três vilas e uma cidade (%d)" % towns.size(), towns.size() == 4
+	_check("Vilas, aldeia, porto, oásis e uma cidade (%d)" % towns.size(), towns.size() == 6
 		and towns.any(func(t: Node) -> bool: return t.get("kind") == "city"))
 	var labels := get_tree().get_nodes_in_group("map_labels")
 	_check("Nomes no mapa: vilas, ruínas, cavernas (%d)" % labels.size(), labels.size() >= 13)
@@ -1133,8 +1323,9 @@ func _run_places() -> void:
 	_check("Comprar pão por 3 moedas", screen.buy(&"can_beans") and inv.count_of(&"coin") == 22
 		and inv.count_of(&"can_beans") == bread + 1)
 	_check("Sem moedas para a cota de malha", not screen.buy(&"chainmail") and inv.count_of(&"coin") == 22)
-	var village_stock := shops.filter(func(sh: Node) -> bool: return sh.get("kind") == "clothes" and not sh.get("is_city"))
-	var city_stock := shops.filter(func(sh: Node) -> bool: return sh.get("kind") == "clothes" and sh.get("is_city"))
+	shops = get_tree().get_nodes_in_group("shops")
+	var village_stock := shops.filter(func(sh: Variant) -> bool: return is_instance_valid(sh) and sh.get("kind") == "clothes" and not sh.get("is_city"))
+	var city_stock := shops.filter(func(sh: Variant) -> bool: return is_instance_valid(sh) and sh.get("kind") == "clothes" and sh.get("is_city"))
 	_check("Cota de malha só na cidade", not (village_stock[0] as Shop).stock().any(func(e: Array) -> bool: return e[0] == &"chainmail")
 		and (city_stock[0] as Shop).stock().any(func(e: Array) -> bool: return e[0] == &"chainmail"))
 	var idx := _index_of(&"can_beans")
@@ -1144,6 +1335,13 @@ func _run_places() -> void:
 	_check("Fechar a loja", not screen.visible)
 	# --- vendedor e morador conversam
 	var talker: Villager = null
+	for cv: Caravan in get_tree().get_nodes_in_group("caravans"):
+		# caravana passando pela estrada do teste: adianta ela para longe
+		var road := Vector3(-12, 0, -40)
+		var tries := 0
+		while cv.pos_at(cv.s).distance_to(road) < 140.0 and tries < 40:
+			cv.s = fposmod(cv.s + 25.0, maxf(cv.get("_total"), 1.0))
+			tries += 1
 	for v in get_tree().get_nodes_in_group("villagers"):
 		if v.get("role") == Villager.Role.WANDER:
 			talker = v
@@ -1228,7 +1426,18 @@ func _run_horse() -> void:
 	_check("Cavalo tem passo, trote, meio-galope, galope, pastar e empinar", anim.has_animation(&"walk")
 		and anim.has_animation(&"trot") and anim.has_animation(&"canter") and anim.has_animation(&"gallop")
 		and anim.has_animation(&"graze") and anim.has_animation(&"rear"))
-	# leva o cavalo para a estrada de terra (reta longa)
+	# leva o cavalo para a estrada de terra (reta longa) e tira quem estiver passeando nela
+	for cv: Caravan in get_tree().get_nodes_in_group("caravans"):
+		# caravana passando pela estrada do teste: adianta ela para longe
+		var road := Vector3(-12, 0, -40)
+		var tries := 0
+		while cv.pos_at(cv.s).distance_to(road) < 140.0 and tries < 40:
+			cv.s = fposmod(cv.s + 25.0, maxf(cv.get("_total"), 1.0))
+			tries += 1
+	for v in get_tree().get_nodes_in_group("villagers"):
+		if v is Node3D and absf((v as Node3D).global_position.x + 12.0) < 8.0 \
+				and (v as Node3D).global_position.z > -80.0 and (v as Node3D).global_position.z < 40.0:
+			v.queue_free()
 	h.global_position = Vector3(-12, 0.05, -70)
 	h.rotation.y = PI
 	h.reset_physics_interpolation()

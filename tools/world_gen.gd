@@ -19,6 +19,9 @@ const MAT_DIR := "res://assets/materials/"
 var n_hills := FastNoiseLite.new()
 var n_mount := FastNoiseLite.new()
 var n_forest := FastNoiseLite.new()
+var n_dune := FastNoiseLite.new()
+var n_mesa := FastNoiseLite.new()
+var n_swamp := FastNoiseLite.new()
 var materials := {}
 ## Áreas sem árvores/grama/pedras: [centro x, centro z, meia-largura x, meia-largura z]
 var keep_clear: Array = []
@@ -38,7 +41,20 @@ const PLACES := [
 	["Capela Esquecida", "ruin", -760.0, -120.0, 13.0],
 	["Forte Partido", "ruin", 700.0, 620.0, 15.0],
 	["Altar de Pedra", "ruin", 300.0, 680.0, 12.0],
+	["Porto Sal", "village", 812.0, -250.0, 46.0, "coast"],
+	["Oásis de Kharun", "village", 560.0, 790.0, 50.0, "desert"],
+	# lugares escondidos (não aparecem no mapa até serem descobertos)
+	["Brejo Velho", "abandoned", -770.0, 290.0, 36.0, "swamp"],
+	["Templo Afundado", "temple", -430.0, 660.0, 20.0],
+	["Castelo de Varn", "castle", 70.0, -470.0, 34.0],
+	["Naufrágio do Gaivota", "wreck", 0.0, 520.0, 12.0],
+	["Ossada do Gigante", "bones", 380.0, 905.0, 14.0],
 ]
+## Biomas: [x, z, raio]
+const DESERT := Vector3(560.0, 770.0, 310.0)
+const SWAMP := Vector3(-700.0, 160.0, 235.0)
+const LAKE := Vector3(40.0, -625.0, 68.0)
+const SEA_LEVEL := -2.85
 ## Maciços de montanha: [x, z, raio, altura]
 const MASSIFS := [[-560.0, -560.0, 270.0, 235.0], [540.0, -640.0, 230.0, 205.0], [-640.0, 580.0, 250.0, 215.0],
 	[840.0, 260.0, 210.0, 185.0]]
@@ -50,6 +66,8 @@ const ROADS := [
 	[Vector2(-372, 10), Vector2(-392, 120), Vector2(-360, 250), Vector2(-312, 345)],
 	[Vector2(420, 192), Vector2(430, 60), Vector2(400, -80), Vector2(320, -250), Vector2(275, -345)],
 	[Vector2(-160, -150), Vector2(-150, -235)],
+	[Vector2(530, 262), Vector2(640, 150), Vector2(700, 40), Vector2(760, -100), Vector2(800, -212)],
+	[Vector2(420, 330), Vector2(450, 440), Vector2(500, 580), Vector2(545, 742)],
 ]
 
 var place_h := []          # altura do platô de cada lugar
@@ -57,9 +75,32 @@ var caves := []            # [x, z, direção da boca (Vector2), altura do chão
 var road_segs := []        # [a, b] em Vector2
 
 
+var lake_level := 0.0
+var cliff_top := 0.0
+var places: Array = []     # cópia de PLACES com posições ajustadas (naufrágio na praia)
+
+
 func _init_places() -> void:
+	lake_level = _raw_height(LAKE.x, LAKE.y, false) - 1.2
+	cliff_top = lake_level + 34.0
 	for p in PLACES:
-		place_h.append(_raw_height(p[2], p[3]))
+		var q: Array = (p as Array).duplicate()
+		if q[1] == "wreck":
+			# na praia: anda para leste até a areia molhada
+			var zz: float = 520.0
+			var xx := 760.0
+			while xx < 1000.0 and _raw_height(xx, zz) > SEA_LEVEL + 0.9:
+				xx += 2.0
+			q[2] = xx - 6.0
+			q[3] = zz
+		places.append(q)
+	for p in places:
+		var ph := _raw_height(p[2], p[3])
+		if swamp_w(p[2], p[3]) > 0.05:
+			ph = maxf(ph, water_level(p[2]) + 0.7)   # no brejo, platô acima d'água
+		if p[1] == "wreck":
+			ph = SEA_LEVEL + 0.5
+		place_h.append(ph)
 	for r in ROADS:
 		for i in r.size() - 1:
 			road_segs.append([r[i], r[i + 1]])
@@ -81,7 +122,7 @@ func _init_places() -> void:
 
 
 func place_count() -> int:
-	return PLACES.size()
+	return places.size()
 
 
 ## Distância (m) até a estrada mais próxima.
@@ -107,6 +148,15 @@ func _init() -> void:
 	n_forest.seed = 31
 	n_forest.frequency = 0.012
 	n_forest.fractal_octaves = 2
+	n_dune.seed = 41
+	n_dune.frequency = 0.016
+	n_dune.fractal_octaves = 2
+	n_mesa.seed = 53
+	n_mesa.frequency = 0.0075
+	n_mesa.fractal_octaves = 3
+	n_swamp.seed = 61
+	n_swamp.frequency = 0.028
+	n_swamp.fractal_octaves = 3
 	_init_places()
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(MAT_DIR))
 
@@ -188,12 +238,12 @@ func _padded(x: float, z: float) -> float:
 		var px: float
 		var pz: float
 		var r: float
-		if i < PLACES.size():
-			px = PLACES[i][2]
-			pz = PLACES[i][3]
-			r = PLACES[i][4]
+		if i < places.size():
+			px = places[i][2]
+			pz = places[i][3]
+			r = places[i][4]
 		else:
-			var c: Array = caves[i - PLACES.size()]
+			var c: Array = caves[i - places.size()]
 			px = c[0]
 			pz = c[1]
 			r = 7.0
@@ -203,21 +253,93 @@ func _padded(x: float, z: float) -> float:
 	return h
 
 
-## Relevo natural: colinas, maciços com cristas e a cordilheira na borda do mapa.
-func _raw_height(x: float, z: float) -> float:
+## Relevo natural: colinas, maciços com cristas e a cordilheira na borda do mapa — e os
+## biomas: deserto de dunas e mesas (sudeste), pântano raso (oeste), costa com praias e
+## penhascos caindo no mar (leste) e o lago aos pés de um paredão com cachoeira (norte).
+func _raw_height(x: float, z: float, with_lake := true) -> float:
 	var d := maxf(absf(x), absf(z)) - FLAT
 	if d <= 0.0:
 		return 0.0
-	var hills := (n_hills.get_noise_2d(x, z) * 0.5 + 0.5) * 30.0 * _smooth(0.0, 80.0, d)
+	var co := coast_w(x, z)
+	var hills := (n_hills.get_noise_2d(x, z) * 0.5 + 0.5) * 30.0 * _smooth(0.0, 80.0, d) * (1.0 - co * 0.85)
 	var ridge := pow(1.0 - absf(n_mount.get_noise_2d(x, z)), 2.3)
 	var mount := 0.0
 	for m in MASSIFS:
 		var k: float = Vector2(x - m[0], z - m[1]).length() / float(m[2])
 		if k < 1.0:
 			mount += float(m[3]) * pow(_smooth(1.0, 0.15, k), 1.3) * (0.35 + 0.65 * ridge)
-	var edge := _smooth(760.0, 990.0, maxf(absf(x), absf(z)))
+	var sw := swamp_w(x, z)
+	var edge := _smooth(760.0, 990.0, maxf(absf(x), absf(z))) * (1.0 - _smooth(650.0, 800.0, x)) * (1.0 - sw * 0.9)
 	mount += 250.0 * edge * (0.4 + 0.6 * ridge)
-	return (hills + mount) * _smooth(0.0, 30.0, d)
+	var h := (hills + mount) * _smooth(0.0, 30.0, d)
+	# pântano: quase no nível da água, metade alagado (poças, canais)
+	if sw > 0.0:
+		var swamp_h := water_level(x) - 0.3 + n_swamp.get_noise_2d(x, z) * 0.95
+		h = lerpf(h, swamp_h, sw)
+	# deserto: dunas alongadas pelo vento e mesas de topo chato com paredões
+	var dw := desert_w(x, z)
+	if dw > 0.0:
+		var px := x * 0.85 + z * 0.35
+		var pz := -x * 0.3 + z * 1.7
+		var dune := pow(1.0 - absf(n_dune.get_noise_2d(px, pz)), 2.6) * 9.0
+		var mn := n_mesa.get_noise_2d(x, z)
+		var mesa := _smooth(0.26, 0.31, mn) * 26.0 + _smooth(0.44, 0.48, mn) * 20.0
+		var desert_h := 3.5 + dune * (1.0 - _smooth(0.2, 0.3, mn)) + mesa + mount * 0.55
+		h = lerpf(h, desert_h, dw)
+	# costa: o terreno desce em praia; onde é alto, vira penhasco direto no mar
+	if x > 700.0:
+		var cliff_x := 905.0 + n_hills.get_noise_2d(z * 0.6, 7.0) * 35.0
+		var beach := SEA_LEVEL + 1.6 - (x - (cliff_x - 30.0)) * 0.075
+		var k := _smooth(cliff_x - 42.0, cliff_x - 26.0, x)
+		h = lerpf(h, minf(h, beach), k)
+		if x > cliff_x:
+			h = minf(h, SEA_LEVEL - 0.8 - (x - cliff_x) * 0.09)
+	# lago aos pés do paredão (com a cachoeira caindo do alto)
+	if with_lake:
+		var ld := Vector2(x - LAKE.x, z - LAKE.y).length()
+		var cliff := _smooth(LAKE.y - 66.0, LAKE.y - 82.0, z) * _smooth(LAKE.z + 70.0, LAKE.z + 10.0, absf(x - LAKE.x))
+		if cliff > 0.0:
+			h = maxf(h, lerpf(h, cliff_top + n_hills.get_noise_2d(x * 3.0, z * 3.0) * 2.5, cliff))
+		if ld < LAKE.z + 34.0:
+			var u := clampf(ld / LAKE.z, 0.0, 1.0)
+			var bed := lake_level - 4.0 * (1.0 - u * u) + 0.4 * _smooth(0.8, 1.0, u)
+			var k := _smooth(LAKE.z + 34.0, LAKE.z, ld)
+			h = lerpf(h, bed if ld < LAKE.z else minf(h, lake_level + 0.25 + (ld - LAKE.z) * 0.12), k)
+		# riacho no alto do paredão que alimenta a cachoeira
+		if z < LAKE.y - 70.0 and z > LAKE.y - 160.0 and absf(x - LAKE.x) < 6.0:
+			h -= 1.3 * _smooth(6.0, 1.5, absf(x - LAKE.x))
+	return h
+
+
+## Pesos dos biomas (0..1), com bordas irregulares (ruído) para a transição ser natural.
+func desert_w(x: float, z: float) -> float:
+	var dd := Vector2(x - DESERT.x, z - DESERT.y).length() + n_hills.get_noise_2d(x * 0.7, z * 0.7) * 55.0
+	return _smooth(DESERT.z, DESERT.z * 0.62, dd)
+
+
+func swamp_w(x: float, z: float) -> float:
+	var dd := Vector2(x - SWAMP.x, z - SWAMP.y).length() + n_hills.get_noise_2d(x * 0.8 + 99.0, z * 0.8) * 45.0
+	return _smooth(SWAMP.z, SWAMP.z * 0.55, dd)
+
+
+func coast_w(x: float, z: float) -> float:
+	return _smooth(700.0, 860.0, x + n_hills.get_noise_2d(z * 0.6, 3.0) * 40.0)
+
+
+## Nível da água parada (mar, pântano, lago) que cobre (x, z); NAN se não há.
+func still_water_level(x: float, z: float) -> float:
+	if x > 780.0:
+		return SEA_LEVEL
+	if Vector2(x - LAKE.x, z - LAKE.y).length() < LAKE.z + 4.0:
+		return lake_level
+	if swamp_w(x, z) > 0.02:
+		return water_level(x)
+	return NAN
+
+
+## Mar a leste: água em (x, z)? (terreno abaixo do nível do mar)
+func sea_cover(x: float, z: float) -> bool:
+	return x > 780.0 and height(x, z) < SEA_LEVEL
 
 
 func normal(x: float, z: float) -> Vector3:
@@ -230,8 +352,8 @@ func normal(x: float, z: float) -> Vector3:
 func _cleared(x: float, z: float, margin := 0.0) -> bool:
 	if river_dist(x, z) < river_half_width(x) + 2.6 + margin:
 		return true
-	for i in PLACES.size():
-		if Vector2(x - PLACES[i][2], z - PLACES[i][3]).length() < float(PLACES[i][4]) + 4.0 + margin:
+	for i in places.size():
+		if Vector2(x - places[i][2], z - places[i][3]).length() < float(places[i][4]) + 4.0 + margin:
 			return true
 	for c in caves:
 		if Vector2(x - c[0], z - c[1]).length() < 14.0 + margin:
@@ -280,7 +402,8 @@ func surface_mat(name: String, tex: String, tile_m: float, roughness := 0.9, tin
 func make_materials() -> void:
 	var t := ShaderMaterial.new()
 	t.shader = load("res://shaders/terrain.gdshader")
-	for s in ["grass_albedo", "grass_normal", "dirt_albedo", "dirt_normal", "rock_albedo", "rock_normal", "snow_albedo", "macro_noise"]:
+	for s in ["grass_albedo", "grass_normal", "dirt_albedo", "dirt_normal", "rock_albedo", "rock_normal", "snow_albedo", "macro_noise",
+			"sand_albedo", "sand_normal"]:
 		t.set_shader_parameter(s, _tex(s))
 	_save_mat("terrain", t)
 	var needles := ShaderMaterial.new()
@@ -293,6 +416,24 @@ func make_materials() -> void:
 	needles.set_shader_parameter("alpha_cut", 0.38)
 	needles.set_shader_parameter("tint", Color(0.95, 1.0, 0.92))
 	_save_mat("pine_needles", needles)
+	var leaves := needles.duplicate() as ShaderMaterial
+	leaves.set_shader_parameter("albedo_tex", _tex("leaves"))
+	leaves.set_shader_parameter("tree_height", 9.0)
+	leaves.set_shader_parameter("wind_strength", 0.45)
+	leaves.set_shader_parameter("alpha_cut", 0.45)
+	leaves.set_shader_parameter("tint", Color(1.0, 1.0, 0.95))
+	_save_mat("leaves", leaves)
+	var fronds := needles.duplicate() as ShaderMaterial
+	fronds.set_shader_parameter("albedo_tex", _tex("palm_frond"))
+	fronds.set_shader_parameter("tree_height", 7.5)
+	fronds.set_shader_parameter("wind_strength", 0.55)
+	fronds.set_shader_parameter("alpha_cut", 0.4)
+	_save_mat("fronds", fronds)
+	# copa de longe dos carvalhos: um cartão redondo de folhas
+	var oak_far := leaves.duplicate() as ShaderMaterial
+	oak_far.set_shader_parameter("mode", 0.0)
+	oak_far.set_shader_parameter("wind_strength", 0.0)
+	_save_mat("oak_far", oak_far)
 	var far := ShaderMaterial.new()
 	far.shader = load("res://shaders/foliage.gdshader")
 	far.set_shader_parameter("albedo_tex", load(NATURE + "pine_far.png"))
@@ -351,10 +492,27 @@ func make_materials() -> void:
 
 # ================================================================ terreno
 
+## Pesos para o shader do terreno: x = areia (deserto e praias), y = lama/musgo do pântano.
+func biome_uv(x: float, z: float, h: float) -> Vector2:
+	var sand := desert_w(x, z)
+	if x > 760.0:
+		sand = maxf(sand, _smooth(SEA_LEVEL + 3.2, SEA_LEVEL + 1.2, h) * coast_w(x, z))
+	var sw := swamp_w(x, z)
+	return Vector2(sand, sw)
+
+
 ## Cor de vértice do terreno perto do rio (o shader usa): r = cascalho/lama da margem,
 ## g = molhado (escuro e brilhante), b = debaixo d'água (leito: cor esverdeada e luz dançando).
 func shore_color(x: float, z: float, h: float) -> Color:
 	var d := river_dist(x, z)
+	var lv := still_water_level(x, z)
+	if not is_nan(lv) and lv > h - 1.6:
+		var above := h - lv
+		var wet := clampf(1.0 - above / 0.45, 0.0, 1.0)
+		var under := clampf(-above / 1.2, 0.0, 1.0)
+		var grav := clampf(1.0 - (above - 0.2) / 1.0, 0.0, 1.0) * 0.6
+		if d > 60.0 or above < 0.0:
+			return Color(grav, wet, under)
 	if d > 60.0:
 		return Color(0, 0, 0)
 	var wl := water_level(x)
@@ -392,12 +550,21 @@ func build_terrain() -> Node3D:
 				if rz > z0 - 30.0 and rz < z0 + CHUNK + 30.0:
 					river = true
 			var res := 1 if flat else RES
-			for pl in PLACES:
+			for pl in places:
 				if pl[2] + pl[4] + 30.0 > x0 and pl[2] - pl[4] - 30.0 < x0 + CHUNK \
 						and pl[3] + pl[4] + 30.0 > z0 and pl[3] - pl[4] - 30.0 < z0 + CHUNK:
 					res = 40   # vilas: 3,2 m (bordas do platô suaves)
+			# água parada: pântano, mar e lago (margens/praias e paredão da cachoeira)
+			var still := x0 + CHUNK > 760.0 \
+				or (absf(x0 + CHUNK * 0.5 - SWAMP.x) < SWAMP.z + 90.0 and absf(z0 + CHUNK * 0.5 - SWAMP.y) < SWAMP.z + 90.0)
+			var lake := absf(x0 + CHUNK * 0.5 - LAKE.x) < LAKE.z + 100.0 and absf(z0 + CHUNK * 0.5 - LAKE.y) < LAKE.z + 140.0
+			if still:
+				res = maxi(res, 40)
+			if lake:
+				res = 64
 			if river and x0 + CHUNK > RIVER_X0 and x0 < RIVER_X1:
 				res = 64   # 2 m: margens e leito bem definidos
+			river = river or still or lake
 			var st := SurfaceTool.new()
 			st.begin(Mesh.PRIMITIVE_TRIANGLES)
 			for j in res + 1:
@@ -408,6 +575,7 @@ func build_terrain() -> Node3D:
 					st.set_normal(Vector3.UP if flat else normal(x, z))
 					st.set_uv(Vector2(x, z) * 0.1)
 					st.set_color(shore_color(x, z, hv) if river else Color(0, 0, 0))
+					st.set_uv2(biome_uv(x, z, hv))
 					st.add_vertex(Vector3(x, hv, z))
 			for j in res:
 				for i in res:
@@ -496,6 +664,16 @@ func build_forest() -> Node3D:
 	ResourceSaver.save(pines[1], NATURE + "pine_b_mesh.res")
 	var far := _impostor_mesh(10.4)
 	far.surface_set_material(0, materials["pine_far"])
+	# carvalhos (folhas largas, nas terras baixas) e árvores mortas (pântano)
+	var dead_bark := surface_mat("dead_bark", "bark", 1.2, 0.95, Color(0.72, 0.7, 0.66))
+	var trees := pines + [_mesh_from(NATURE + "oak_a.glb", [materials["bark"], materials["leaves"]]),
+		_mesh_from(NATURE + "oak_b.glb", [materials["bark"], materials["leaves"]]),
+		_mesh_from(NATURE + "dead_a.glb", [dead_bark]), _mesh_from(NATURE + "dead_b.glb", [dead_bark])]
+	heights = [9.5, 12.5, 10.0, 8.0, 9.0, 7.0]
+	var oak_far := _oak_far_mesh()
+	var n_oak := FastNoiseLite.new()
+	n_oak.seed = 71
+	n_oak.frequency = 0.004
 	var rocks := [_mesh_from(NATURE + "rock_a.glb", [materials["rock"]]), _mesh_from(NATURE + "rock_b.glb", [materials["rock"]])]
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 77
@@ -508,6 +686,7 @@ func build_forest() -> Node3D:
 	trunk.height = 4.0
 	var grid := 15.0
 	var count := 0
+	var species := [0, 0, 0, 0, 0, 0]
 	var z := -half + 8.0
 	while z < half - 8.0:
 		var x := -half + 8.0
@@ -521,21 +700,50 @@ func build_forest() -> Node3D:
 			var f := n_forest.get_noise_2d(px, pz)
 			var h := height(px, pz)
 			var nrm := normal(px, pz)
-			if f < -0.12 + (0.25 if d < 0 else 0.0) or h > 112.0 + f * 30.0 or nrm.y < 0.8:
+			if desert_w(px, pz) > 0.18 or (px > 760.0 and h < SEA_LEVEL + 3.5):
 				continue
+			var lv := still_water_level(px, pz)
+			if not is_nan(lv) and h < lv + 0.25:
+				continue
+			var sw := swamp_w(px, pz)
+			var kind := rng.randi() % 2
+			if sw > 0.3:
+				# pântano: árvores mortas e alguns pinheiros, espalhados
+				if f < -0.55 or nrm.y < 0.8:
+					continue
+				if rng.randf() < 0.7:
+					kind = 4 + rng.randi() % 2
+			else:
+				if f < -0.12 + (0.25 if d < 0 else 0.0) or h > 112.0 + f * 30.0 or nrm.y < 0.8:
+					continue
+				if h < 48.0 and n_oak.get_noise_2d(px, pz) > -0.08:
+					kind = 2 + rng.randi() % 2   # mata de folhas largas nas terras baixas
 			var key := Vector2i(int(floor((px + half) / CHUNK)), int(floor((pz + half) / CHUNK)))
 			if not chunks.has(key):
 				chunks[key] = {"near": [[], []], "far": [], "shapes": []}
-			var kind := rng.randi() % 2
-			var s := rng.randf_range(0.8, 1.25)
+			var s := rng.randf_range(0.62, 1.35)
 			var t := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s), Vector3(px, h - 0.15, pz))
-			chunks[key]["near"][kind].append(t)
 			var cell := Vector2i(int(floor((px + half) / NEAR_CELL)), int(floor((pz + half) / NEAR_CELL)))
 			if not near_cells.has(cell):
-				near_cells[cell] = [[], []]
+				near_cells[cell] = [[], [], [], [], [], []]
 			near_cells[cell][kind].append(t)
 			var fs: float = s * float(heights[kind]) / 10.0
-			chunks[key]["far"].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * fs), t.origin))
+			if kind < 2:
+				chunks[key]["far"].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * fs), t.origin))
+			elif kind < 4:
+				if not chunks[key].has("far_oak"):
+					chunks[key]["far_oak"] = []
+				chunks[key]["far_oak"].append(Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * fs), t.origin))
+			species[kind] += 1
+			# mata fechada: uma árvore nova ao lado (alturas diferentes)
+			if f > 0.32 and kind < 4 and rng.randf() < 0.6:
+				var ox := px + rng.randf_range(-5.0, 5.0)
+				var oz := pz + rng.randf_range(-5.0, 5.0)
+				if not _cleared(ox, oz, 3.0) and normal(ox, oz).y > 0.8:
+					var s2 := rng.randf_range(0.45, 0.75)
+					var t2 := Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * s2), Vector3(ox, height(ox, oz) - 0.15, oz))
+					near_cells[cell][kind].append(t2)
+					species[kind] += 1
 			chunks[key]["shapes"].append(Vector3(px, h + 2.0 * s, pz))
 			count += 1
 		z += grid
@@ -566,6 +774,8 @@ func build_forest() -> Node3D:
 		root.add_child(node)
 		if not c["far"].is_empty():
 			node.add_child(_mmi("Far", far, c["far"], 140.0, 680.0, false))
+		if c.has("far_oak"):
+			node.add_child(_mmi("FarOak", oak_far, c["far_oak"], 110.0, 600.0, false))
 		if c.has("rocks"):
 			for kind in 2:
 				if not c["rocks"][kind].is_empty():
@@ -596,14 +806,36 @@ func build_forest() -> Node3D:
 		var node := Node3D.new()
 		node.name = "Cell_%d_%d" % [cell.x, cell.y]
 		near_root.add_child(node)
-		for kind in 2:
+		for kind in 6:
 			if not near_cells[cell][kind].is_empty():
-				var pm := _mmi("Pines%d" % kind, pines[kind], near_cells[cell][kind], 0.0, 100.0, true)
+				var nm: String = ["Pines0", "Pines1", "Oaks0", "Oaks1", "Dead0", "Dead1"][kind]
+				var pm := _mmi(nm, trees[kind], near_cells[cell][kind], 0.0, 120.0 if kind < 4 else 260.0, true)
 				# cópia das posições (a física das árvores lê daqui; o buffer da GPU nem sempre)
 				pm.set_meta("xforms", near_cells[cell][kind])
 				node.add_child(pm)
-	print("  floresta: %d pinheiros, %d pedras, %d pedaços" % [count, rock_count, chunks.size()])
+	print("  floresta: %d pinheiros, %d carvalhos, %d árvores mortas, %d pedras, %d pedaços" % [species[0] + species[1],
+		species[2] + species[3], species[4] + species[5], rock_count, chunks.size()])
 	return root
+
+
+## Copa de longe do carvalho: dois cartões cruzados (folhas) em cima de um tronquinho.
+func _oak_far_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	for k in 2:
+		var a := k * PI * 0.5
+		var sd := Vector3(cos(a), 0, sin(a)) * 4.2
+		var y0 := 3.2
+		var y1 := 11.0
+		var v := [Vector3(0, y0, 0) - sd, Vector3(0, y0, 0) + sd, Vector3(0, y1, 0) + sd, Vector3(0, y1, 0) - sd]
+		var uv := [Vector2(0, 1), Vector2(1, 1), Vector2(1, 0), Vector2(0, 0)]
+		for i in [0, 1, 2, 0, 2, 3]:
+			st.set_normal(Vector3(-sin(a), 0, cos(a)))
+			st.set_uv(uv[i])
+			st.add_vertex(v[i])
+	var m := st.commit()
+	m.surface_set_material(0, materials["oak_far"])
+	return m
 
 
 func _mmi(name: String, mesh: Mesh, xforms: Array, vis_begin: float, vis_end: float, shadows: bool) -> MultiMeshInstance3D:
@@ -711,7 +943,7 @@ func build_grass() -> Node3D:
 	var cells_list := []
 	var seen := {}
 	var areas := [[0.0, 0.0, extent]]
-	for pl in PLACES:
+	for pl in places:
 		if pl[1] in ["village", "city", "hamlet"]:
 			areas.append([pl[2], pl[3], float(pl[4]) + 36.0])
 	for a in areas:
@@ -1144,7 +1376,7 @@ func _cell(cells: Dictionary, p: Vector2, key: String) -> Array:
 
 # ================================================================ arbustos
 
-func _bush_mesh(seed: int) -> ArrayMesh:
+func _bush_mesh(seed: int, dry := false) -> ArrayMesh:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed
 	var st := SurfaceTool.new()
@@ -1167,7 +1399,9 @@ func _bush_mesh(seed: int) -> ArrayMesh:
 			var jitter := 1.0 + 0.12 * sin(v.x * 23.0 + v.y * 17.0 + v.z * 11.0 + b)
 			st.set_normal(ns[k])
 			var top := clampf(v.y / r * 0.5 + 0.5, 0.0, 1.0)
-			st.set_color(Color(0.26, 0.34, 0.16).lerp(Color(0.46, 0.56, 0.28), top) * shade)
+			var c0 := Color(0.34, 0.27, 0.16) if dry else Color(0.26, 0.34, 0.16)
+			var c1 := Color(0.62, 0.52, 0.3) if dry else Color(0.46, 0.56, 0.28)
+			st.set_color(c0.lerp(c1, top) * shade)
 			st.set_uv(Vector2(0.5, clampf((c.y + v.y) / 1.1, 0.0, 1.0)))
 			st.add_vertex(c + v * jitter)
 	var m := st.commit()
@@ -1192,7 +1426,10 @@ func build_bushes() -> Node3D:
 		var edge := absf(n_forest.get_noise_2d(px, pz) + 0.12) < 0.12
 		if not (near_river or edge) and rng.randf() > 0.15:
 			continue
-		if height(px, pz) > 108.0:
+		if height(px, pz) > 108.0 or desert_w(px, pz) > 0.3:
+			continue
+		var lv := still_water_level(px, pz)
+		if not is_nan(lv) and height(px, pz) < lv + 0.2:
 			continue
 		var nrm := normal(px, pz)
 		if nrm.y < 0.82:
@@ -1217,3 +1454,423 @@ func build_bushes() -> Node3D:
 			count += cells[key][k].size()
 	print("  arbustos: %d" % count)
 	return root
+
+
+
+# ================================================================ água parada e cachoeira
+
+## Malha de água numa grade (só os quadrados que têm água), cor de vértice = profundidade
+## (como o rio) e velocidade zero; em pedaços para o celular só desenhar o que vê.
+func _water_grid(name: String, x0: float, z0: float, x1: float, z1: float, step: float, level_of: Callable,
+		mat: Material, vis := 500.0, piece_m := 96.0) -> Node3D:
+	var root := Node3D.new()
+	root.name = name
+	var pieces := {}
+	var z := z0
+	while z < z1:
+		var x := x0
+		while x < x1:
+			var corners := [Vector2(x, z), Vector2(x + step, z), Vector2(x + step, z + step), Vector2(x, z + step)]
+			var lv: float = level_of.call(x + step * 0.5, z + step * 0.5)
+			if not is_nan(lv):
+				var wet := false
+				var vs := []
+				for c: Vector2 in corners:
+					var hh := height(c.x, c.y)
+					var dep := clampf(lv - hh, 0.0, 1.5)
+					if dep > 0.0:
+						wet = true
+					vs.append([Vector3(c.x, lv, c.y), Color(dep / 1.5, 0.0, 0.0)])
+				if wet:
+					var key := Vector2i(int(floor(x / piece_m)), int(floor(z / piece_m)))
+					if not pieces.has(key):
+						var st := SurfaceTool.new()
+						st.begin(Mesh.PRIMITIVE_TRIANGLES)
+						pieces[key] = st
+					var st: SurfaceTool = pieces[key]
+					for i in [0, 2, 1, 0, 3, 2]:
+						var v: Array = vs[i]
+						st.set_normal(Vector3.UP)
+						st.set_tangent(Plane(Vector3(1, 0, 0), 1.0))
+						st.set_color(v[1])
+						st.set_uv(Vector2((v[0] as Vector3).z, (v[0] as Vector3).x))
+						st.add_vertex(v[0])
+			x += step
+		z += step
+	for key in pieces:
+		var m := (pieces[key] as SurfaceTool).commit()
+		m.surface_set_material(0, mat)
+		var mi := MeshInstance3D.new()
+		mi.name = "W_%d_%d" % [key.x, key.y]
+		mi.mesh = m
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.visibility_range_end = vis
+		root.add_child(mi)
+	return root
+
+
+func _water_mat(name: String, deep: Color, mid: Color, shallow: Color, normal_k: float, swell: float, surf: float) -> ShaderMaterial:
+	var m := (materials["water"] as ShaderMaterial).duplicate() as ShaderMaterial
+	m.set_shader_parameter("deep_color", deep)
+	m.set_shader_parameter("mid_color", mid)
+	m.set_shader_parameter("shallow_color", shallow)
+	m.set_shader_parameter("normal_strength", normal_k)
+	m.set_shader_parameter("swell", swell)
+	m.set_shader_parameter("surf", surf)
+	_save_mat(name, m)
+	return m
+
+
+## Mar a leste (praias, ondas quebrando), poças e canais do pântano, o lago da cachoeira,
+## a cachoeira em si e o riacho no alto do paredão.
+func build_still_water() -> Node3D:
+	var root := Node3D.new()
+	root.name = "StillWater"
+	root.set_script(load("res://scripts/world/still_water.gd"))
+	var sea := _water_mat("sea_water", Color(0.02, 0.09, 0.14), Color(0.05, 0.2, 0.25), Color(0.32, 0.45, 0.42), 0.45, 4.0, 1.0)
+	var swamp := _water_mat("swamp_water", Color(0.05, 0.07, 0.03), Color(0.12, 0.13, 0.06), Color(0.3, 0.3, 0.18), 0.12, 0.0, 0.0)
+	var lake := _water_mat("lake_water", Color(0.02, 0.1, 0.12), Color(0.06, 0.2, 0.2), Color(0.3, 0.42, 0.36), 0.25, 0.5, 0.0)
+	# mar: faixa da costa em grade fina, mar aberto em quadrados grandes (até o horizonte)
+	root.add_child(_water_grid("SeaShore", 760.0, -1024.0, 1030.0, 1024.0, 4.0,
+		func(x: float, z: float) -> float: return SEA_LEVEL, sea, 700.0))
+	var open_sea := Node3D.new()
+	open_sea.name = "OpenSea"
+	root.add_child(open_sea)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var sx := 1030.0
+	while sx < 3000.0:
+		var sz := -2600.0
+		while sz < 2600.0:
+			for c in [[0, 0], [1, 1], [1, 0], [0, 0], [0, 1], [1, 1]]:
+				var vx: float = sx + c[0] * 160.0
+				var vz: float = sz + c[1] * 160.0
+				st.set_normal(Vector3.UP)
+				st.set_tangent(Plane(Vector3(1, 0, 0), 1.0))
+				st.set_color(Color(1.0, 0.0, 0.0))
+				st.set_uv(Vector2(vz, vx))
+				st.add_vertex(Vector3(vx, SEA_LEVEL, vz))
+			sz += 160.0
+		sx += 160.0
+	# a borda leste do mapa (x 1024..1030) fica coberta: o mar continua até onde a vista alcança
+	var om := st.commit()
+	om.surface_set_material(0, sea)
+	var omi := MeshInstance3D.new()
+	omi.name = "Ocean"
+	omi.mesh = om
+	omi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	open_sea.add_child(omi)
+	# pântano
+	root.add_child(_water_grid("SwampPools", SWAMP.x - SWAMP.z - 60.0, SWAMP.y - SWAMP.z - 60.0, SWAMP.x + SWAMP.z + 60.0,
+		SWAMP.y + SWAMP.z + 60.0, 3.0, func(x: float, z: float) -> float:
+			return water_level(x) if swamp_w(x, z) > 0.02 and river_dist(x, z) > river_half_width(x) + 1.5 else NAN,
+		swamp, 300.0, 64.0))
+	# lago
+	root.add_child(_water_grid("Lake", LAKE.x - LAKE.z - 8.0, LAKE.y - LAKE.z - 8.0, LAKE.x + LAKE.z + 8.0,
+		LAKE.y + LAKE.z + 8.0, 2.5, func(x: float, z: float) -> float: return lake_level, lake, 600.0, 64.0))
+	root.add_child(_build_waterfall())
+	return root
+
+
+## Cachoeira: o riacho escorre do alto do paredão e cai em arco no lago; espuma e névoa no pé.
+func _build_waterfall() -> Node3D:
+	var root := Node3D.new()
+	root.name = "Waterfall"
+	var top_z := LAKE.y - 76.0
+	var top_y := height(LAKE.x, top_z) + 0.75
+	var foot_z := LAKE.y - 60.0
+	var mat := ShaderMaterial.new()
+	mat.shader = load("res://shaders/waterfall.gdshader")
+	mat.set_shader_parameter("foam_tex", _tex("water_foam"))
+	mat.set_shader_parameter("normal_tex", _tex("water_normal"))
+	_save_mat("waterfall", mat)
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var rows := 18
+	var width := 5.5
+	var pts := []
+	for i in rows + 1:
+		var t := float(i) / rows
+		# queda parabólica: sai do lábio e cai abrindo um pouco
+		var y := lerpf(top_y, lake_level, t * t * 0.55 + t * 0.45)
+		var z := lerpf(top_z, foot_z, sqrt(t))
+		var w := width * (1.0 + t * 0.35)
+		pts.append([Vector3(LAKE.x, y, z), w, t])
+	for i in rows:
+		var a: Array = pts[i]
+		var b: Array = pts[i + 1]
+		var quad := [[(a[0] as Vector3) + Vector3(-a[1] * 0.5, 0, 0), Vector2(0, a[2])],
+			[(a[0] as Vector3) + Vector3(a[1] * 0.5, 0, 0), Vector2(1, a[2])],
+			[(b[0] as Vector3) + Vector3(b[1] * 0.5, 0, 0), Vector2(1, b[2])],
+			[(b[0] as Vector3) + Vector3(-b[1] * 0.5, 0, 0), Vector2(0, b[2])]]
+		for idx in [0, 1, 2, 0, 2, 3]:
+			st.set_normal(Vector3(0, 0.3, 1).normalized())
+			st.set_uv(quad[idx][1])
+			st.add_vertex(quad[idx][0])
+	st.generate_tangents()
+	var m := st.commit()
+	m.surface_set_material(0, mat)
+	var mi := MeshInstance3D.new()
+	mi.name = "Fall"
+	mi.mesh = m
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.visibility_range_end = 700.0
+	root.add_child(mi)
+	# riacho no alto (sai do paredão de pedra lá atrás)
+	var rs := SurfaceTool.new()
+	rs.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var z0 := LAKE.y - 150.0
+	var z := z0
+	while z < top_z:
+		var y0 := height(LAKE.x, z) + 0.75
+		var y1 := height(LAKE.x, z + 4.0) + 0.75
+		var yy := maxf(y0, y1)
+		var quad2 := [Vector3(LAKE.x - 2.8, yy, z), Vector3(LAKE.x + 2.8, yy, z), Vector3(LAKE.x + 2.8, yy, z + 4.0),
+			Vector3(LAKE.x - 2.8, yy, z + 4.0)]
+		for idx in [0, 2, 1, 0, 3, 2]:
+			rs.set_normal(Vector3.UP)
+			rs.set_tangent(Plane(Vector3(0, 0, 1), 1.0))
+			rs.set_color(Color(0.5, 0.75, 0.0))
+			rs.set_uv(Vector2((quad2[idx] as Vector3).x - LAKE.x, (quad2[idx] as Vector3).z))
+			rs.add_vertex(quad2[idx])
+		z += 4.0
+	var sm := rs.commit()
+	sm.surface_set_material(0, materials["water"])
+	var smi := MeshInstance3D.new()
+	smi.name = "Stream"
+	smi.mesh = sm
+	smi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	smi.visibility_range_end = 400.0
+	root.add_child(smi)
+	var foot := Marker3D.new()
+	foot.name = "Foot"
+	foot.position = Vector3(LAKE.x, lake_level, foot_z)
+	root.add_child(foot)
+	return root
+
+
+# ================================================================ vegetação e pedras de cada bioma
+
+## Deserto: agulhas e mesas de pedra, pedregulhos avermelhados, arbustos secos, ossadas.
+## Costa: troncos trazidos pelo mar, pedras na arrebentação, capim de praia.
+## Pântano: juncos, vitórias-régias nas poças, troncos caídos e cogumelos.
+func build_biome_props() -> Node3D:
+	var root := Node3D.new()
+	root.name = "BiomeProps"
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 909
+	var red_rock := surface_mat("desert_rock", "rock", 6.0, 0.92, Color(1.08, 0.8, 0.6))
+	var spires := [_mesh_from(NATURE + "spire_a.glb", [red_rock]), _mesh_from(NATURE + "spire_b.glb", [red_rock])]
+	var rocks := [_mesh_from(NATURE + "rock_a.glb", [red_rock]), _mesh_from(NATURE + "rock_b.glb", [red_rock])]
+	var grey_rocks := [_mesh_from(NATURE + "rock_a.glb", [materials["rock"]]), _mesh_from(NATURE + "rock_b.glb", [materials["rock"]])]
+	var dry := [_bush_mesh(21, true), _bush_mesh(34, true)]
+	var reeds := [_reed_mesh(5), _reed_mesh(17)]
+	var lily := _lily_mesh(false)
+	var drift := CylinderMesh.new()
+	drift.top_radius = 0.16
+	drift.bottom_radius = 0.22
+	drift.height = 1.0
+	drift.radial_segments = 7
+	drift.rings = 1
+	drift.material = surface_mat("driftwood", "bark", 1.0, 0.95, Color(0.78, 0.74, 0.68))
+	var bone_mesh := _bones_mesh()
+	var cells := {}
+	var shapes: Array = []
+	var cnt := {"spires": 0, "rocks": 0, "shrubs": 0, "drift": 0, "reeds": 0, "lily": 0, "bones": 0}
+	var add := func(key: String, p: Vector3, xf: Transform3D, color := Color.WHITE) -> void:
+		var k := Vector2i(int(floor(p.x / 96.0)), int(floor(p.z / 96.0)))
+		if not cells.has(k):
+			cells[k] = {}
+		if not cells[k].has(key):
+			cells[k][key] = [[], []]
+		cells[k][key][0].append(xf)
+		cells[k][key][1].append(color)
+	for i in 90000:
+		var x := rng.randf_range(-1000.0, 1000.0)
+		var z := rng.randf_range(-1000.0, 1000.0)
+		var dw := desert_w(x, z)
+		var sw := swamp_w(x, z)
+		var co := coast_w(x, z)
+		if dw < 0.05 and sw < 0.05 and co < 0.3:
+			continue
+		if _cleared(x, z, 3.0):
+			continue
+		var h := height(x, z)
+		var nrm := normal(x, z)
+		var lv := still_water_level(x, z)
+		var under := not is_nan(lv) and h < lv
+		if dw > 0.35:
+			var r := rng.randf()
+			if r < 0.016 and nrm.y > 0.8:
+				var sc := rng.randf_range(0.7, 1.4)
+				var k := rng.randi() % 2
+				add.call("spire%d" % k, Vector3(x, h, z), Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(
+					Vector3(sc * rng.randf_range(2.0, 3.5), sc, sc * rng.randf_range(2.0, 3.5))), Vector3(x, h - 1.0, z)))
+				shapes.append(Vector4(x, h + 3.0, z, 2.2 * sc * 2.5))
+				cnt["spires"] += 1
+			elif r < 0.07:
+				var sc := rng.randf_range(1.5, 6.0) if rng.randf() < 0.3 else rng.randf_range(0.5, 1.6)
+				var b := Basis(Quaternion(Vector3.UP, nrm)) * Basis(Vector3.UP, rng.randf() * TAU)
+				add.call("rock%d" % (rng.randi() % 2), Vector3(x, h, z), Transform3D(b.scaled(Vector3.ONE * sc), Vector3(x, h - 0.2 * sc, z)))
+				if sc > 1.2:
+					shapes.append(Vector4(x, h + 0.3 * sc, z, 0.75 * sc))
+				cnt["rocks"] += 1
+			elif r < 0.2:
+				var sc := rng.randf_range(0.5, 1.2)
+				add.call("dry%d" % (rng.randi() % 2), Vector3(x, h, z), Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(
+					Vector3(sc, sc * 0.7, sc)), Vector3(x, h - 0.1, z)))
+				cnt["shrubs"] += 1
+			elif r < 0.203:
+				add.call("bones", Vector3(x, h, z), Transform3D(Basis(Vector3.UP, rng.randf() * TAU), Vector3(x, h, z)))
+				cnt["bones"] += 1
+		elif sw > 0.3:
+			var r := rng.randf()
+			if under:
+				if r < 0.22 and lv - h < 0.9:
+					var sc := rng.randf_range(0.25, 0.45)
+					add.call("lily", Vector3(x, h, z), Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * sc),
+						Vector3(x, lv + 0.02, z)), Color(rng.randf_range(0.75, 1.0), rng.randf_range(0.85, 1.05), 0.8))
+					cnt["lily"] += 1
+				elif r < 0.5 and lv - h < 0.45:
+					var sc := rng.randf_range(0.8, 1.3)
+					add.call("reed%d" % (rng.randi() % 2), Vector3(x, h, z), Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(
+						Vector3.ONE * sc), Vector3(x, h - 0.03, z)), Color(0.85, 0.85, 0.7))
+					cnt["reeds"] += 1
+			elif r < 0.25 and (is_nan(lv) or h < lv + 0.8):
+				var sc := rng.randf_range(0.7, 1.2)
+				add.call("reed%d" % (rng.randi() % 2), Vector3(x, h, z), Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(
+					Vector3.ONE * sc), Vector3(x, h - 0.03, z)), Color(0.8, 0.82, 0.65))
+				cnt["reeds"] += 1
+			elif r < 0.27:
+				var ln := rng.randf_range(3.0, 7.0)
+				var b := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.BACK, PI * 0.5)
+				add.call("drift", Vector3(x, h, z), Transform3D(b.scaled(Vector3(1.5, ln, 1.5)), Vector3(x, h + 0.15, z)))
+				cnt["drift"] += 1
+		elif co > 0.3 and x > 760.0 and not under:
+			var r := rng.randf()
+			if h < SEA_LEVEL + 2.5 and r < 0.06:
+				var ln := rng.randf_range(1.5, 5.0)
+				var b := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.BACK, PI * 0.5)
+				add.call("drift", Vector3(x, h, z), Transform3D(b.scaled(Vector3(1.0, ln, 1.0)), Vector3(x, h + 0.12, z)))
+				cnt["drift"] += 1
+			elif r < 0.1:
+				var sc := rng.randf_range(0.6, 2.8)
+				var b := Basis(Quaternion(Vector3.UP, nrm)) * Basis(Vector3.UP, rng.randf() * TAU)
+				add.call("grey%d" % (rng.randi() % 2), Vector3(x, h, z), Transform3D(b.scaled(Vector3.ONE * sc), Vector3(x, h - 0.2 * sc, z)))
+				cnt["rocks"] += 1
+	var meshes := {"spire0": spires[0], "spire1": spires[1], "rock0": rocks[0], "rock1": rocks[1], "grey0": grey_rocks[0],
+		"grey1": grey_rocks[1], "dry0": dry[0], "dry1": dry[1], "reed0": reeds[0], "reed1": reeds[1], "lily": lily,
+		"drift": drift, "bones": bone_mesh}
+	var vis := {"spire0": 900.0, "spire1": 900.0, "rock0": 300.0, "rock1": 300.0, "grey0": 300.0, "grey1": 300.0,
+		"dry0": 90.0, "dry1": 90.0, "reed0": 60.0, "reed1": 60.0, "lily": 90.0, "drift": 120.0, "bones": 80.0}
+	for k in cells:
+		var node := Node3D.new()
+		node.name = "P_%d_%d" % [k.x, k.y]
+		root.add_child(node)
+		for key in cells[k]:
+			var data: Array = cells[k][key]
+			var mmi: MultiMeshInstance3D
+			if key.begins_with("reed") or key == "lily" or key.begins_with("dry"):
+				mmi = _colored_mmi(key, meshes[key], data[0], data[1], vis[key])
+			else:
+				mmi = _mmi(key, meshes[key], data[0], 0.0, vis[key], key.begins_with("spire") or key.begins_with("rock"))
+			node.add_child(mmi)
+	var body := StaticBody3D.new()
+	body.name = "Collision"
+	body.collision_layer = 1
+	body.collision_mask = 0
+	root.add_child(body)
+	for i in shapes.size():
+		var sp: Vector4 = shapes[i]
+		var col := CollisionShape3D.new()
+		col.name = "R%d" % i
+		var sph := SphereShape3D.new()
+		sph.radius = sp.w
+		col.shape = sph
+		col.position = Vector3(sp.x, sp.y, sp.z)
+		body.add_child(col)
+	print("  biomas: %s" % str(cnt))
+	return root
+
+
+## Ossada no chão do deserto: crânio e costelas (gado que não achou água).
+func _bones_mesh() -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var white := Color(0.86, 0.82, 0.72)
+	var parts := []
+	var sk := SphereMesh.new()
+	sk.radius = 0.16
+	sk.height = 0.26
+	sk.radial_segments = 8
+	sk.rings = 4
+	parts.append([sk, Transform3D(Basis(), Vector3(0.0, 0.1, -0.55))])
+	var spine := CylinderMesh.new()
+	spine.top_radius = 0.035
+	spine.bottom_radius = 0.035
+	spine.height = 1.1
+	spine.radial_segments = 6
+	spine.rings = 1
+	parts.append([spine, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0.08, 0.05))])
+	for i in 6:
+		var rib := TorusMesh.new()
+		rib.inner_radius = 0.2
+		rib.outer_radius = 0.24
+		rib.rings = 10
+		rib.ring_segments = 4
+		parts.append([rib, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0.12, -0.25 + i * 0.12))])
+	for pr in parts:
+		var arr: Array = (pr[0] as PrimitiveMesh).get_mesh_arrays()
+		var xf: Transform3D = pr[1]
+		var vs: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+		var ns: PackedVector3Array = arr[Mesh.ARRAY_NORMAL]
+		var idx: PackedInt32Array = arr[Mesh.ARRAY_INDEX]
+		for k in idx:
+			st.set_normal(xf.basis * ns[k])
+			st.set_color(white)
+			st.add_vertex(xf * vs[k])
+	var m := st.commit()
+	var mat := StandardMaterial3D.new()
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.8
+	m.surface_set_material(0, mat)
+	return m
+
+
+# ================================================================ mapas para o jogo (água e biomas)
+
+## Mapa da água parada (4 m por pixel): R = nível da água (-9999 = sem), G = altura do chão.
+## Mapa dos biomas (4 m por pixel, RGBA8): deserto, pântano, costa, capim alto (campos abertos).
+func bake_runtime_maps() -> void:
+	var n := 512
+	var px := SIZE / n
+	var half := SIZE * 0.5
+	var water := Image.create(n, n, false, Image.FORMAT_RGF)
+	var bio := Image.create(n, n, false, Image.FORMAT_RGBA8)
+	for j in n:
+		for i in n:
+			var x := -half + (i + 0.5) * px
+			var z := -half + (j + 0.5) * px
+			var h := height(x, z)
+			var lv := still_water_level(x, z)
+			if not is_nan(lv) and swamp_w(x, z) > 0.02 and river_dist(x, z) < river_half_width(x) + 1.5:
+				lv = NAN
+			water.set_pixel(i, j, Color(lv if not is_nan(lv) else -9999.0, h, 0.0))
+			var meadow := 0.0
+			var f := n_forest.get_noise_2d(x, z)
+			var nrm := normal(x, z)
+			if h < 90.0 and nrm.y > 0.86 and not _cleared(x, z, 1.0) and (is_nan(lv) or h > lv + 0.3) \
+					and maxf(absf(x), absf(z)) > FLAT + 25.0:
+				meadow = clampf(0.25 - f * 1.6, 0.0, 1.0) * (1.0 - desert_w(x, z)) * (1.0 - coast_w(x, z) * 0.6)
+				if road_dist(x, z) < 5.0:
+					meadow = 0.0
+				for pl in places:
+					if pl[1] in ["village", "city", "hamlet"] and Vector2(x - pl[2], z - pl[3]).length() < float(pl[4]) + 40.0:
+						meadow = 0.0
+			bio.set_pixel(i, j, Color(desert_w(x, z), swamp_w(x, z), coast_w(x, z), meadow))
+	ResourceSaver.save(water, "res://assets/textures/world/water_map.res")
+	# touceira de capim alto dos campos (o GroundCover espalha em volta do jogador)
+	var clump := _grass_clump(14, 0.24, 21)
+	clump.surface_set_material(0, materials["grass"])
+	ResourceSaver.save(clump, "res://assets/models/nature/meadow_clump.res")
+	ResourceSaver.save(bio, "res://assets/textures/world/biome_map.res")

@@ -13,6 +13,7 @@ const SURVIVOR_MODEL := "res://assets/models/survivor/survivor.glb"
 const BANDIT_MODEL := "res://assets/models/bandit/bandit.glb"
 const BANDIT_SCENE := "res://scenes/characters/bandit.tscn"
 const HORSE_SCENE := "res://scenes/characters/horse.tscn"
+const HORSE_MODEL_PATH := "res://assets/models/horse/horse.glb"
 ## Cavalos soltos no campo: posição, rumo, pelagem (cor que multiplica a baia) e nome.
 const HORSES := [[Vector3(-4.0, 0.0, 12.0), 200.0, Color(1, 1, 1), "Cavalo baio"],
 	[Vector3(22.0, 0.0, 18.0), 70.0, Color(0.3, 0.27, 0.27), "Cavalo negro"],
@@ -49,6 +50,9 @@ func _ready() -> void:
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://scenes/characters"))
 	ok = _save(_build_bandit(), BANDIT_SCENE) and ok
 	ok = _save(_build_villager(), VILLAGER_SCENE) and ok
+	ok = _save(_build_animal("deer"), "res://scenes/characters/deer.tscn") and ok
+	ok = _save(_build_animal("wolf"), "res://scenes/characters/wolf.tscn") and ok
+	ok = _save(_build_wagon(), "res://scenes/world/wagon.tscn") and ok
 	ok = _save(_build_horse(), HORSE_SCENE) and ok
 	ok = _save(_build_dragon(), DRAGON_SCENE) and ok
 	ok = _save(_build_camera_rig(), CAMERA_SCENE) and ok
@@ -267,6 +271,94 @@ func _build_villager() -> Node:
 	return v
 
 
+## Carroça coberta de caravana puxada por cavalo (o cavalo é só o modelo animado), com a loja
+## do mercador ambulante. Olha para +Z (o Caravan gira).
+func _build_wagon() -> Node:
+	var w := _node(Node3D, "Wagon", null)
+	var horse := (load(HORSE_MODEL_PATH) as PackedScene).instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE) as Node3D
+	horse.name = "Horse"
+	horse.position = Vector3(0, 0, 3.2)
+	w.add_child(horse)
+	var wood := StandardMaterial3D.new()
+	wood.albedo_texture = load("res://assets/textures/world/wood_albedo.png")
+	wood.uv1_triplanar = true
+	wood.uv1_scale = Vector3.ONE * 0.8
+	var cloth := StandardMaterial3D.new()
+	cloth.albedo_color = Color(0.86, 0.8, 0.66)
+	cloth.cull_mode = BaseMaterial3D.CULL_DISABLED
+	cloth.roughness = 0.95
+	var body := MeshInstance3D.new()
+	body.name = "Body"
+	var bm := BoxMesh.new()
+	bm.size = Vector3(1.6, 0.6, 3.0)
+	bm.material = wood
+	body.mesh = bm
+	body.position = Vector3(0, 1.0, -0.5)
+	w.add_child(body)
+	var cover := MeshInstance3D.new()
+	cover.name = "Cover"
+	var cm := CylinderMesh.new()
+	cm.top_radius = 0.85
+	cm.bottom_radius = 0.85
+	cm.height = 2.8
+	cm.radial_segments = 14
+	cm.material = cloth
+	cover.mesh = cm
+	cover.rotation_degrees.x = 90.0
+	cover.position = Vector3(0, 1.35, -0.5)
+	w.add_child(cover)
+	for k in 4:
+		var wh := MeshInstance3D.new()
+		wh.name = "Wheel%d" % k
+		var wm := CylinderMesh.new()
+		wm.top_radius = 0.45
+		wm.bottom_radius = 0.45
+		wm.height = 0.1
+		wm.radial_segments = 12
+		wm.material = wood
+		wh.mesh = wm
+		wh.rotation_degrees.z = 90.0
+		wh.position = Vector3(0.85 if k % 2 == 0 else -0.85, 0.45, 0.4 if k < 2 else -1.4)
+		w.add_child(wh)
+	var shaft := MeshInstance3D.new()
+	shaft.name = "Shaft"
+	var sm := BoxMesh.new()
+	sm.size = Vector3(0.1, 0.1, 2.2)
+	sm.material = wood
+	shaft.mesh = sm
+	shaft.position = Vector3(0, 0.9, 1.9)
+	w.add_child(shaft)
+	var shop := _node(StaticBody3D, "Shop", w, "res://scripts/world/shop.gd") as StaticBody3D
+	shop.set("kind", "general")
+	shop.set("town", "caravana")
+	shop.position = Vector3(0, 1.0, -0.5)
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(1.7, 1.8, 3.0)
+	(_node(CollisionShape3D, "Shape", shop) as CollisionShape3D).shape = bs
+	return w
+
+
+## Bicho do mato: mesmo esqueleto do cavalo em outra escala (cervo esguio, lobo baixo).
+func _build_animal(species: String) -> Node:
+	var a := _node(CharacterBody3D, species.capitalize(), null, "res://scripts/ai/animal.gd") as CharacterBody3D
+	a.set("species", species)
+	a.set("max_health", 55.0 if species == "deer" else 70.0)
+	a.collision_layer = LAYER_ENEMY
+	a.collision_mask = LAYER_WORLD
+	a.floor_snap_length = 0.4
+	var col := _node(CollisionShape3D, "CollisionShape3D", a) as CollisionShape3D
+	var box := BoxShape3D.new()
+	box.size = Vector3(0.45, 1.3, 1.4) if species == "deer" else Vector3(0.4, 0.75, 1.1)
+	col.shape = box
+	col.position.y = box.size.y * 0.5
+	var visual := _node(Node3D, "Visual", a)
+	var model := (load("res://assets/models/%s/%s.glb" % [species, species]) as PackedScene).instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE) as Node3D
+	model.name = "Model"
+	model.scale = Vector3(0.5, 0.64, 0.62) if species == "deer" else Vector3(0.42, 0.47, 0.5)
+	visual.add_child(model)
+	return a
+
+
 ## Cavalo: colisão (pés + tronco), modelo num pivô que acompanha a rampa e inclina nas curvas,
 ## área "Montar" do lado esquerdo.
 func _build_horse() -> Node:
@@ -438,6 +530,17 @@ func _build_hud() -> Node:
 	var shop_ui := _node(Control, "ShopScreen", hud, "res://scripts/ui/shop_screen.gd") as Control
 	shop_ui.set_anchors_preset(Control.PRESET_FULL_RECT)
 	shop_ui.unique_name_in_owner = true
+	var note_ui := _node(Control, "NoteScreen", hud, "res://scripts/ui/note_screen.gd") as Control
+	note_ui.set_anchors_preset(Control.PRESET_FULL_RECT)
+	# relógio e clima embaixo do minimapa
+	var clock := _node(Label, "Clock", safe, "res://scripts/ui/clock_label.gd") as Label
+	clock.position = Vector2(16, 184)
+	clock.size = Vector2(166, 24)
+	clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	clock.add_theme_font_size_override("font_size", 14)
+	clock.add_theme_color_override("font_color", Color(0.95, 0.93, 0.86))
+	clock.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
+	clock.add_theme_constant_override("outline_size", 4)
 	var death := _node(Control, "DeathScreen", hud, "res://scripts/ui/death_screen.gd") as Control
 	death.set_anchors_preset(Control.PRESET_FULL_RECT)
 	return hud
@@ -518,9 +621,30 @@ func _build_sandbox() -> Node:
 	wp.build_all(places_root, caves_root)
 	for i in wp.camp_spots.size():
 		_build_camp(places_root, wp.camp_spots[i], "BanditCamp%d" % (i + 2))
+	for cb: Array in wp.camp_bosses:
+		var bc := _build_camp(cb[0], cb[1], "VarnCamp")
+		bc.set("boss_health", 420.0)
+		bc.set("boss_scale", 1.22)
+		bc.set("boss_name", "Varn, o Carrasco")
+		bc.set("skill", 0.8)
 	for i in wp.bridges.size():
 		var br: Array = wp.bridges[i]
 		_build_bridge(places_root, br[0], br[2], br[1], "Bridge%d" % (i + 2))
+	# mundo vivo: relógio/clima, bichos, eventos e caravanas, som das regiões, detalhes no chão
+	var wt := _node(Node3D, "WorldTime", root, "res://scripts/world/world_time.gd")
+	wt.set("start_hour", 9.0)
+	_node(Node3D, "Wildlife", root, "res://scripts/world/wildlife.gd")
+	_node(Node3D, "GroundLife", root, "res://scripts/world/ground_life.gd")
+	_node(Node3D, "GroundCover", root, "res://scripts/world/ground_cover.gd")
+	_node(Node, "Ambience", root, "res://scripts/world/ambience.gd")
+	var director := _node(Node3D, "EventDirector", root, "res://scripts/world/event_director.gd")
+	wp.build_routes()
+	for k in wp.routes.size():
+		var r: Array = wp.routes[k]
+		var cv := _node(Node3D, "Caravan%d" % k, director, "res://scripts/world/caravan.gd")
+		cv.set("route", r[1])
+		cv.set("route_name", r[0])
+		cv.set("start_at", [0.15, 0.55, 0.35, 0.8][k % 4])
 	_bake_world_map()
 	_save(places_root, PLACES_SCENE)
 	_save(caves_root, CAVES_SCENE)
@@ -658,12 +782,21 @@ func _bake_world_map() -> void:
 			var f: float = wg.n_forest.get_noise_2d(x, z)
 			var col := Color(0.46, 0.55, 0.3).lerp(Color(0.55, 0.58, 0.34), wg.n_hills.get_noise_2d(x * 3.0, z * 3.0) * 0.5 + 0.5)
 			var d := maxf(absf(x), absf(z)) - WorldGen.FLAT
+			var bu: Vector2 = wg.biome_uv(x, z, h)
 			if f > -0.12 + (0.25 if d < 0 else 0.0) and d > -34.0 and nrm.y > 0.8 and h < 112.0 + f * 30.0 \
-					and not wg._cleared(x, z, 2.0):
+					and not wg._cleared(x, z, 2.0) and bu.x < 0.2:
 				col = Color(0.2, 0.33, 0.17).lerp(Color(0.15, 0.26, 0.14), clampf(f, 0.0, 1.0))
 			var slope := 1.0 - nrm.y
 			col = col.lerp(Color(0.48, 0.46, 0.42), clampf((slope - 0.3) / 0.18, 0.0, 1.0))
 			col = col.lerp(Color(0.92, 0.93, 0.95), clampf((h - 110.0) / 25.0, 0.0, 1.0) * clampf((0.6 - slope) / 0.3, 0.0, 1.0))
+			col = col.lerp(Color(0.8, 0.66, 0.46), bu.x)
+			col = col.lerp(Color(0.3, 0.34, 0.2), bu.y * 0.6)
+			var slv: float = wg.still_water_level(x, z)
+			if not is_nan(slv) and h < slv:
+				col = Color(0.14, 0.3, 0.42).lerp(Color(0.3, 0.46, 0.5), clampf((h - slv + 3.0) / 3.0, 0.0, 1.0))
+				if bu.y > 0.3:
+					col = Color(0.22, 0.3, 0.24)
+				shade = 1.0
 			var rd: float = wg.river_dist(x, z)
 			var rw: float = wg.river_half_width(x)
 			if rd < rw:
@@ -756,6 +889,9 @@ func _setup_world_gen() -> void:
 	world.add_child(wg.build_bushes())
 	world.add_child(wg.build_river())
 	world.add_child(wg.build_shore())
+	world.add_child(wg.build_still_water())
+	world.add_child(wg.build_biome_props())
+	wg.bake_runtime_maps()
 	_save(world, WORLD_SCENE)
 
 
@@ -962,6 +1098,7 @@ const PRICES := {
 	"backpack": 30, "jacket": 25, "leather_armor": 65, "chainmail": 150,
 	"sword": 40, "steel_sword": 115, "shield": 35, "iron_shield": 95, "bow": 45, "war_bow": 125, "arrow": 1,
 	"axe": 30, "firewood": 1, "coin": 1,
+	"mead": 5, "stew": 7, "venison": 6, "deer_hide": 16, "wolf_pelt": 26, "lore_note": 0,
 }
 
 
@@ -994,6 +1131,19 @@ func _build_items() -> bool:
 		_item("meat_pie", "Torta de carne", "Torta de massa grossa recheada de carne e cebola. Refeição de verdade.",
 			C.FOOD, 0.5, 3, W.CYLINDER, Vector3(0.2, 0.06, 0.2), Color(0.7, 0.45, 0.2),
 			{"use_verb": "Comer", "restore_food": 55.0, "restore_health": 8.0}),
+		_item("mead", "Hidromel", "Vinho de mel da taverna. Esquenta o corpo e devolve o fôlego.",
+			C.FOOD, 0.6, 3, W.CYLINDER, Vector3(0.09, 0.22, 0.09), Color(0.75, 0.55, 0.2),
+			{"use_verb": "Beber", "restore_water": 30.0, "restore_stamina": 35.0}),
+		_item("stew", "Ensopado", "Tigela de ensopado quente de carne e raízes. A melhor refeição da estrada.",
+			C.FOOD, 0.6, 3, W.CYLINDER, Vector3(0.18, 0.08, 0.18), Color(0.55, 0.3, 0.15),
+			{"use_verb": "Comer", "restore_food": 60.0, "restore_health": 12.0}),
+		_item("venison", "Carne de caça", "Carne de cervo. Enche a barriga; vende bem nas vilas.",
+			C.FOOD, 0.8, 5, W.BOX, Vector3(0.2, 0.08, 0.14), Color(0.55, 0.18, 0.15),
+			{"use_verb": "Comer", "restore_food": 32.0}),
+		_item("deer_hide", "Pele de cervo", "Couro cru de cervo. O alfaiate paga bem.",
+			C.MISC, 1.5, 5, W.BOX, Vector3(0.4, 0.04, 0.3), Color(0.55, 0.38, 0.22)),
+		_item("wolf_pelt", "Pele de lobo", "Pelagem grossa de lobo. Troféu de caçador; vale bom dinheiro.",
+			C.MISC, 1.8, 5, W.BOX, Vector3(0.45, 0.05, 0.3), Color(0.45, 0.44, 0.42)),
 		_item("coin", "Moedas", "Moedas de prata de Valdoria. Compram comida, roupas e armas nas vilas.",
 			C.MISC, 0.0, 9999, W.CYLINDER, Vector3(0.1, 0.035, 0.1), Color(0.86, 0.7, 0.3)),
 		_item("leather_armor", "Armadura de couro", "Couro fervido e rebitado sobre o gibão. Segura um quarto do dano.",
@@ -1102,7 +1252,7 @@ func _build_dragon() -> Node:
 
 
 ## Acampamento de bandidos: fogueira, duas barracas de lona, toras para sentar e um baú.
-func _build_camp(root: Node, spot: Vector3, node_name: String) -> void:
+func _build_camp(root: Node, spot: Vector3, node_name: String) -> Node3D:
 	var camp := _node(Node3D, node_name, root, "res://scripts/ai/bandit_camp.gd") as Node3D
 	camp.position = spot
 	if spot != CAMP_SPOT:
@@ -1137,6 +1287,7 @@ func _build_camp(root: Node, spot: Vector3, node_name: String) -> void:
 		(_node(CollisionShape3D, "Shape", body) as CollisionShape3D).shape = bs
 	_block(camp, "Crate", Vector3(0.9, 0.6, 0.6), Vector3(4.6, 0.3, 0.8), dark, LAYER_WORLD, Vector3(0, 20, 0))
 	_block(camp, "Barrel", Vector3(0.55, 0.85, 0.55), Vector3(-4.6, 0.42, 1.2), dark)
+	return camp
 
 
 func _build_loot(root: Node) -> void:

@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/deer_hide.svg" id="1_20ddu"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_2t4rd"]
+
+[resource]
+script = ExtResource("2_2t4rd")
+id = &"deer_hide"
+display_name = "Pele de cervo"
+description = "Couro cru de cervo. O alfaiate paga bem."
+icon = ExtResource("1_20ddu")
+weight = 1.5
+max_stack = 5
+price = 16
+world_size = Vector3(0.4, 0.04, 0.3)
+world_color = Color(0.55, 0.38, 0.22, 1)

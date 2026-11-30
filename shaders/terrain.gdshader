@@ -11,21 +11,67 @@ uniform sampler2D rock_albedo : source_color, filter_linear_mipmap_anisotropic, 
 uniform sampler2D rock_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D snow_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform sampler2D macro_noise : filter_linear_mipmap, repeat_enable;
+uniform sampler2D sand_albedo : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D sand_normal : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
 uniform float grass_scale = 0.22;
 uniform float rock_scale = 0.07;
 uniform float snow_line = 118.0;
 // 0 = celular fraco (poucas leituras de textura, sem relevo), 1 = médio, 2 = completo
 global uniform float gfx_detail;
+// clima: chão molhado de chuva e neve que desce a montanha no tempo frio
+global uniform float wetness;
+global uniform float snow_cover;
 
 varying vec3 wpos;
 varying vec3 wnorm;
 // margem do rio (cor de vértice): r = cascalho/lama, g = molhado, b = debaixo d'água
 varying vec3 shore;
+// biomas (UV2): x = areia (deserto/praia), y = pântano
+varying vec2 biome;
 
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	wnorm = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	shore = COLOR.rgb;
+	biome = UV2;
+}
+
+// Areia do deserto/praia e lama com musgo do pântano por cima da cor de campo.
+vec3 apply_biome(vec3 col, inout vec3 nrm_map, inout float rough, float rock_k, bool full) {
+	if (biome.x > 0.003) {
+		vec3 sa = texture(sand_albedo, wpos.xz * 0.12).rgb;
+		if (full) {
+			sa = mix(sa, texture(sand_albedo, wpos.xz * 0.031 + vec2(0.4, 0.1)).rgb, 0.4);
+			nrm_map = mix(nrm_map, texture(sand_normal, wpos.xz * 0.12).rgb, biome.x * (1.0 - rock_k));
+		}
+		// rocha do deserto puxa para o ocre/vermelho
+		vec3 warm = col * vec3(1.18, 0.9, 0.68);
+		col = mix(col, mix(sa, warm, rock_k), biome.x);
+	}
+	if (biome.y > 0.003) {
+		float m = texture(macro_noise, wpos.xz * 0.04).r;
+		vec3 mud = texture(dirt_albedo, wpos.xz * 0.28).rgb * vec3(0.45, 0.42, 0.32);
+		vec3 moss = col * vec3(0.62, 0.72, 0.5);
+		col = mix(col, mix(mud, moss, smoothstep(0.35, 0.65, m)), biome.y * 0.85 * (1.0 - rock_k));
+		rough = mix(rough, 0.6, biome.y * 0.6);
+	}
+	return col;
+}
+
+// Chuva: tudo mais escuro e brilhante (menos a areia, que bebe a água); neve fria desce.
+vec3 apply_weather(vec3 col, inout float rough, float slope) {
+	if (wetness > 0.01) {
+		float k = wetness * (1.0 - biome.x * 0.7);
+		col *= 1.0 - 0.32 * k;
+		rough = mix(rough, 0.28, k * 0.8);
+	}
+	if (snow_cover > 0.01) {
+		float sk = smoothstep(snow_line - 60.0 * snow_cover - 15.0, snow_line - 60.0 * snow_cover, wpos.y)
+			* smoothstep(0.7, 0.4, slope) * (1.0 - biome.x);
+		col = mix(col, vec3(0.88, 0.9, 0.94), sk * snow_cover);
+		rough = mix(rough, 0.6, sk * snow_cover);
+	}
+	return col;
 }
 
 // Luz dançando no fundo do rio (cáusticas): duas redes de ondas que se cruzam.
@@ -77,7 +123,9 @@ void fragment() {
 		float lsnow = smoothstep(snow_line - 18.0 + lm * 30.0, snow_line + lm * 30.0, wpos.y) * smoothstep(0.75, 0.45, lslope);
 		float lrough = 0.95;
 		vec3 dummy = vec3(0.5, 0.5, 1.0);
-		ALBEDO = apply_shore(mix(lc, vec3(0.92, 0.94, 0.97), lsnow), lrough, dummy, false);
+		lc = apply_biome(mix(lc, vec3(0.92, 0.94, 0.97), lsnow), dummy, lrough, lrock, false);
+		lc = apply_weather(lc, lrough, lslope);
+		ALBEDO = apply_shore(lc, lrough, dummy, false);
 		ROUGHNESS = lrough;
 		SPECULAR = 0.2;
 	} else {
@@ -86,9 +134,8 @@ void fragment() {
 	float dist = length(VERTEX);
 	// dois tamanhos da mesma textura (esconde a repetição de longe)
 	vec3 g = texture(grass_albedo, uv).rgb;
-	if (gfx_detail > 1.5) {
-		g = mix(g, texture(grass_albedo, uv * 0.29 + vec2(0.3, 0.7)).rgb, 0.35 + 0.4 * smoothstep(20.0, 120.0, dist));
-	}
+	// segunda escala (esconde a repetição da textura); no Médio também
+	g = mix(g, texture(grass_albedo, uv * 0.29 + vec2(0.3, 0.7)).rgb, 0.45 + 0.35 * smoothstep(20.0, 120.0, dist));
 	g *= mix(0.78, 1.15, m) * mix(vec3(1.0), vec3(1.12, 1.05, 0.8), smoothstep(0.55, 0.85, m2) * 0.5);
 	vec3 d = texture(dirt_albedo, uv * 1.25).rgb;
 	vec3 gn = texture(grass_normal, uv).rgb;
@@ -115,6 +162,8 @@ void fragment() {
 		nrm = mix(nrm, vec3(0.5, 0.5, 1.0), snow_k * 0.8);
 	}
 	float rough = mix(0.95, 0.55, snow_k);
+	col = apply_biome(col, nrm, rough, rock_k, true);
+	col = apply_weather(col, rough, slope);
 	col = apply_shore(col, rough, nrm, true);
 	ALBEDO = col;
 	NORMAL_MAP = nrm;

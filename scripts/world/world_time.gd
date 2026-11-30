@@ -1,0 +1,479 @@
+class_name WorldTime
+extends Node3D
+## Relógio do mundo e clima.
+## - Dia de 24 min (1 min real = 1 h no jogo). O sol nasce ~5h30 e se põe ~18h30; no nascer e
+##   no pôr o céu e a luz ficam alaranjados; de noite a luz principal vira a lua (azulada,
+##   fraca), aparecem estrelas e as janelas/lampiões das vilas acendem.
+## - Clima muda de tempos em tempos conforme a região onde o jogador está:
+##   limpo, nublado, chuva, tempestade (raios e trovões), neblina, ventania, tempestade de areia
+##   (deserto); chuva vira neve nas montanhas. O chão molha/seca devagar, a neve desce o morro,
+##   o vento sacode árvores e grama (variáveis globais dos shaders).
+## Leve: o céu é recalculado só a cada ~1,5 s; partículas presas à câmera, poucas no Baixo.
+
+signal weather_changed(kind: String)
+
+enum W { CLEAR, CLOUDY, RAIN, STORM, FOG, WINDY, SANDSTORM }
+const NAMES := ["limpo", "nublado", "chuva", "tempestade", "neblina", "ventania", "tempestade de areia"]
+const NOTICES := ["O céu abriu", "O céu fechou", "Começou a chover", "Tempestade chegando!", "A neblina baixou",
+	"O vento apertou", "Tempestade de areia!"]
+
+static var instance: WorldTime
+
+@export var day_minutes := 24.0
+@export var start_hour := 8.5
+
+var hour := 8.5
+var day := 1
+var weather := W.CLEAR
+## Intensidades atuais (vão até o alvo devagar)
+var rain := 0.0
+var storm := 0.0
+var fog := 0.0
+var wind := 0.0
+var sand := 0.0
+var cloud := 0.25
+var wetness := 0.0
+var snow := 0.0
+var night := 0.0
+var frozen := false          # testes/capturas: para o relógio
+
+var _target := {}
+var _next_change := 0.0
+var _sky_tick := 0.0
+var _sun: DirectionalLight3D
+var _env: Environment
+var _sky_mat: ShaderMaterial
+var _precip: CPUParticles3D
+var _snowfx: CPUParticles3D
+var _sandfx: CPUParticles3D
+var _leaves: CPUParticles3D
+var _mist: CPUParticles3D
+var _rain_snd: AudioStreamPlayer
+var _wind_snd: AudioStreamPlayer
+var _flash := 0.0
+var _bolt_timer := 8.0
+var _bolt: MeshInstance3D
+var _lamp_tick := 0.0
+var _player: Node3D
+var _base_fog := 0.0024
+
+
+func _ready() -> void:
+	instance = self
+	add_to_group("world_time")
+	hour = start_hour
+	var root := get_parent()
+	_sun = root.get_node_or_null("Sun") as DirectionalLight3D
+	var we := root.get_node_or_null("WorldEnvironment") as WorldEnvironment
+	if we:
+		_env = we.environment
+		_base_fog = _env.fog_density
+		if _env.sky:
+			_sky_mat = _env.sky.sky_material as ShaderMaterial
+	_target = {"rain": 0.0, "storm": 0.0, "fog": 0.0, "wind": 0.0, "sand": 0.0, "cloud": 0.25}
+	_next_change = randf_range(2.5, 5.0)
+	_build_fx()
+	_apply_light(0.0, true)
+
+
+func _exit_tree() -> void:
+	if instance == self:
+		instance = null
+
+
+## 0..24
+func time_of_day() -> float:
+	return hour
+
+
+func is_night() -> bool:
+	return night > 0.5
+
+
+func clock_text() -> String:
+	return "Dia %d · %02d:%02d" % [day, int(hour), int(fmod(hour, 1.0) * 60.0)]
+
+
+func weather_name() -> String:
+	if weather == W.RAIN and snow > 0.5:
+		return "neve"
+	return NAMES[weather]
+
+
+## Muda o clima já (testes, eventos). kind = índice de W.
+func set_weather(kind: int, instant := false) -> void:
+	weather = kind
+	match kind:
+		W.CLEAR:
+			_target = {"rain": 0.0, "storm": 0.0, "fog": 0.0, "wind": 0.15, "sand": 0.0, "cloud": 0.22}
+		W.CLOUDY:
+			_target = {"rain": 0.0, "storm": 0.0, "fog": 0.1, "wind": 0.3, "sand": 0.0, "cloud": 0.72}
+		W.RAIN:
+			_target = {"rain": 0.55, "storm": 0.25, "fog": 0.25, "wind": 0.35, "sand": 0.0, "cloud": 0.9}
+		W.STORM:
+			_target = {"rain": 1.0, "storm": 1.0, "fog": 0.35, "wind": 0.9, "sand": 0.0, "cloud": 0.97}
+		W.FOG:
+			_target = {"rain": 0.0, "storm": 0.0, "fog": 1.0, "wind": 0.05, "sand": 0.0, "cloud": 0.6}
+		W.WINDY:
+			_target = {"rain": 0.0, "storm": 0.0, "fog": 0.05, "wind": 1.0, "sand": 0.0, "cloud": 0.5}
+		W.SANDSTORM:
+			_target = {"rain": 0.0, "storm": 0.0, "fog": 0.0, "wind": 1.0, "sand": 1.0, "cloud": 0.55}
+	if instant:
+		rain = _target["rain"]
+		storm = _target["storm"]
+		fog = _target["fog"]
+		wind = _target["wind"]
+		sand = _target["sand"]
+		cloud = _target["cloud"]
+	weather_changed.emit(NAMES[kind])
+
+
+func _pick_weather() -> void:
+	var region := "plains"
+	if _player:
+		region = Biomes.region(_player.global_position)
+	var table: Array = {
+		"plains": [[W.CLEAR, 40], [W.CLOUDY, 20], [W.RAIN, 16], [W.STORM, 8], [W.FOG, 9], [W.WINDY, 7]],
+		"mountain": [[W.CLEAR, 30], [W.CLOUDY, 20], [W.RAIN, 22], [W.STORM, 8], [W.FOG, 10], [W.WINDY, 10]],
+		"swamp": [[W.CLEAR, 15], [W.CLOUDY, 20], [W.RAIN, 22], [W.STORM, 6], [W.FOG, 37]],
+		"coast": [[W.CLEAR, 35], [W.CLOUDY, 20], [W.RAIN, 15], [W.STORM, 12], [W.FOG, 8], [W.WINDY, 10]],
+		"desert": [[W.CLEAR, 55], [W.WINDY, 18], [W.SANDSTORM, 22], [W.CLOUDY, 5]],
+	}[region]
+	var total := 0
+	for e in table:
+		total += int(e[1])
+	var r := randi_range(1, total)
+	for e in table:
+		r -= int(e[1])
+		if r <= 0:
+			if int(e[0]) != weather:
+				set_weather(int(e[0]))
+				Events.notify.emit(NOTICES[int(e[0])] if not (int(e[0]) == W.RAIN and snow > 0.5) else "Começou a nevar")
+			break
+
+
+func _process(delta: float) -> void:
+	if _player == null:
+		_player = get_tree().get_first_node_in_group("player") as Node3D
+	if not frozen:
+		hour += delta * 24.0 / (day_minutes * 60.0)
+		if hour >= 24.0:
+			hour -= 24.0
+			day += 1
+		_next_change -= delta * 24.0 / (day_minutes * 60.0)
+		if _next_change <= 0.0:
+			_next_change = randf_range(3.0, 8.0)
+			_pick_weather()
+	# intensidades indo para o alvo (uns 20 s de transição)
+	var k := 1.0 - exp(-delta * 0.12)
+	rain = lerpf(rain, _target["rain"], k)
+	storm = lerpf(storm, _target["storm"], k)
+	fog = lerpf(fog, _target["fog"], k)
+	wind = lerpf(wind, _target["wind"], k)
+	sand = lerpf(sand, _target["sand"], k)
+	cloud = lerpf(cloud, _target["cloud"], k)
+	# fora do deserto não há areia voando; no deserto não chove
+	var in_desert := _player != null and Biomes.desert(_player.global_position) > 0.4
+	var sand_k := sand if in_desert else 0.0
+	var high := _player != null and _player.global_position.y > 95.0
+	var target_snow := 1.0 if (rain > 0.1 and high) else 0.0
+	snow = move_toward(snow, target_snow, delta * 0.05)
+	wetness = move_toward(wetness, rain * (0.0 if in_desert else 1.0), delta * (0.02 if rain > wetness else 0.006))
+	RenderingServer.global_shader_parameter_set("wetness", wetness)
+	RenderingServer.global_shader_parameter_set("snow_cover", maxf(snow, 0.0) * 0.8)
+	RenderingServer.global_shader_parameter_set("weather_wind", wind)
+	RenderingServer.global_shader_parameter_set("night", night)
+	_update_fx(delta, in_desert, high, sand_k)
+	_lightning(delta)
+	_sky_tick -= delta
+	_apply_light(delta, _sky_tick <= 0.0)
+	if _sky_tick <= 0.0:
+		_sky_tick = 1.5
+	_lamp_tick -= delta
+	if _lamp_tick <= 0.0:
+		_lamp_tick = 1.0
+		_update_lamps()
+
+
+## Sol/lua, cor da luz, céu, névoa e luz ambiente conforme a hora e o clima.
+func _apply_light(_delta: float, update_sky: bool) -> void:
+	# altura do sol: -1 (meia-noite) .. 1 (meio-dia)
+	var sun_h := sin((hour - 6.0) / 12.0 * PI)
+	night = clampf(smoothstep(0.05, -0.18, sun_h), 0.0, 1.0)
+	var twilight := clampf(1.0 - absf(sun_h) / 0.32, 0.0, 1.0)
+	var overcast := clampf((cloud - 0.4) / 0.55, 0.0, 1.0)
+	if _sun:
+		var day_light := sun_h > -0.08
+		var elev: float
+		var az: float
+		if day_light:
+			elev = rad_to_deg(asin(clampf(sun_h, -0.1, 1.0))) * 0.9
+			az = lerpf(-100.0, 100.0, clampf((hour - 5.5) / 13.0, 0.0, 1.0))
+		else:
+			# lua cruzando o céu de noite
+			var mh := sin((hour - 18.0 + (24.0 if hour < 6.0 else 0.0)) / 12.0 * PI)
+			elev = 20.0 + 45.0 * maxf(mh, 0.0)
+			az = lerpf(-80.0, 80.0, clampf((hour - 18.0 + (24.0 if hour < 6.0 else 0.0)) / 12.0, 0.0, 1.0))
+		_sun.rotation_degrees = Vector3(-maxf(elev, 4.0), az - 35.0, 0.0)
+		var day_col := Color(1.0, 0.94, 0.84).lerp(Color(1.0, 0.62, 0.36), twilight * (1.0 - night))
+		var col := day_col.lerp(Color(0.55, 0.65, 0.95), night)
+		var energy := lerpf(1.45, 0.22, night) * lerpf(1.0, 0.75, twilight * (1.0 - night))
+		energy *= 1.0 - overcast * 0.55 - fog * 0.2
+		energy += _flash * 2.5
+		_sun.light_color = col.lerp(Color(0.85, 0.9, 1.0), _flash)
+		_sun.light_energy = maxf(energy, 0.08)
+	if _env:
+		var amb := lerpf(0.85, 0.22, night) * (1.0 - overcast * 0.25) + _flash * 0.8
+		_env.ambient_light_energy = amb
+		var fog_day := Color(0.66, 0.72, 0.8).lerp(Color(0.92, 0.66, 0.5), twilight * 0.6 * (1.0 - night))
+		var fog_col := fog_day.lerp(Color(0.08, 0.1, 0.16), night)
+		fog_col = fog_col.lerp(Color(0.55, 0.58, 0.6), overcast * 0.5 * (1.0 - night))
+		var in_desert := _player != null and Biomes.desert(_player.global_position) > 0.4
+		var sand_k := sand if in_desert else 0.0
+		fog_col = fog_col.lerp(Color(0.78, 0.6, 0.4), sand_k * 0.85)
+		_env.fog_light_color = fog_col
+		var swamp_mist := 0.0
+		if _player:
+			swamp_mist = Biomes.swamp(_player.global_position) * 0.6
+		var density := _base_fog * (1.0 + fog * 3.2 + rain * 1.2 + storm * 1.0 + swamp_mist * 1.6) + sand_k * 0.016
+		_env.fog_density = density
+	if update_sky and _sky_mat:
+		var zen := Color(0.24, 0.39, 0.62).lerp(Color(0.02, 0.035, 0.08), night)
+		var hor := Color(0.68, 0.74, 0.8).lerp(Color(0.08, 0.1, 0.17), night)
+		zen = zen.lerp(Color(0.38, 0.4, 0.44), overcast * 0.7 * (1.0 - night))
+		hor = hor.lerp(Color(0.6, 0.62, 0.64), overcast * 0.6 * (1.0 - night))
+		_sky_mat.set_shader_parameter("zenith", zen)
+		_sky_mat.set_shader_parameter("horizon", hor)
+		_sky_mat.set_shader_parameter("night", night)
+		_sky_mat.set_shader_parameter("sunset", twilight * (1.0 - overcast * 0.7))
+		_sky_mat.set_shader_parameter("storm", clampf(storm * 0.8 + overcast * 0.3, 0.0, 1.0))
+		_sky_mat.set_shader_parameter("cloud_cover", clampf(cloud, 0.1, 0.95))
+		_sky_mat.set_shader_parameter("cloud_lit", Color(1.0, 0.97, 0.92).lerp(Color(0.12, 0.13, 0.17), night))
+		_sky_mat.set_shader_parameter("cloud_dark", Color(0.52, 0.56, 0.62).lerp(Color(0.05, 0.06, 0.08), night).darkened(storm * 0.4))
+		_sky_mat.set_shader_parameter("cloud_shift", fmod(hour * 0.03 + day * 0.7, 10.0))
+		_sky_mat.set_shader_parameter("flash", _flash)
+
+
+# ---------------------------------------------------------------- partículas e som
+
+func _drop_material(color: Color, billboard_y: bool) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y if billboard_y else BaseMaterial3D.BILLBOARD_PARTICLES
+	m.albedo_color = color
+	m.vertex_color_use_as_albedo = true
+	m.disable_receive_shadows = true
+	var tex := GradientTexture2D.new()
+	tex.fill = GradientTexture2D.FILL_RADIAL
+	tex.fill_from = Vector2(0.5, 0.5)
+	tex.fill_to = Vector2(0.5, 0.0) if not billboard_y else Vector2(0.0, 0.5)
+	var g := Gradient.new()
+	g.set_color(0, Color(1, 1, 1, 1))
+	g.set_color(1, Color(1, 1, 1, 0))
+	tex.gradient = g
+	m.albedo_texture = tex
+	return m
+
+
+func _emitter(mesh_size: Vector2, mat: Material, amount: int, life: float, box: Vector3) -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	var q := QuadMesh.new()
+	q.size = mesh_size
+	q.material = mat
+	p.mesh = q
+	p.amount = amount
+	p.lifetime = life
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	p.emission_box_extents = box
+	p.local_coords = false
+	p.emitting = false
+	add_child(p)
+	return p
+
+
+func _build_fx() -> void:
+	var q: int = GameSettings.quality
+	var scale: float = [0.35, 0.65, 1.0][q]
+	_precip = _emitter(Vector2(0.02, 0.7), _drop_material(Color(0.75, 0.8, 0.88, 0.45), true), int(900 * scale), 0.9,
+		Vector3(16, 1, 16))
+	_precip.direction = Vector3(0, -1, 0)
+	_precip.spread = 4.0
+	_precip.initial_velocity_min = 13.0
+	_precip.initial_velocity_max = 16.0
+	_precip.gravity = Vector3.ZERO
+	_snowfx = _emitter(Vector2(0.06, 0.06), _drop_material(Color(1, 1, 1, 0.9), false), int(700 * scale), 6.0,
+		Vector3(18, 1, 18))
+	_snowfx.direction = Vector3(0.3, -1, 0.1)
+	_snowfx.spread = 25.0
+	_snowfx.initial_velocity_min = 1.2
+	_snowfx.initial_velocity_max = 2.0
+	_snowfx.gravity = Vector3.ZERO
+	_sandfx = _emitter(Vector2(3.5, 3.5), _drop_material(Color(0.85, 0.66, 0.42, 0.16), false), int(120 * scale), 3.0,
+		Vector3(22, 2.5, 22))
+	_sandfx.direction = Vector3(1, 0.05, 0.3)
+	_sandfx.spread = 12.0
+	_sandfx.initial_velocity_min = 9.0
+	_sandfx.initial_velocity_max = 15.0
+	_sandfx.gravity = Vector3.ZERO
+	_sandfx.scale_amount_min = 0.6
+	_sandfx.scale_amount_max = 2.0
+	_leaves = _emitter(Vector2(0.1, 0.07), _drop_material(Color(0.42, 0.36, 0.14, 0.95), false), int(60 * scale), 4.0,
+		Vector3(14, 4, 14))
+	_leaves.direction = Vector3(1, 0.2, 0.4)
+	_leaves.spread = 35.0
+	_leaves.initial_velocity_min = 4.0
+	_leaves.initial_velocity_max = 8.0
+	_leaves.gravity = Vector3(0, -0.8, 0)
+	_leaves.angular_velocity_min = -360.0
+	_leaves.angular_velocity_max = 360.0
+	# bancos de névoa rente ao chão (neblina, pântano, amanhecer)
+	_mist = _emitter(Vector2(12, 7), _drop_material(Color(0.85, 0.88, 0.9, 0.07), false), int(28 * scale) + 6, 14.0,
+		Vector3(40, 1.2, 40))
+	_mist.direction = Vector3(1, 0, 0.2)
+	_mist.spread = 40.0
+	_mist.initial_velocity_min = 0.3
+	_mist.initial_velocity_max = 0.9
+	_mist.gravity = Vector3.ZERO
+	var fade := Gradient.new()
+	fade.set_color(0, Color(1, 1, 1, 0))
+	fade.add_point(0.25, Color(1, 1, 1, 1))
+	fade.add_point(0.75, Color(1, 1, 1, 1))
+	fade.set_color(1, Color(1, 1, 1, 0))
+	_mist.color_ramp = fade
+	_sandfx.color_ramp = fade
+	_rain_snd = AudioStreamPlayer.new()
+	_rain_snd.stream = Biomes.loop_stream("rain_heavy_loop")
+	_rain_snd.volume_db = -60.0
+	add_child(_rain_snd)
+	_wind_snd = AudioStreamPlayer.new()
+	_wind_snd.stream = Biomes.loop_stream("wind_strong_loop")
+	_wind_snd.volume_db = -60.0
+	add_child(_wind_snd)
+	_bolt = MeshInstance3D.new()
+	_bolt.name = "Bolt"
+	_bolt.visible = false
+	var bm := StandardMaterial3D.new()
+	bm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	bm.albedo_color = Color(0.85, 0.9, 1.0)
+	bm.emission_enabled = true
+	bm.emission = Color(0.8, 0.88, 1.0)
+	bm.emission_energy_multiplier = 6.0
+	bm.cull_mode = BaseMaterial3D.CULL_DISABLED
+	_bolt.material_override = bm
+	add_child(_bolt)
+
+
+func _update_fx(delta: float, in_desert: bool, _high: bool, sand_k: float) -> void:
+	var cam := get_viewport().get_camera_3d()
+	if cam == null:
+		return
+	var cp := cam.global_position
+	var indoor := _player != null and _player.global_position.y < -50.0   # dentro de caverna
+	var r := 0.0 if (indoor or in_desert) else rain
+	_precip.global_position = cp + Vector3(0, 9, 0) + cam.global_basis.z * -6.0
+	_precip.emitting = r * (1.0 - snow) > 0.05
+	_precip.direction = Vector3(wind * 0.25, -1, 0.05).normalized()
+	_snowfx.global_position = cp + Vector3(0, 7, 0) + cam.global_basis.z * -6.0
+	_snowfx.emitting = r * snow > 0.05
+	_sandfx.global_position = cp + Vector3(-10, 0.5, 0)
+	_sandfx.emitting = sand_k > 0.15 and not indoor
+	var forest_wind := wind > 0.6 and not in_desert and not indoor
+	_leaves.global_position = cp + Vector3(-6, 1, 0)
+	_leaves.emitting = forest_wind
+	var mist_k := 0.0
+	if _player and not indoor:
+		mist_k = maxf(fog, Biomes.swamp(_player.global_position))
+		var dawn := clampf(1.0 - absf(hour - 6.3) / 1.2, 0.0, 1.0)
+		mist_k = maxf(mist_k, dawn * 0.7)
+	_mist.global_position = Vector3(cp.x, (_player.global_position.y if _player else cp.y) + 0.6, cp.z)
+	_mist.emitting = mist_k > 0.3
+	# sons
+	var rain_db := linear_to_db(maxf(r * (1.0 - snow * 0.8), 0.0001)) - 4.0
+	_rain_snd.volume_db = lerpf(_rain_snd.volume_db, rain_db, 1.0 - exp(-delta * 2.0))
+	if not _rain_snd.playing and rain_db > -50.0:
+		_rain_snd.play()
+	var w := 0.0 if indoor else maxf(wind - 0.35, 0.0) / 0.65
+	if _player and _player.global_position.y > 80.0 and not indoor:
+		w = maxf(w, 0.45)   # vento no alto da montanha
+	var wind_db := linear_to_db(maxf(w, 0.0001)) - 6.0
+	_wind_snd.volume_db = lerpf(_wind_snd.volume_db, wind_db, 1.0 - exp(-delta * 1.5))
+	if not _wind_snd.playing and wind_db > -50.0:
+		_wind_snd.play()
+
+
+## Raios na tempestade: clarão no céu e na luz, um risco de luz ao longe e o trovão depois
+## (mais demorado quanto mais longe).
+func _lightning(delta: float) -> void:
+	_flash = maxf(_flash - delta * 5.0, 0.0)
+	if _bolt.visible and _flash < 0.2:
+		_bolt.visible = false
+	if storm < 0.6 or (_player and _player.global_position.y < -50.0):
+		return
+	_bolt_timer -= delta
+	if _bolt_timer > 0.0:
+		return
+	_bolt_timer = randf_range(7.0, 22.0)
+	strike()
+
+
+func strike() -> void:
+	_flash = 1.0
+	var cam := get_viewport().get_camera_3d()
+	var dist := randf_range(250.0, 650.0)
+	if cam:
+		var a := randf() * TAU
+		var base := cam.global_position + Vector3(cos(a), 0, sin(a)) * dist
+		_bolt.mesh = _bolt_mesh(base, base + Vector3(randf_range(-40, 40), 260, randf_range(-40, 40)))
+		_bolt.visible = true
+	get_tree().create_timer(0.12, false).timeout.connect(func() -> void: _flash = 0.8)
+	var delay := dist / 343.0
+	get_tree().create_timer(delay, false).timeout.connect(func() -> void:
+		Sfx.play_2d(StringName("thunder_%d" % randi_range(0, 2)), linear_to_db(clampf(500.0 / dist, 0.4, 1.0)) - 2.0))
+	_sky_tick = 0.0
+
+
+func _bolt_mesh(a: Vector3, b: Vector3) -> ArrayMesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var pts := [a]
+	var n := 14
+	for i in range(1, n):
+		var t := float(i) / n
+		pts.append(a.lerp(b, t) + Vector3(randf_range(-8, 8), 0, randf_range(-8, 8)))
+	pts.append(b)
+	var cam := get_viewport().get_camera_3d()
+	for i in pts.size() - 1:
+		var p0: Vector3 = pts[i]
+		var p1: Vector3 = pts[i + 1]
+		var side := (p1 - p0).cross((cam.global_position - p0) if cam else Vector3.FORWARD).normalized() * 0.9
+		for v in [p0 - side, p0 + side, p1 + side, p0 - side, p1 + side, p1 - side]:
+			st.add_vertex(v)
+	return st.commit()
+
+
+# ---------------------------------------------------------------- luzes da noite
+
+## Lampiões e tochas das vilas: a chama sempre aparece de noite; luz de verdade só nos mais
+## perto do jogador (no máximo 6 acesas: no celular cada luz custa).
+func _update_lamps() -> void:
+	var lamps := get_tree().get_nodes_in_group("night_lamps")
+	if lamps.is_empty():
+		return
+	var on := night > 0.35 or storm > 0.7
+	var p := _player.global_position if _player else Vector3.ZERO
+	var near: Array = []
+	for l in lamps:
+		var n3 := l as Node3D
+		var d := n3.global_position.distance_squared_to(p)
+		if on and d < 70.0 * 70.0:
+			near.append([d, n3])
+		n3.set("lit", on)
+		var light := n3.get_node_or_null("Light") as OmniLight3D
+		if light:
+			light.visible = false
+	near.sort_custom(func(a: Array, b: Array) -> bool: return a[0] < b[0])
+	for i in mini(near.size(), 6):
+		var light := (near[i][1] as Node3D).get_node_or_null("Light") as OmniLight3D
+		if light:
+			light.visible = true

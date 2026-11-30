@@ -1,0 +1,16 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/textures/world/bark_albedo.png" id="1_gn8yf"]
+[ext_resource type="Texture2D" path="res://assets/textures/world/bark_normal.png" id="2_qfs5w"]
+
+[resource]
+albedo_color = Color(0.72, 0.7, 0.66, 1)
+albedo_texture = ExtResource("1_gn8yf")
+roughness = 0.95
+normal_enabled = true
+normal_texture = ExtResource("2_qfs5w")
+uv1_scale = Vector3(0.8333333, 0.8333333, 0.8333333)
+uv1_triplanar = true
+uv1_triplanar_sharpness = 4.0
+uv1_world_triplanar = true
+texture_filter = 5

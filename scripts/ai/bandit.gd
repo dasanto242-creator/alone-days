@@ -33,6 +33,9 @@ var awareness := 0.0
 static var _attackers := {}
 
 var _player: PlayerController
+## Luta com guarda/escolta/viajante (eventos do mundo): enquanto não está atrás do jogador.
+var duel: Node3D
+var _duel_t := 0.0
 var _anim: SurvivorAnimator
 var _visual: Node3D
 var _inv := Inventory.new()
@@ -107,6 +110,8 @@ func _physics_process(delta: float) -> void:
 		_anim.set_anim_active(false)
 		return
 	_anim.set_anim_active(true)
+	if duel != null and awareness < 0.5 and _duel_step(delta):
+		return
 	guard = minf(guard + (14.0 if not _blocking else 4.0) * delta, 100.0)
 	_think -= delta
 	if _think <= 0.0:
@@ -543,7 +548,12 @@ func _die() -> void:
 		get_tree().create_timer(1.4, false).timeout.connect(func() -> void:
 			if is_instance_valid(self):
 				ItemPickup.spawn(get_parent(), &"coin", coins, 100.0, global_position + Vector3.UP * 0.5 - _facing() * 0.3))
-	Events.notify.emit("Bandido derrotado")
+	if has_meta("boss"):
+		Events.notify.emit("%s foi derrotado!" % get_meta("boss"))
+		ItemPickup.spawn(get_parent(), &"coin", 120, 100.0, global_position + Vector3.UP * 0.6)
+		ItemPickup.spawn(get_parent(), &"steel_sword", 1, 100.0, global_position + Vector3.UP * 0.6 + _facing())
+	else:
+		Events.notify.emit("Bandido derrotado")
 
 
 func _set_state(s: State) -> void:
@@ -570,3 +580,38 @@ func _avoid(dir: Vector3) -> Vector3:
 		if space.intersect_ray(q2).is_empty():
 			return d2
 	return Vector3.ZERO
+
+
+
+## Duelo com um morador armado (guarda, escolta) ou viajante: vai até ele, golpeia de tempos
+## em tempos. Se o jogador chegar e atacar, a IA normal assume.
+func _duel_step(delta: float) -> bool:
+	if not is_instance_valid(duel) or (duel.has_method("is_dead") and duel.is_dead()):
+		duel = null
+		return false
+	var to := duel.global_position - global_position
+	to.y = 0.0
+	var d := to.length()
+	var desired := Vector3.ZERO
+	if d > 1.9:
+		desired = to.normalized()
+	_duel_t -= delta
+	if d < 2.4 and _duel_t <= 0.0 and state != State.DEAD:
+		_duel_t = randf_range(1.1, 2.0)
+		_anim.play_combat([&"sw_atk1", &"sw_atk2", &"sw_heavy"][randi() % 3])
+		var foe := duel
+		get_tree().create_timer(0.4, false).timeout.connect(func() -> void:
+			if is_instance_valid(self) and state != State.DEAD and is_instance_valid(foe) \
+					and foe.global_position.distance_to(global_position) < 2.7 and foe.has_method("duel_hit"):
+				foe.duel_hit(damage * randf_range(0.6, 1.0), self)
+				Sfx.play_3d(&"sword_hit", foe.global_position + Vector3.UP * 1.1, -3.0))
+	var hv := Vector3(velocity.x, 0, velocity.z).lerp(desired * run_speed * 0.8, 1.0 - exp(-8.0 * delta))
+	velocity.x = hv.x
+	velocity.z = hv.z
+	if not is_on_floor():
+		velocity.y -= _gravity * delta
+	move_and_slide()
+	if d > 0.1:
+		_visual.rotation.y = lerp_angle(_visual.rotation.y, atan2(-to.x, -to.z), 1.0 - exp(-8.0 * delta))
+	_anim.update_pose(Vector2(velocity.x, velocity.z).length(), run_speed, true, false, delta)
+	return true

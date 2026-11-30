@@ -1,0 +1,17 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/foliage.gdshader" id="1_fy3g8"]
+[ext_resource type="Texture2D" path="res://assets/textures/world/leaves.png" id="2_jhdf4"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_fy3g8")
+shader_parameter/albedo_tex = ExtResource("2_jhdf4")
+shader_parameter/tint = Color(1, 1, 0.95, 1)
+shader_parameter/alpha_cut = 0.45
+shader_parameter/wind_strength = 0.45
+shader_parameter/wind_speed = 0.9
+shader_parameter/mode = 1.0
+shader_parameter/tree_height = 9.0
+shader_parameter/translucency = 0.4
+shader_parameter/base_shade = 0.55

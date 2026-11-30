@@ -11,6 +11,13 @@ const BANDIT_SCENE := "res://scenes/characters/bandit.tscn"
 @export var corpse_time := 60.0
 @export var min_player_distance := 30.0
 @export_range(0.0, 1.0) var skill := 0.5
+## Chefe (o primeiro a nascer): vida, escala e nome; 0 = bandido comum. Não renasce.
+@export var boss_health := 0.0
+@export var boss_scale := 1.0
+@export var boss_name := ""
+## Acampamento que some (eventos): não renasce ninguém.
+@export var no_respawn := false
+var _boss_spawned := false
 
 var _scene: PackedScene
 var _mine: Array[Bandit] = []
@@ -24,7 +31,19 @@ func _ready() -> void:
 	_scene = load(BANDIT_SCENE)
 	var points := _points()
 	for i in mini(max_alive, points.size()):
-		_spawn_at(points[i].global_position, skill + (0.15 if i == 0 else 0.0))
+		var b := _spawn_at(points[i].global_position, skill + (0.15 if i == 0 else 0.0))
+		if i == 0 and boss_health > 0.0:
+			_make_boss(b)
+
+
+func _make_boss(b: Bandit) -> void:
+	_boss_spawned = true
+	b.max_health = boss_health
+	b.health = boss_health
+	b.damage *= 1.6
+	b.set_meta("boss", boss_name)
+	b.ready.connect(func() -> void:
+		(b.get_node("Visual") as Node3D).scale = Vector3.ONE * boss_scale)
 
 
 func _process(delta: float) -> void:
@@ -46,7 +65,7 @@ func _process(delta: float) -> void:
 			_dead_since.erase(b)
 			_mine.erase(b)
 			b.queue_free()
-	if alive < max_alive:
+	if alive < max_alive and not no_respawn and boss_health <= 0.0:
 		_respawn_timer += 2.0
 		if _respawn_timer >= respawn_delay:
 			var candidates := _points().filter(func(p: Node3D) -> bool: return _far_from(player, p.global_position))

@@ -1,0 +1,115 @@
+class_name Wildlife
+extends Node3D
+## Bichos em volta do jogador, nascendo longe (fora da vista) e sumindo quando ele se afasta:
+## manadas de cervos nos campos e matas, matilhas de lobos nas florestas e montanhas (mais de
+## noite), e às vezes o lobo branco raro na neve. Número limitado (celular).
+
+const DEER := "res://scenes/characters/deer.tscn"
+const WOLF := "res://scenes/characters/wolf.tscn"
+const MAX_HERDS := 2
+const MAX_PACKS := 1
+
+var _player: Node3D
+var _tick := 2.0
+var _herds: Array = []     # arrays de Animal
+var _packs: Array = []
+
+
+func _ready() -> void:
+	add_to_group("wildlife")
+
+
+func _process(delta: float) -> void:
+	_tick -= delta
+	if _tick > 0.0:
+		return
+	_tick = 3.0
+	if _player == null:
+		_player = get_tree().get_first_node_in_group("player") as Node3D
+		if _player == null:
+			return
+	if _player.global_position.y < -50.0:
+		return   # em caverna
+	_cleanup(_herds)
+	_cleanup(_packs)
+	var night := WorldTime.instance != null and WorldTime.instance.is_night()
+	if _herds.size() < MAX_HERDS:
+		var spot := _find_spot(["plains", "swamp", "coast"])
+		if spot != Vector3.INF:
+			_herds.append(_spawn_group(DEER, spot, randi_range(3, 5), false))
+	if _packs.size() < (MAX_PACKS + (1 if night else 0)) and randf() < (0.5 if night else 0.25):
+		var spot := _find_spot(["plains", "mountain", "swamp"], 120.0)
+		if spot != Vector3.INF:
+			var rare := night and spot.y > 85.0 and randf() < 0.25
+			_packs.append(_spawn_group(WOLF, spot, 1 if rare else randi_range(2, 3), rare))
+
+
+func _cleanup(groups: Array) -> void:
+	for g in groups.duplicate():
+		var alive: Array = (g as Array).filter(func(a: Variant) -> bool: return is_instance_valid(a))
+		var far := true
+		for a in alive:
+			if (a as Node3D).global_position.distance_to(_player.global_position) < 260.0:
+				far = false
+		if alive.is_empty() or far:
+			for a in alive:
+				(a as Node).queue_free()
+			groups.erase(g)
+
+
+## Lugar de chão firme, fora das vilas e da água, a 100–160 m do jogador.
+func _find_spot(regions: Array, min_d := 100.0) -> Vector3:
+	var space := get_world_3d().direct_space_state
+	for k in 12:
+		var a := randf() * TAU
+		var d := randf_range(min_d, 160.0)
+		var p := _player.global_position + Vector3(cos(a), 0, sin(a)) * d
+		if absf(p.x) > 980.0 or absf(p.z) > 980.0:
+			continue
+		var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, 400.0, p.z), Vector3(p.x, -60.0, p.z), 1)
+		var hit := space.intersect_ray(q)
+		if hit.is_empty() or (hit.normal as Vector3).y < 0.8:
+			continue
+		var g: Vector3 = hit.position
+		if not (Biomes.region(g) in regions) or StillWater.depth_at(g.x, g.z) > 0.0:
+			continue
+		var near_town := false
+		for s in get_tree().get_nodes_in_group("settlements"):
+			if (s as Node3D).global_position.distance_to(g) < float(s.get("radius")) + 50.0:
+				near_town = true
+		if near_town:
+			continue
+		return g
+	return Vector3.INF
+
+
+func _spawn_group(path: String, at: Vector3, n: int, rare: bool) -> Array:
+	var scene := load(path) as PackedScene
+	var group: Array = []
+	for i in n:
+		var a := scene.instantiate() as Animal
+		a.rare = rare
+		if rare:
+			a.max_health = 180.0
+			a.damage = 16.0
+		add_child(a)
+		a.global_position = at + Vector3(randf_range(-4, 4), 1.0, randf_range(-4, 4))
+		a.rotation.y = randf() * TAU
+		if rare:
+			(a.get_node("Visual") as Node3D).scale = Vector3.ONE * 1.35
+		group.append(a)
+	for a in group:
+		(a as Animal).herd = group
+	return group
+
+
+func spawn_deer_at(at: Vector3, n := 3) -> Array:
+	var g := _spawn_group(DEER, at, n, false)
+	_herds.append(g)
+	return g
+
+
+func spawn_wolves_at(at: Vector3, n := 2) -> Array:
+	var g := _spawn_group(WOLF, at, n, false)
+	_packs.append(g)
+	return g

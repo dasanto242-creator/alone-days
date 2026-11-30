@@ -23,12 +23,12 @@ func _apply(level: int) -> void:
 			var mmi := c as MultiMeshInstance3D
 			if mmi == null:
 				continue
-			if c.name.begins_with("Pines"):
-				mmi.visibility_range_end = near
+			if c.name.begins_with("Pines") or c.name.begins_with("Oaks") or c.name.begins_with("Dead"):
+				mmi.visibility_range_end = near * (1.2 if c.name.begins_with("Oaks") else (2.0 if c.name.begins_with("Dead") else 1.0))
 				# sombra dos pinheiros só no Alto (é a parte mais cara da sombra)
 				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if level == 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			elif c.name == "Far":
-				mmi.visibility_range_begin = near - 10.0
+			elif c.name == "Far" or c.name == "FarOak":
+				mmi.visibility_range_begin = near * (1.2 if c.name == "FarOak" else 1.0) - 10.0
 				mmi.visibility_range_end = far
 			elif c.name.begins_with("Rocks"):
 				mmi.visibility_range_end = far * 0.45

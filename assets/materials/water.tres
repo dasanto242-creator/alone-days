@@ -14,5 +14,7 @@ shader_parameter/mid_color = Color(0.1, 0.22, 0.18, 1)
 shader_parameter/shallow_color = Color(0.36, 0.42, 0.33, 1)
 shader_parameter/foam_color = Color(0.9, 0.93, 0.92, 1)
 shader_parameter/normal_strength = 0.32
+shader_parameter/swell = 1.0
+shader_parameter/surf = 0.0
 shader_parameter/ripples = PackedVector4Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
 shader_parameter/ripple_count = 0

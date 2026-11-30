@@ -20,6 +20,9 @@ global uniform float wind_gust_radius;
 varying float vshade;
 varying vec3 vcol;
 
+// vento do clima (WorldTime): tempestade/ventania sacode mais
+global uniform float weather_wind;
+
 void vertex() {
 	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	vec3 origin = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
@@ -38,7 +41,8 @@ void vertex() {
 		vec3 c = vec3(0.0, VERTEX.y * 0.85 + tree_height * 0.08, 0.0);
 		NORMAL = normalize(mix(NORMAL, normalize(VERTEX - c), 0.8));
 	}
-	vec3 gust = vec3(sin(t) + 0.4 * sin(t * 2.3 + 1.7), 0.0, 0.6 * sin(t * 0.83 + 0.9)) * wind_strength * w;
+	t *= 1.0 + weather_wind * 0.8;
+	vec3 gust = vec3(sin(t) + 0.4 * sin(t * 2.3 + 1.7) + weather_wind * 1.2, 0.0, 0.6 * sin(t * 0.83 + 0.9)) * wind_strength * (1.0 + weather_wind * 1.8) * w;
 	vec3 gd = origin - wind_gust.xyz;
 	float gdist = length(gd.xz);
 	float gk = wind_gust.w * smoothstep(wind_gust_radius * 1.4, 0.0, gdist);

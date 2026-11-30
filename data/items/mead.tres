@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/mead.svg" id="1_46wmt"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_31pxo"]
+
+[resource]
+script = ExtResource("2_31pxo")
+id = &"mead"
+display_name = "Hidromel"
+description = "Vinho de mel da taverna. Esquenta o corpo e devolve o fôlego."
+icon = ExtResource("1_46wmt")
+category = 0
+weight = 0.6
+max_stack = 3
+price = 5
+use_verb = "Beber"
+restore_water = 30.0
+restore_stamina = 35.0
+world_shape = 1
+world_size = Vector3(0.09, 0.22, 0.09)
+world_color = Color(0.75, 0.55, 0.2, 1)

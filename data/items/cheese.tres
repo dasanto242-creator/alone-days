@@ -1,12 +1,14 @@
 [gd_resource type="Resource" script_class="ItemData" format=3]
 
 [ext_resource type="Script" path="res://scripts/items/item_data.gd" id="1_db6y0"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/cheese.svg" id="1_ws6qf"]
 
 [resource]
 script = ExtResource("1_db6y0")
 id = &"cheese"
 display_name = "Queijo"
 description = "Roda pequena de queijo curado. Mata a fome e dura muito."
+icon = ExtResource("1_ws6qf")
 category = 0
 weight = 0.3
 max_stack = 4

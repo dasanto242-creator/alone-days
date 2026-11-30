@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/venison.svg" id="1_k6cwa"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_acd5p"]
+
+[resource]
+script = ExtResource("2_acd5p")
+id = &"venison"
+display_name = "Carne de caça"
+description = "Carne de cervo. Enche a barriga; vende bem nas vilas."
+icon = ExtResource("1_k6cwa")
+category = 0
+weight = 0.8
+max_stack = 5
+price = 6
+use_verb = "Comer"
+restore_food = 32.0
+world_size = Vector3(0.2, 0.08, 0.14)
+world_color = Color(0.55, 0.18, 0.15, 1)

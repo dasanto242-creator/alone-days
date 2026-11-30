@@ -327,6 +327,12 @@ func _turn_limit() -> float:
 
 func _apply_motion(delta: float, _turn: float) -> void:
 	var dir := -global_basis.z
+	# não entra no mar/lago fundo
+	if speed > 0.1:
+		var ahead := global_position + Vector3(dir.x, 0, dir.z).normalized() * 2.2
+		if StillWater.depth_at(ahead.x, ahead.z) > 1.5 and StillWater.depth_at(ahead.x, ahead.z) > \
+				StillWater.depth_at(global_position.x, global_position.z):
+			speed = 0.0
 	velocity.x = dir.x * speed
 	velocity.z = dir.z * speed
 	if not is_on_floor():

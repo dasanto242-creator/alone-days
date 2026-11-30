@@ -1,5 +1,6 @@
 [gd_resource type="Resource" script_class="ItemData" format=3]
 
+[ext_resource type="Texture2D" path="res://assets/icons/items/chainmail.svg" id="1_1hldh"]
 [ext_resource type="Script" path="res://scripts/items/item_data.gd" id="1_h55ma"]
 
 [resource]
@@ -7,6 +8,7 @@ script = ExtResource("1_h55ma")
 id = &"chainmail"
 display_name = "Cota de malha"
 description = "Milhares de anéis de ferro. Pesada, mas segura quase metade do dano."
+icon = ExtResource("1_1hldh")
 category = 4
 weight = 9.0
 price = 150

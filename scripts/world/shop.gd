@@ -7,6 +7,8 @@ const KINDS := {
 	"food": "Mercearia",
 	"clothes": "Alfaiate e couros",
 	"weapons": "Ferreiro e armeiro",
+	"tavern": "Taverna",
+	"general": "Mercador ambulante",
 }
 const STOCKS := {
 	"food": [["can_beans", 1], ["cereal_bar", 1], ["soda_can", 1], ["cheese", 1], ["meat_pie", 1],
@@ -14,6 +16,9 @@ const STOCKS := {
 	"clothes": [["jacket", 1], ["leather_armor", 1], ["chainmail", 1], ["backpack", 1]],
 	"weapons": [["sword", 1], ["steel_sword", 1], ["axe", 1], ["shield", 1], ["iron_shield", 1], ["bow", 1],
 		["war_bow", 1], ["arrow", 10]],
+	"tavern": [["stew", 1], ["mead", 1], ["meat_pie", 1], ["can_beans", 1], ["cheese", 1], ["water_bottle", 1]],
+	"general": [["arrow", 10], ["bandage", 1], ["cereal_bar", 1], ["water_bottle", 1], ["leather_armor", 1], ["bow", 1],
+		["mead", 1], ["firewood", 1]],
 }
 ## Itens caros só nas lojas da cidade.
 const CITY_ONLY := [&"chainmail", &"steel_sword", &"war_bow", &"iron_shield"]
@@ -94,5 +99,15 @@ func get_interaction_name() -> String:
 	return shop_title()
 
 
+func is_open() -> bool:
+	if kind in ["tavern", "general"] or WorldTime.instance == null:
+		return true
+	var h := WorldTime.instance.hour
+	return h >= 6.0 and h < 21.0
+
+
 func interact(_actor: Node) -> void:
+	if not is_open():
+		Events.notify.emit("A banca está fechada (abre às 6h). A taverna fica aberta.")
+		return
 	Events.shop_requested.emit(self)

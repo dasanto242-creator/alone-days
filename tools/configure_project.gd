@@ -51,6 +51,11 @@ func _init() -> void:
 	s.set_setting("shader_globals/wind_gust", {"type": "vec4", "value": Vector4(0, -1000, 0, 0)})
 	s.set_setting("shader_globals/wind_gust_radius", {"type": "float", "value": 20.0})
 	s.set_setting("shader_globals/player_pos", {"type": "vec3", "value": Vector3.ZERO})
+	# clima (WorldTime): chuva molhando o chão, neve descendo, vento forte, noite (janelas acesas)
+	s.set_setting("shader_globals/wetness", {"type": "float", "value": 0.0})
+	s.set_setting("shader_globals/snow_cover", {"type": "float", "value": 0.0})
+	s.set_setting("shader_globals/weather_wind", {"type": "float", "value": 0.0})
+	s.set_setting("shader_globals/night", {"type": "float", "value": 0.0})
 
 	# Física
 	s.set_setting("physics/3d/physics_engine", "Jolt Physics")

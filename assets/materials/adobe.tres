@@ -1,0 +1,16 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/textures/world/plaster_albedo.png" id="1_1rn1h"]
+[ext_resource type="Texture2D" path="res://assets/textures/world/plaster_normal.png" id="2_ynapr"]
+
+[resource]
+albedo_color = Color(1, 0.8, 0.58, 1)
+albedo_texture = ExtResource("1_1rn1h")
+roughness = 0.97
+normal_enabled = true
+normal_texture = ExtResource("2_ynapr")
+uv1_scale = Vector3(0.33333334, 0.33333334, 0.33333334)
+uv1_triplanar = true
+uv1_triplanar_sharpness = 4.0
+uv1_world_triplanar = true
+texture_filter = 5

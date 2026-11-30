@@ -1,12 +1,14 @@
 [gd_resource type="Resource" script_class="ItemData" format=3]
 
 [ext_resource type="Script" path="res://scripts/items/item_data.gd" id="1_bxfgr"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/leather_armor.svg" id="1_wrxkd"]
 
 [resource]
 script = ExtResource("1_bxfgr")
 id = &"leather_armor"
 display_name = "Armadura de couro"
 description = "Couro fervido e rebitado sobre o gibão. Segura um quarto do dano."
+icon = ExtResource("1_wrxkd")
 category = 4
 weight = 4.0
 price = 65

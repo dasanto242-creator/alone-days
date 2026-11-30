@@ -14,6 +14,9 @@ uniform float fade_end = 30.0;
 
 varying vec3 vcol;
 
+// vento do clima (WorldTime): tempestade/ventania sacode mais
+global uniform float weather_wind;
+
 void vertex() {
 	vec3 origin = (MODEL_MATRIX * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
 	float h = UV.y;
@@ -24,8 +27,9 @@ void vertex() {
 	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	// vento: ondas largas que correm pelo campo + tremor fino
 	float wave = sin(dot(origin.xz, vec2(0.11, 0.07)) - TIME * 1.7) * 0.5 + 0.5;
-	vec3 push = vec3(0.7, 0.0, 0.35) * (wave * wave * 1.6 + 0.25) * wind_strength;
-	push.x += sin(TIME * 4.3 + origin.x * 3.1 + origin.z * 1.7) * wind_strength * 0.25;
+	float ws = wind_strength * (1.0 + weather_wind * 2.6);
+	vec3 push = vec3(0.7, 0.0, 0.35) * (wave * wave * 1.6 + 0.25) * ws;
+	push.x += sin(TIME * (4.3 + weather_wind * 3.0) + origin.x * 3.1 + origin.z * 1.7) * ws * 0.25;
 	// jogador passando por cima
 	vec3 away = origin - player_pos;
 	float pd = length(away.xz);

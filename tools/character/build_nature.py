@@ -132,6 +132,170 @@ def pine(name, height, seed, whorls, spread):
     return ob
 
 
+def tube(bm, pts, radii, seg=7, uvs=1.0):
+    """Galho/tronco: tubo pela lista de pontos, com raio em cada ponto (material 0)."""
+    uv = bm.loops.layers.uv.verify()
+    rings = []
+    for i, p in enumerate(pts):
+        d = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized()
+        side = d.cross(Vector((0, 0, 1)))
+        if side.length < 1e-3:
+            side = Vector((1, 0, 0))
+        side.normalize()
+        up = side.cross(d).normalized()
+        ring = []
+        for k in range(seg + 1):
+            a = 2 * math.pi * k / seg
+            ring.append(bm.verts.new(p + (side * math.cos(a) + up * math.sin(a)) * radii[i]))
+        rings.append(ring)
+    for i in range(len(pts) - 1):
+        for k in range(seg):
+            f = bm.faces.new((rings[i][k], rings[i][k + 1], rings[i + 1][k + 1], rings[i + 1][k]))
+            f.material_index = 0
+            f.smooth = True
+            for loop, (uu, vv) in zip(f.loops, ((k / seg, i), ((k + 1) / seg, i), ((k + 1) / seg, i + 1), (k / seg, i + 1))):
+                loop[uv].uv = (uu * 2.0, vv * uvs)
+
+
+def _branch(bm, rnd, base, d, length, r0, depth, tips, droop=0.0):
+    n = 4
+    pts, radii = [], []
+    p = base.copy()
+    dd = d.normalized()
+    for i in range(n + 1):
+        t = i / n
+        pts.append(p.copy())
+        radii.append(r0 * (1 - 0.65 * t) + 0.004)
+        dd = (dd + Vector((rnd.uniform(-0.25, 0.25), rnd.uniform(-0.25, 0.25), rnd.uniform(-0.1, 0.15) - droop))).normalized()
+        p = p + dd * (length / n)
+    tube(bm, pts, radii, seg=6 if depth > 0 else 5)
+    if depth > 0:
+        for k in range(rnd.randint(2, 3)):
+            t = rnd.uniform(0.45, 0.9)
+            i = int(t * n)
+            nd = (dd + Vector((rnd.uniform(-1, 1), rnd.uniform(-1, 1), rnd.uniform(0.1, 0.7)))).normalized()
+            _branch(bm, rnd, pts[i], nd, length * rnd.uniform(0.5, 0.7), radii[i] * 0.8, depth - 1, tips, droop)
+    else:
+        tips.append((pts[-1], dd))
+
+
+def leaf_cluster(bm, center, size, rnd, idx=1):
+    """Três cartões cruzados com a textura de folhas (copa redonda e cheia)."""
+    uv = bm.loops.layers.uv.verify()
+    for k in range(3):
+        a = k * math.pi / 3 + rnd.uniform(-0.3, 0.3)
+        tilt = rnd.uniform(-0.5, 0.5)
+        sd = Vector((math.cos(a), math.sin(a), 0)) * size
+        up = Vector((-math.sin(a) * tilt, math.cos(a) * tilt, 1.0)).normalized() * size
+        if k == 2:
+            sd = Vector((math.cos(a), math.sin(a), 0)) * size
+            up = Vector((-math.sin(a), math.cos(a), 0.15)).normalized() * size   # deitado
+        vs = [bm.verts.new(center - sd - up), bm.verts.new(center + sd - up), bm.verts.new(center + sd + up),
+              bm.verts.new(center - sd + up)]
+        f = bm.faces.new(vs)
+        f.material_index = idx
+        for loop, (uu, vv) in zip(f.loops, ((0, 0), (1, 0), (1, 1), (0, 1))):
+            loop[uv].uv = (uu, vv)
+
+
+def oak(name, height, seed):
+    rnd = random.Random(seed)
+    bm = bmesh.new()
+    axis = trunk_mesh(bm, height * 0.45, 0.32 * height / 10.0, 0.16 * height / 10.0, seg=10, rings=6,
+                      lean=rnd.uniform(-0.3, 0.3), seed=seed)
+    tips = []
+    top = axis(1.0)
+    for k in range(5):
+        a = k * 2 * math.pi / 5 + rnd.uniform(-0.3, 0.3)
+        d = Vector((math.cos(a), math.sin(a), rnd.uniform(0.6, 1.1)))
+        _branch(bm, rnd, top - Vector((0, 0, rnd.uniform(0, 0.8))), d, height * 0.32, 0.13 * height / 10.0, 2, tips)
+    _branch(bm, rnd, top, Vector((0, 0, 1)), height * 0.4, 0.12 * height / 10.0, 2, tips)
+    for p, d in tips:
+        leaf_cluster(bm, p + d * 0.3, rnd.uniform(1.0, 1.5) * height / 10.0, rnd)
+    for k in range(10):   # miolo da copa (enche os buracos)
+        c = top + Vector((rnd.uniform(-1, 1) * height * 0.22, rnd.uniform(-1, 1) * height * 0.22, rnd.uniform(0.15, 0.45) * height))
+        leaf_cluster(bm, c, rnd.uniform(1.4, 1.9) * height / 10.0, rnd)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    ob = link(bpy.data.objects.new(name, me))
+    ob.data.materials.append(MATS["Bark"])
+    ob.data.materials.append(MATS["Leaves"])
+    return ob
+
+
+def dead_tree(name, height, seed):
+    """Árvore morta do pântano: tronco torto, galhos secos retorcidos, sem folhas."""
+    rnd = random.Random(seed)
+    bm = bmesh.new()
+    axis = trunk_mesh(bm, height * 0.6, 0.3 * height / 9.0, 0.08, seg=9, rings=7, lean=rnd.uniform(-0.8, 0.8), seed=seed)
+    tips = []
+    for k in range(6):
+        t = rnd.uniform(0.35, 1.0)
+        a = rnd.uniform(0, 2 * math.pi)
+        d = Vector((math.cos(a), math.sin(a), rnd.uniform(0.0, 0.8)))
+        _branch(bm, rnd, axis(t), d, height * rnd.uniform(0.2, 0.38), 0.07 * height / 9.0 * (1.2 - t * 0.5), 1, tips,
+                droop=0.08)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    ob = link(bpy.data.objects.new(name, me))
+    ob.data.materials.append(MATS["DeadBark"])
+    return ob
+
+
+def palm(name, height, seed):
+    rnd = random.Random(seed)
+    bm = bmesh.new()
+    uv = bm.loops.layers.uv.verify()
+    lean = rnd.uniform(0.8, 1.8)
+    pts, radii = [], []
+    for i in range(9):
+        t = i / 8
+        pts.append(Vector((lean * t * t, 0, height * t)))
+        radii.append(0.2 - 0.07 * t + (0.04 if i % 2 == 0 else 0.0))   # anéis do tronco
+    tube(bm, pts, radii, seg=8, uvs=0.6)
+    top = pts[-1]
+    for k in range(11):
+        a = k * 2 * math.pi / 11 + rnd.uniform(-0.15, 0.15)
+        d = Vector((math.cos(a), math.sin(a), rnd.uniform(0.15, 0.5)))
+        card(bm, top, d, rnd.uniform(2.6, 3.4), 1.3, rnd.uniform(0.35, 0.55), 0.0, uv, idx=1)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    ob = link(bpy.data.objects.new(name, me))
+    ob.data.materials.append(MATS["Bark"])
+    ob.data.materials.append(MATS["Fronds"])
+    return ob
+
+
+def spire(name, seed, height):
+    """Agulha de pedra do deserto: coluna erodida em camadas, mais grossa no pé e no topo."""
+    bpy.ops.mesh.primitive_cylinder_add(vertices=12, radius=1.0, depth=1.0)
+    ob = bpy.context.active_object
+    ob.name = name
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.mesh.subdivide(number_cuts=14)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    off = Vector((seed * 2.1, seed * 3.3, 0))
+    for v in ob.data.vertices:
+        z = v.co.z + 0.5
+        r = 1.0 - 0.45 * math.sin(math.pi * min(z * 1.15, 1.0)) * (1 - z * 0.3)
+        layer = 0.08 * math.sin(z * 38.0 + seed) + 0.06 * noise.noise(v.co * 3.0 + off)
+        r *= 1.0 + layer + 0.25 * noise.fractal(v.co * 1.3 + off, 0.6, 2.0, 3)
+        ang = math.atan2(v.co.y, v.co.x)
+        v.co = Vector((math.cos(ang) * r, math.sin(ang) * r, z * height))
+    for poly in ob.data.polygons:
+        poly.use_smooth = True
+    bpy.ops.object.mode_set(mode="EDIT")
+    bpy.ops.mesh.select_all(action="SELECT")
+    bpy.ops.uv.smart_project(angle_limit=1.15)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    ob.data.materials.append(MATS["Rock"])
+    return ob
+
+
 def rock(name, seed, size):
     bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=3, radius=1.0)
     ob = bpy.context.active_object
@@ -221,6 +385,18 @@ def main():
     MATS["Bark"] = material("Bark", (0.25, 0.18, 0.12))
     MATS["Needles"] = material("Needles", (0.12, 0.2, 0.09))
     MATS["Rock"] = material("Rock", (0.45, 0.44, 0.42))
+    MATS["Leaves"] = material("Leaves", (0.15, 0.25, 0.08))
+    MATS["DeadBark"] = material("DeadBark", (0.3, 0.27, 0.22))
+    MATS["Fronds"] = material("Fronds", (0.2, 0.3, 0.1))
+    if os.environ.get("ONLY") == "biomes":
+        for ob, fn in ((oak("OakA", 10.0, 5), "oak_a.glb"), (oak("OakB", 8.0, 9), "oak_b.glb"),
+                       (dead_tree("DeadA", 9.0, 4), "dead_a.glb"), (dead_tree("DeadB", 7.0, 12), "dead_b.glb"),
+                       (palm("PalmA", 7.5, 3), "palm_a.glb"), (spire("SpireA", 1, 14.0), "spire_a.glb"),
+                       (spire("SpireB", 2, 22.0), "spire_b.glb")):
+            t = sum(len(p.vertices) - 2 for p in ob.data.polygons)
+            print(f"  {ob.name}: {t} triângulos")
+            export(ob, os.path.join(OUT, fn))
+        return
     a = pine("PineA", 9.5, 3, 13, 2.5)
     b = pine("PineB", 12.5, 7, 15, 2.2)
     for ob in (a, b):

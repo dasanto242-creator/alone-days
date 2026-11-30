@@ -89,6 +89,8 @@ var _air_peak_y := 0.0
 var _water_depth := 0.0
 var _water_tick := 0.0
 var _step_left := false
+var _print_left := false
+var _deep_warn_ms := -10000
 ## Altura (m) a partir da qual a queda machuca.
 @export var fall_damage_height := 3.2
 ## Moedas no começo do jogo.
@@ -172,6 +174,15 @@ func _physics_process(delta: float) -> void:
 		var gap := to.length() - 0.5
 		if gap > 0.05:
 			target_velocity = to.normalized() * minf(gap / 0.3, 1.6)
+	# água funda (mar aberto, meio do lago): não dá pé, o personagem não entra
+	if target_velocity.length_squared() > 0.01:
+		var ahead := global_position + target_velocity.normalized() * 1.2
+		if StillWater.depth_at(ahead.x, ahead.z) > 1.35 and StillWater.depth_at(ahead.x, ahead.z) > \
+				StillWater.depth_at(global_position.x, global_position.z):
+			target_velocity = Vector3.ZERO
+			if Time.get_ticks_msec() - _deep_warn_ms > 4000:
+				_deep_warn_ms = Time.get_ticks_msec()
+				Events.notify.emit("Água funda demais")
 	var horizontal := Vector3(velocity.x, 0.0, velocity.z)
 	var rate := acceleration if target_velocity.length_squared() > 0.0 else deceleration
 	if fighting:
@@ -775,6 +786,11 @@ func _footsteps(delta: float, ground_speed: float) -> void:
 				velocity, clampf(ground_speed / 3.0, 0.6, 1.4))
 	var vol := -12.0 if is_crouching else (-4.0 if ground_speed < 2.4 else 0.0)
 	Sfx.play_3d(surface, global_position, vol)
+	# pegadas na areia, lama e neve
+	var gl := get_tree().get_first_node_in_group("ground_life")
+	if gl:
+		_print_left = not _print_left
+		gl.add_print(global_position, (get_node("Visual") as Node3D).rotation.y, _print_left)
 
 
 ## Volta ao chão: a altura da queda decide a aterrissagem (leve, pesada) e o dano.
@@ -794,7 +810,8 @@ func _on_landed(drop: float) -> void:
 		velocity.x *= 0.2
 		velocity.z *= 0.2
 		GameSettings.vibrate(60, 0.8)
-	if drop > fall_damage_height:
+	var water_depth := river.depth_at(global_position) if river else 0.0
+	if drop > fall_damage_height and water_depth < 0.7:   # cair na água funda amortece a queda
 		var dmg := (drop - fall_damage_height) * 18.0
 		stats.apply_damage(dmg)
 		Events.player_damaged.emit(dmg)

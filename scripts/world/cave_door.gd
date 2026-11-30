@@ -7,12 +7,14 @@ extends StaticBody3D
 @export var inside := false        # true = esta é a saída (fica dentro)
 @export var target := Vector3.ZERO  # onde o jogador aparece (global)
 @export var target_yaw := 0.0
+## Entrada secreta: só entra no mapa quando for descoberta.
+@export var hidden_on_map := false
 
 
 func _ready() -> void:
 	collision_layer = 4
 	add_to_group("cave_doors")
-	if not inside:
+	if not inside and not hidden_on_map:
 		add_to_group("map_labels")
 
 

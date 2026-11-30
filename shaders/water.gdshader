@@ -18,6 +18,9 @@ uniform vec3 mid_color : source_color = vec3(0.1, 0.22, 0.18);
 uniform vec3 shallow_color : source_color = vec3(0.36, 0.42, 0.33);
 uniform vec3 foam_color : source_color = vec3(0.9, 0.93, 0.92);
 uniform float normal_strength = 0.32;
+// mar: marola maior (swell) e ondas quebrando na praia (surf)
+uniform float swell = 1.0;
+uniform float surf = 0.0;
 uniform vec4 ripples[16];
 uniform int ripple_count = 0;
 global uniform float gfx_detail;
@@ -35,7 +38,12 @@ void vertex() {
 	// marola larga bem leve (só onde é fundo; na margem a água fica parada no lugar)
 	float k = smoothstep(0.1, 0.6, depth);
 	VERTEX.y += (sin(dot(wpos.xz, vec2(0.45, 0.2)) - TIME * 1.3) * 0.012
-		+ sin(dot(wpos.xz, vec2(-0.25, 0.6)) - TIME * 1.7) * 0.008) * k;
+		+ sin(dot(wpos.xz, vec2(-0.25, 0.6)) - TIME * 1.7) * 0.008) * k * swell;
+	if (swell > 1.5) {
+		// ondulação longa do mar aberto
+		VERTEX.y += (sin(dot(wpos.xz, vec2(0.045, 0.018)) - TIME * 0.55) * 0.1
+			+ sin(dot(wpos.xz, vec2(0.02, -0.05)) - TIME * 0.4) * 0.07) * k;
+	}
 }
 
 vec3 nsample(vec2 uv) {
@@ -115,6 +123,11 @@ void fragment() {
 		float ft2 = mix(texture(foam_tex, UV * 0.13 + vec2(0.55, 0.3) + ffl2 * f1).r,
 			texture(foam_tex, UV * 0.13 + vec2(0.3, 0.0) + ffl2 * f0).r, w0);
 		foam += smoothstep(0.6, 1.0, ft2) * ft * smoothstep(1.0, 1.8, speed) * 0.25;
+	}
+	if (surf > 0.0) {
+		// ondas quebrando: faixas de espuma correndo para a praia
+		float band = sin(depth * 5.5 - TIME * 1.05 + ft * 1.5 + sin(wpos.z * 0.05) * 1.5);
+		foam += surf * smoothstep(0.7, 1.0, band) * smoothstep(1.35, 0.25, depth) * (0.4 + 0.6 * ft);
 	}
 	foam += ring_foam * (0.4 + 0.6 * ft);
 	foam = clamp(foam, 0.0, 1.0);

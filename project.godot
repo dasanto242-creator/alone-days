@@ -220,3 +220,19 @@ player_pos={
 "type": "vec3",
 "value": Vector3(0, 0, 0)
 }
+wetness={
+"type": "float",
+"value": 0.0
+}
+snow_cover={
+"type": "float",
+"value": 0.0
+}
+weather_wind={
+"type": "float",
+"value": 0.0
+}
+night={
+"type": "float",
+"value": 0.0
+}

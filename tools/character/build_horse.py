@@ -29,6 +29,10 @@ import survivor_materials as mats  # noqa: E402
 OUT = sys.argv[-1] if len(sys.argv) > 1 and sys.argv[-1].endswith(".glb") else \
     os.path.join(HERE, "../../assets/models/horse/horse.glb")
 FAST = os.environ.get("FAST") == "1"
+# Variantes (mesmo esqueleto e animações, escala aplicada no jogo):
+#  deer = cervo (sem arreio, pelagem parda com barriga/anca claras, chifres, rabinho branco)
+#  wolf = lobo (sem arreio, cinza com barriga clara, cabeça baixa, rabo peludo, orelhas pontudas)
+VARIANT = os.environ.get("VARIANT", "horse")
 TEX = os.path.join(HERE, "../../assets/textures/world")
 X, Y, Z = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
 V = DG.V
@@ -126,19 +130,83 @@ def build_parts():
                                          [0.05, 0.065], 12, Z, step=1e9))
         # orelha
         e = sx(L.EAR, side)
-        parts["skin"].append(DG.tube(f"Ear{s}", [e, e + Vector((0.012 * side, -0.012, 0.08)), e + Vector((0.025 * side, -0.02, 0.15))],
-                                     [0.035, 0.028, 0.004], 8, Y, step=1e9, flat=0.5))
+        ek = 1.5 if VARIANT in ("deer", "wolf") else 1.0
+        parts["skin"].append(DG.tube(f"Ear{s}", [e, e + Vector((0.02 * side * ek, -0.012, 0.08 * ek)),
+                                                 e + Vector((0.04 * side * ek, -0.02, 0.15 * ek))],
+                                     [0.035 * ek, 0.03 * ek, 0.004], 8, Y, step=1e9, flat=0.5))
         bpy.ops.mesh.primitive_uv_sphere_add(segments=12, ring_count=8, radius=0.026,
                                              location=sx((0.093, 1.43, 1.995), side))
         eye = bpy.context.active_object
         eye.name = f"Eye{s}"
         bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
         parts["eye"].append(eye)
-    parts["hair"].extend(build_mane_tail())
-    tack = build_tack()
-    for k in tack:
-        parts[k].extend(tack[k])
+    if VARIANT == "horse":
+        parts["hair"].extend(build_mane_tail())
+        tack = build_tack()
+        for k in tack:
+            parts[k].extend(tack[k])
+    else:
+        parts["hair"].extend(build_variant_hair())
+    if VARIANT == "deer":
+        parts["hoof"].extend(build_antlers())
     return parts
+
+
+def build_variant_hair():
+    out = []
+    roots, dirs, lens, wids = [], [], [], []
+    if VARIANT == "wolf":
+        # rabo peludo e grosso
+        for k in range(22):
+            a = 2 * math.pi * k / 22
+            roots.append(Vector((math.cos(a) * 0.06, -0.92 - 0.03 * math.sin(a), 1.38 + math.sin(a) * 0.05)))
+            dirs.append(Vector((math.cos(a) * 0.3, -0.55, -0.8)))
+            lens.append(0.7 + 0.08 * math.sin(k * 1.3))
+            wids.append(0.18)
+        out.append(_cards("Tail", roots, dirs, lens, wids, lambda i: Vector((math.cos(2 * math.pi * i / 22 + 1.57), 0, 0.2))))
+        # juba curta no pescoço (rufo)
+        roots, dirs, lens, wids = [], [], [], []
+        for i in range(16):
+            t = i / 15
+            y = 1.3 - t * 0.5
+            top, w, cz = body_top(y)
+            for k in range(3):
+                roots.append(Vector((0.04 * (k - 1), y, top - 0.02)))
+                dirs.append(Vector((0.6 * (k - 1), -0.4, 0.3)))
+                lens.append(0.16)
+                wids.append(0.14)
+        out.append(_cards("Mane", roots, dirs, lens, wids, Vector((0, 1, 0))))
+    else:
+        for k in range(8):
+            a = 2 * math.pi * k / 8
+            roots.append(Vector((math.cos(a) * 0.03, -0.92, 1.4 + math.sin(a) * 0.02)))
+            dirs.append(Vector((math.cos(a) * 0.1, -0.5, -0.5)))
+            lens.append(0.2)
+            wids.append(0.09)
+        out.append(_cards("Tail", roots, dirs, lens, wids, lambda i: Vector((math.cos(2 * math.pi * i / 8 + 1.57), 0, 0.2))))
+    return out
+
+
+def build_antlers():
+    """Galhada do cervo: dois troncos curvos com 3 pontas cada (presos na cabeça)."""
+    out = []
+    for side in (1, -1):
+        base = Vector((0.07 * side, 1.32, 2.12))
+        pts = [base]
+        d = Vector((0.18 * side, -0.12, 0.45)).normalized()
+        p = base
+        for i in range(5):
+            d = (d + Vector((0.06 * side, -0.05, -0.04))).normalized()
+            p = p + d * 0.12
+            pts.append(p)
+        out.append(DG.tube(f"AntlerM{'R' if side > 0 else 'L'}", pts, [0.035, 0.03, 0.026, 0.02, 0.014, 0.006], 6, Y,
+                           step=1e9))
+        for j, (i, dd) in enumerate(((1, (0.05 * side, 0.3, 0.25)), (3, (0.1 * side, 0.15, 0.35)), (4, (0.02 * side, -0.1, 0.3)))):
+            q0 = pts[i]
+            q1 = q0 + Vector(dd)
+            out.append(DG.tube(f"AntlerT{j}{'R' if side > 0 else 'L'}", [q0, q0.lerp(q1, 0.5), q1], [0.018, 0.012, 0.004], 5, Y,
+                               step=1e9))
+    return out
 
 
 def _cards(name, roots, dirs, lengths, widths, side_vec):
@@ -307,6 +375,9 @@ def skin(parts):
             w(ob, [f"ear.{s}"], anchor=ob.data.vertices[0].co.copy())
     for ob in parts["hoof"]:
         s = ob.name[-1]
+        if ob.name.startswith("Antler"):
+            w(ob, ["head"], anchor=(0, 1.4, 2.0))
+            continue
         bone = ("pasternf." if ob.name[4] == "F" else "pasternh.") + s
         w(ob, [bone], anchor=ob.data.vertices[0].co.copy())
     for ob in parts["eye"]:
@@ -352,6 +423,10 @@ def coat_material():
     base = lin((0.4, 0.2, 0.09))
     dark = lin((0.22, 0.1, 0.05))
     black = lin((0.035, 0.03, 0.028))
+    if VARIANT == "deer":
+        base, dark, black = lin((0.46, 0.31, 0.18)), lin((0.3, 0.19, 0.1)), lin((0.2, 0.14, 0.09))
+    elif VARIANT == "wolf":
+        base, dark, black = lin((0.42, 0.4, 0.37)), lin((0.2, 0.19, 0.18)), lin((0.12, 0.11, 0.1))
     dapple = mats._noise(nt, vec, 6.0, 3.0, 0.5)
     big = mats._noise(nt, vec, 1.2, 3.0, 0.5)
     col = mats._mix(nt, mats._math(nt, "MULTIPLY", big, 0.6), dark, base)
@@ -364,6 +439,14 @@ def coat_material():
     col = mats._mix(nt, mats._math(nt, "MULTIPLY", muzzle, 0.85), col, lin((0.08, 0.06, 0.05)))
     ears = mats._math(nt, "MULTIPLY", mats._math(nt, "SUBTRACT", sep.outputs["Z"], 2.17), 12.0, clamp=True)
     col = mats._mix(nt, ears, col, black)
+    if VARIANT in ("deer", "wolf"):
+        # barriga e anca claras (cervo: anca branca; lobo: peito e barriga creme)
+        belly = mats._math(nt, "MULTIPLY", mats._math(nt, "SUBTRACT", -0.2, nsep.outputs["Z"]), 3.0, clamp=True)
+        light = lin((0.86, 0.82, 0.74)) if VARIANT == "deer" else lin((0.75, 0.72, 0.66))
+        col = mats._mix(nt, belly, col, light)
+        rump = mats._math(nt, "MULTIPLY", mats._math(nt, "SUBTRACT", -0.78, sep.outputs["Y"]), 8.0, clamp=True)
+        if VARIANT == "deer":
+            col = mats._mix(nt, rump, col, light)
     nt.links.new(col, bsdf.inputs["Base Color"])
     hair = mats._wave(nt, vec, 900.0, "Z", distortion=4.0)
     muscle = mats._noise(nt, vec, 4.0, 2.0, 0.4)
@@ -375,6 +458,21 @@ def coat_material():
     nt.links.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
     bsdf.inputs["Roughness"].default_value = 0.5
     return mat, nt
+
+
+def variant_hair_material():
+    m = hair_material()
+    bsdf = m.node_tree.nodes["Principled BSDF"]
+    img = [n for n in m.node_tree.nodes if n.type == "TEX_IMAGE"][0]
+    mix = m.node_tree.nodes.new("ShaderNodeMixRGB")
+    mix.blend_type = "MULTIPLY"
+    mix.inputs[0].default_value = 1.0
+    nt = m.node_tree
+    nt.links.new(img.outputs["Color"], mix.inputs[1])
+    tint = (2.4, 2.3, 2.1, 1) if VARIANT == "wolf" else (3.0, 2.4, 1.9, 1)
+    mix.inputs[2].default_value = tint
+    nt.links.new(mix.outputs[0], bsdf.inputs["Base Color"])
+    return m
 
 
 def hair_material():
@@ -413,6 +511,9 @@ GAITS = {
 
 def neck_pose(p, pitch=0.0, yaw=0.0, head_pitch=0.0):
     """pitch > 0: levanta o pescoço; head_pitch > 0: aponta o focinho para cima."""
+    if VARIANT == "wolf":
+        pitch -= 42.0          # lobo: pescoço quase na horizontal, cabeça à frente
+        head_pitch += 26.0
     for i, wgt in ((1, 0.45), (2, 0.33), (3, 0.22)):
         p.fk(f"neck{i}", qa(Z, yaw * wgt) @ qa(X, pitch * wgt))
     p.fk("head", qa(X, head_pitch - pitch * 0.25))
@@ -578,11 +679,11 @@ def main():
     body.data.materials.append(coat)
     if not FAST:
         mats._smart_uv(body)
-        mats._bake(body, nt, 2048, "horse_coat", 0.5)
+        mats._bake(body, nt, 1024 if VARIANT != "horse" else 2048, "horse_coat" if VARIANT == "horse" else VARIANT + "_coat", 0.5)
     groups = [body]
     for key, mat in (("hoof", DG.simple_material("Hoof", (0.12, 0.1, 0.09), 0.5)),
                      ("eye", DG.simple_material("HorseEye", (0.04, 0.025, 0.02), 0.05)),
-                     ("hair", hair_material()),
+                     ("hair", hair_material() if VARIANT == "horse" else variant_hair_material()),
                      ("leather", DG.simple_material("Tack", (0.27, 0.15, 0.08), 0.6)),
                      ("cloth", DG.simple_material("Blanket", (0.36, 0.1, 0.08), 0.9)),
                      ("iron", DG.simple_material("TackIron", (0.45, 0.45, 0.46), 0.4))):

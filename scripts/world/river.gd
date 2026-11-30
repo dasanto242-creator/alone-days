@@ -13,6 +13,7 @@ const MAX_RIPPLES := 16
 var _sound: AudioStreamPlayer3D
 var _tick := 0.0
 var _water_mat: ShaderMaterial
+var _other_mats: Array[ShaderMaterial] = []
 ## [x, z, idade, força]
 var _ripples: Array[Vector4] = []
 var _near := false
@@ -41,6 +42,12 @@ func _ready() -> void:
 			break
 
 
+## Outras águas (mar, pântano, lago) recebem as mesmas ondas de impacto.
+func register_material(m: ShaderMaterial) -> void:
+	if m != _water_mat and not _other_mats.has(m):
+		_other_mats.append(m)
+
+
 ## Onda circular na superfície (força ~0,3 parado na água, 1 passo, 1,5+ respingo com espuma).
 func add_ripple(p: Vector3, strength := 1.0) -> void:
 	if _ripples.size() >= MAX_RIPPLES:
@@ -57,6 +64,9 @@ func add_ripple(p: Vector3, strength := 1.0) -> void:
 func surface_at(p: Vector3) -> float:
 	var n := nearest(p)
 	if n.is_empty() or n.dist > float(n.half_width) + 2.2:
+		# mar, pântano ou lago (só se o chão ali estiver abaixo da água)
+		if StillWater.depth_at(p.x, p.z) > 0.02:
+			return StillWater.level_at(p.x, p.z)
 		return NAN
 	return float(n.level)
 
@@ -111,7 +121,10 @@ func nearest(p: Vector3) -> Dictionary:
 func depth_at(p: Vector3) -> float:
 	var n := nearest(p)
 	if n.is_empty() or n.dist > float(n.half_width) + 2.2:
-		return 0.0
+		var lv := StillWater.level_at(p.x, p.z)
+		if is_nan(lv) or StillWater.depth_at(p.x, p.z) <= 0.0:
+			return 0.0
+		return maxf(lv - p.y, 0.0)
 	return maxf(float(n.level) - p.y, 0.0)
 
 
@@ -130,7 +143,9 @@ func _process(delta: float) -> void:
 	if cam == null:
 		return
 	var n := nearest(cam.global_position)
-	_near = not n.is_empty() and n.dist < 160.0
+	_near = (not n.is_empty() and n.dist < 160.0) or StillWater.depth_at(cam.global_position.x, cam.global_position.z) > 0.0 \
+		or not is_nan(StillWater.level_at(cam.global_position.x + 30.0, cam.global_position.z)) \
+		or not is_nan(StillWater.level_at(cam.global_position.x - 30.0, cam.global_position.z))
 	if n.is_empty() or n.dist > 45.0:
 		if _sound.playing:
 			_sound.stop()
@@ -161,6 +176,9 @@ func _update_ripples(delta: float) -> void:
 		arr[k] = _ripples[k]
 	_water_mat.set_shader_parameter("ripples", arr)
 	_water_mat.set_shader_parameter("ripple_count", _ripples.size())
+	for m in _other_mats:
+		m.set_shader_parameter("ripples", arr)
+		m.set_shader_parameter("ripple_count", _ripples.size())
 
 
 ## Quem está com o pé na água faz ondas ao andar (mais e mais fortes correndo); parado, só

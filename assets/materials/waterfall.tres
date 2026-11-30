@@ -1,0 +1,14 @@
+[gd_resource type="ShaderMaterial" format=3]
+
+[ext_resource type="Shader" path="res://shaders/waterfall.gdshader" id="1_s1cff"]
+[ext_resource type="Texture2D" path="res://assets/textures/world/water_foam.png" id="2_7reet"]
+[ext_resource type="Texture2D" path="res://assets/textures/world/water_normal.png" id="3_8vjpj"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("1_s1cff")
+shader_parameter/foam_tex = ExtResource("2_7reet")
+shader_parameter/normal_tex = ExtResource("3_8vjpj")
+shader_parameter/water_color = Color(0.32, 0.45, 0.46, 1)
+shader_parameter/foam_color = Color(0.92, 0.95, 0.96, 1)
+shader_parameter/speed = 1.6

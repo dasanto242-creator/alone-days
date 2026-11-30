@@ -62,3 +62,9 @@ signal shop_requested(shop: Node)
 
 ## Jogador entrou ou saiu de uma caverna.
 signal cave_changed(inside: bool)
+
+## Abrir um bilhete/documento para ler (título, texto).
+signal note_requested(title: String, text: String)
+
+## Jogador descobriu um lugar escondido.
+signal place_discovered(place_name: String)

@@ -321,6 +321,51 @@ O jogo virou fantasia medieval: sem carro, sem pistola e sem zumbis. Tudo o que 
 - Tudo leve para o celular: a água não lê a tela nem a profundidade (a profundidade vem da
   malha), até 16 ondas ao mesmo tempo (8 no gráfico Baixo), partículas curtas.
 
+## Ajustes de 30/11 (3) — mundo vivo (biomas, clima, dia/noite, vida e exploração)
+- **Dia e noite**: um dia dura 24 minutos reais (relógio sob o minimapa). Nascer e pôr do sol
+  alaranjados, noite com lua e estrelas; janelas acendem, **lampiões e tochas** nas ruas e portões
+  acendem ao anoitecer (só as 6 luzes mais próximas são reais, o resto é brilho barato).
+- **Clima por região**: limpo, nublado, chuva, tempestade (raios com clarão no céu e trovão
+  atrasado), neblina, ventania e **tempestade de areia** (só no deserto). Chuva molha o chão
+  (escuro e brilhante), a neve acumula nas montanhas, folhas voam no vento forte, névoa rasteira
+  no pântano. O vento do clima mexe árvores e grama.
+- **Biomas novos** sobre o mapa atual (nada foi apagado): **deserto** no sudeste com dunas, mesas
+  e torres de pedra vermelha, ossadas e arbustos secos; **pântano** a oeste com poças, árvores
+  mortas, troncos caídos e névoa; **costa** a leste com praia, falésias e **mar** (fundo demais
+  para entrar); **lago** ao norte com **cachoeira** e riacho; **carvalhos** nas baixadas e trechos
+  de **floresta densa**; **campinas** com capim alto em volta do jogador.
+- **Vilas com cara própria**: Porto Sal (casas caiadas, cais, barcos, varal de peixe) e Oásis de
+  Kharun (adobe, palmeiras, lago na praça). Casas de enxaimel, pedra, tábua ou ruína conforme o
+  lugar. Toda vila tem **forja**, **taverna com interior** (balcão, mesas, lareira, loja de
+  comida e hidromel), fogueira de cozinha, lenha e lampiões.
+- **Moradores com rotina**: saem de casa de manhã, trabalham (ferreiro martela, lenhador corta,
+  lavrador colhe, cozinheiro, pescador), passeiam e conversam, crianças brincam; à noite voltam
+  para casa e só ficam guardas e quem está na taverna. Bancas fecham das 21h às 6h. Guardas
+  enfrentam bandidos e lobos; os outros fogem.
+- **Animais**: manadas de **cervos** que pastam e fogem (ouvem você correndo; agachado chega mais
+  perto) e **alcateias de lobos** que caçam cervos e atacam à noite (raro: lobo branco). Dá para
+  esfolar: carne de cervo, couro e pele de lobo (vendem nas lojas). Pássaros no chão levantam voo
+  quando você passa, gaivotas na costa, peixes pulando.
+- **Estradas vivas**: **caravanas** de mercador (carroça + escolta, dá para comprar) indo e vindo
+  entre as vilas; cavaleiros viajantes. **Eventos aleatórios** sem repetir em seguida: emboscada
+  à caravana (salvar dá recompensa), viajante ferido pedindo ajuda (com bandagem: moedas e uma
+  dica de lugar escondido), patrulha, caçadores, guardas contra bandidos, acampamento de
+  mercador ou de bandidos que some depois de um dia.
+- **Exploração sem marcador**: lugares escondidos que só aparecem no mapa quando você os acha —
+  Brejo Velho (aldeia abandonada), Templo Afundado (alavanca no altar abre **passagem secreta**
+  para a cripta com baú), Castelo de Varn (chefe Varn, derrotá-lo dá moedas e espada de aço),
+  Naufrágio do Gaivota, Ossada do Gigante e uma **caverna atrás da cachoeira**. **Bilhetes e
+  esqueletos** contam o que aconteceu (toque para ler).
+- **Pegadas** na lama, areia e neve; poeira dos cavalos; cair na água funda não machuca.
+- **Som por região**: sapos e insetos no pântano, vento no deserto, mar e gaivotas na costa,
+  cachoeira, coruja à noite, galo de manhã, mercado nas vilas de dia. **Música dinâmica**:
+  explorar, vila, noite e combate, com pausas de silêncio.
+- **Desempenho**: animais, caravanas e capim só existem perto do jogador (somem longe), luzes
+  limitadas, mapas de água e bioma pré-calculados, mar com malha grossa longe da praia.
+- **Simplificado / não feito**: só as tavernas têm interior; o combate entre moradores e bandidos
+  é um duelo simples; neblina não é volumétrica de verdade (pesado demais para celular). Ainda não
+  testado num celular de verdade com todos os sistemas juntos.
+
 ## Personagem 3D
 - Gerado no Blender por `tools/character/` (ver README lá). Base humana MakeHuman (CC0).
 - ~22 mil triângulos, 67 ossos, texturas próprias comprimidas para celular.

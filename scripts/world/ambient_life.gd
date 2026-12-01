@@ -82,6 +82,12 @@ func _make_mmi(mesh: Mesh, count: int, colors: bool) -> MultiMeshInstance3D:
 
 
 func _process(delta: float) -> void:
+	Prof.begin(&"ambient_life")
+	_process_impl(delta)
+	Prof.end(&"ambient_life")
+
+
+func _process_impl(delta: float) -> void:
 	_t += delta
 	if _player == null or not is_instance_valid(_player):
 		_player = get_tree().get_first_node_in_group("player") as Node3D

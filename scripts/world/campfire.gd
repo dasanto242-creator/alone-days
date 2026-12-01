@@ -156,6 +156,12 @@ func is_burning() -> bool:
 # ---------------------------------------------------------------- simulação
 
 func _process(delta: float) -> void:
+	Prof.begin(&"campfire")
+	_process_impl(delta)
+	Prof.end(&"campfire")
+
+
+func _process_impl(delta: float) -> void:
 	_t += delta
 	if lit:
 		fuel = max_fuel if endless else maxf(fuel - delta, 0.0)

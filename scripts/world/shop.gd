@@ -11,12 +11,12 @@ const KINDS := {
 	"general": "Mercador ambulante",
 }
 const STOCKS := {
-	"food": [["can_beans", 1], ["cereal_bar", 1], ["soda_can", 1], ["cheese", 1], ["meat_pie", 1],
+	"food": [["bread", 1], ["can_beans", 1], ["cereal_bar", 1], ["soda_can", 1], ["cheese", 1], ["meat_pie", 1],
 		["water_bottle", 1], ["bandage", 1]],
 	"clothes": [["jacket", 1], ["leather_armor", 1], ["chainmail", 1], ["backpack", 1]],
 	"weapons": [["sword", 1], ["steel_sword", 1], ["axe", 1], ["shield", 1], ["iron_shield", 1], ["bow", 1],
 		["war_bow", 1], ["arrow", 10]],
-	"tavern": [["stew", 1], ["mead", 1], ["meat_pie", 1], ["can_beans", 1], ["cheese", 1], ["water_bottle", 1]],
+	"tavern": [["bread", 1], ["stew", 1], ["mead", 1], ["meat_pie", 1], ["can_beans", 1], ["cheese", 1], ["water_bottle", 1]],
 	"general": [["arrow", 10], ["bandage", 1], ["cereal_bar", 1], ["water_bottle", 1], ["leather_armor", 1], ["bow", 1],
 		["mead", 1], ["firewood", 1]],
 }

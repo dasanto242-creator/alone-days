@@ -19,6 +19,9 @@ func _init() -> void:
 	s.set_setting("autoload/Items", "*res://scripts/core/items.gd")
 	s.set_setting("autoload/TouchInput", "*res://scripts/input/touch_input.gd")
 	s.set_setting("autoload/Sfx", "*res://scripts/core/sfx.gd")
+	s.set_setting("autoload/Spawner", "*res://scripts/core/spawner.gd")
+	s.set_setting("autoload/Preloader", "*res://scripts/core/preloader.gd")
+	s.set_setting("autoload/Quests", "*res://scripts/core/quests.gd")
 
 	# Tela: base 1280x720, paisagem com sensor, escala para qualquer proporção
 	s.set_setting("display/window/size/viewport_width", 1280)

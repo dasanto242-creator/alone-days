@@ -23,17 +23,34 @@ var _active: Array = []        # [nome, [nós], idade]
 var last_event := ""
 
 
+var town_life: TownLife
+
+
 func _ready() -> void:
 	add_to_group("event_director")
+	town_life = TownLife.new()
+	town_life.name = "TownLife"
+	add_child(town_life)
 
 
 func _process(delta: float) -> void:
+	Prof.begin(&"event_director")
+	_process_impl(delta)
+	Prof.end(&"event_director")
+
+
+func _process_impl(delta: float) -> void:
 	if _player == null:
 		_player = get_tree().get_first_node_in_group("player") as PlayerController
 		return
 	for k in _cool.keys():
 		_cool[k] = maxf(_cool[k] - delta, 0.0)
 	_cleanup(delta)
+	if not is_instance_valid(town_life):
+		town_life = TownLife.new()
+		town_life.name = "TownLife"
+		add_child(town_life)
+	town_life.enabled = enabled
 	if not enabled or _player.global_position.y < -50.0:
 		return
 	_timer -= delta
@@ -86,7 +103,7 @@ func _ground(p: Vector3) -> Vector3:
 
 
 func _villager(at: Vector3, role: int, tint := Color.WHITE) -> Villager:
-	var v := (load(VILLAGER) as PackedScene).instantiate() as Villager
+	var v := (Preloader.get_res(VILLAGER) as PackedScene).instantiate() as Villager
 	v.role = role
 	v.jacket_tint = tint
 	add_child(v)
@@ -95,7 +112,7 @@ func _villager(at: Vector3, role: int, tint := Color.WHITE) -> Villager:
 
 
 func _bandit(at: Vector3, skill := 0.45) -> Bandit:
-	var b := (load(BANDIT) as PackedScene).instantiate() as Bandit
+	var b := (Preloader.get_res(BANDIT) as PackedScene).instantiate() as Bandit
 	b.skill = skill
 	add_child(b)
 	b.global_position = _ground(at) + Vector3.UP * 0.1
@@ -103,6 +120,13 @@ func _bandit(at: Vector3, skill := 0.45) -> Bandit:
 
 
 func start(kind: String) -> bool:
+	Prof.begin(&"event_director.start")
+	var r := start_x(kind)
+	Prof.end(&"event_director.start")
+	return r
+
+
+func start_x(kind: String) -> bool:
 	var spot := _road_spot()
 	if spot.is_empty() and kind in ["ambush", "help", "patrol", "riders", "camp_merchant"]:
 		return false

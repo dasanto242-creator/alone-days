@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/stolen_goods.svg" id="1_py8cb"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_ff2kg"]
+
+[resource]
+script = ExtResource("2_ff2kg")
+id = &"stolen_goods"
+display_name = "Fardo de tecidos"
+description = "Fardo de tecidos roubado da feira. Devolva no quadro de avisos."
+icon = ExtResource("1_py8cb")
+weight = 2.0
+world_size = Vector3(0.5, 0.3, 0.35)
+world_color = Color(0.55, 0.3, 0.45, 1)

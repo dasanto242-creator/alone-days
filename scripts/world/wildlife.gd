@@ -20,6 +20,12 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	Prof.begin(&"wildlife")
+	_process_impl(delta)
+	Prof.end(&"wildlife")
+
+
+func _process_impl(delta: float) -> void:
 	_tick -= delta
 	if _tick > 0.0:
 		return
@@ -84,7 +90,14 @@ func _find_spot(regions: Array, min_d := 100.0) -> Vector3:
 
 
 func _spawn_group(path: String, at: Vector3, n: int, rare: bool) -> Array:
-	var scene := load(path) as PackedScene
+	Prof.begin(&"wildlife.spawn_group")
+	var r := _spawn_group_x(path, at, n, rare)
+	Prof.end(&"wildlife.spawn_group")
+	return r
+
+
+func _spawn_group_x(path: String, at: Vector3, n: int, rare: bool) -> Array:
+	var scene := Preloader.get_res(path) as PackedScene
 	var group: Array = []
 	for i in n:
 		var a := scene.instantiate() as Animal

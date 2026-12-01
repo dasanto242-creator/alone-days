@@ -249,6 +249,12 @@ func call_to(p: Node3D) -> void:
 # ================================================================ física
 
 func _physics_process(delta: float) -> void:
+	Prof.begin(&"horse")
+	_physics_process_impl(delta)
+	Prof.end(&"horse")
+
+
+func _physics_process_impl(delta: float) -> void:
 	# solto e longe da câmera: congela (sem animação, sem raios no chão)
 	if rider == null and _called_by == null:
 		var cam := get_viewport().get_camera_3d()

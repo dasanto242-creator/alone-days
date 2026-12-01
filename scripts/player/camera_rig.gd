@@ -117,6 +117,12 @@ func is_indoor() -> bool:
 
 
 func _process(delta: float) -> void:
+	Prof.begin(&"camera_rig")
+	_process_impl(delta)
+	Prof.end(&"camera_rig")
+
+
+func _process_impl(delta: float) -> void:
 	var look := TouchInput.consume_look() * GameSettings.look_sensitivity * (0.5 if aiming else 1.0)
 	_yaw_deg = wrapf(_yaw_deg - look.x, -180.0, 180.0)
 	_pitch_deg = clampf(_pitch_deg - look.y, min_pitch, max_pitch)

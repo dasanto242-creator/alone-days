@@ -112,6 +112,12 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	Prof.begin(&"player_controller")
+	_physics_process_impl(delta)
+	Prof.end(&"player_controller")
+
+
+func _physics_process_impl(delta: float) -> void:
 	if horse != null:
 		_horse_process(delta)
 		return
@@ -223,6 +229,13 @@ func _physics_process(delta: float) -> void:
 	_animator.update_pose(0.0 if fighting else ground_speed, sprint_speed, is_on_floor(), is_crouching, delta,
 		_local_move_dir(), _aiming())
 	_update_interaction_focus()
+	# cabeça acompanha para onde a câmera olha (olhar em volta), mais forte parado
+	var cam := get_viewport().get_camera_3d()
+	if cam:
+		var cf := -cam.global_basis.z
+		var face := -_visual.global_basis.z
+		_animator.look_at_point(global_position + Vector3.UP * 1.55 + cf * 8.0,
+			not fighting and ground_speed < 5.0 and Vector2(cf.x, cf.z).normalized().dot(Vector2(face.x, face.z).normalized()) > 0.1)
 	RenderingServer.global_shader_parameter_set(&"player_pos", global_position)
 
 
@@ -773,8 +786,19 @@ func _footsteps(delta: float, ground_speed: float) -> void:
 	_step_distance = 0.0
 	var surface := &"step_grass"
 	var floor_hit := get_last_slide_collision()
-	if floor_hit and floor_hit.get_collider() is Node and (floor_hit.get_collider() as Node).name != "Ground":
+	if get_meta("indoor", false):
+		surface = &"step_wood"            # assoalho da taverna
+	elif floor_hit and floor_hit.get_collider() is Node and (floor_hit.get_collider() as Node).name != "Ground":
 		surface = &"step_hard"
+	else:
+		# chão do terreno: areia (deserto/praia), lama (pântano) ou neve (montanha alta)
+		var bio := Biomes.sample(global_position.x, global_position.z)
+		if global_position.y > 112.0:
+			surface = &"step_snow"
+		elif bio.r > 0.45:
+			surface = &"step_sand"
+		elif bio.g > 0.45:
+			surface = &"step_mud"
 	if _water_depth > 0.05:
 		surface = &"step_water"
 		# respingo no pé que pisou (leque para a frente correndo)

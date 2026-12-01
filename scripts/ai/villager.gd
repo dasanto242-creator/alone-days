@@ -43,8 +43,12 @@ enum Role { WANDER, SHOPKEEPER, GUARD, WORKER, CHILD, ESCORT }
 @export var face_yaw := 0.0
 @export var indoor := false
 @export var max_health := 100.0
+## Semente da aparência (mesmo morador = mesmo rosto) e estilo da região (pele, cabelo).
+@export var look_seed := 0
+@export var region_style := ""
 
 var health := 100.0
+var look: NpcLook
 var settlement: Node3D
 var duel: Node3D            # inimigo em luta (bandido, lobo)
 var follow: Node3D          # escolta/viajante: segue este nó (caravana)
@@ -103,6 +107,10 @@ func _ready() -> void:
 		_inv.add_item(&"jacket")
 		_inv.equip(0)
 	_anim.show_equipment(_inv)
+	_apply_look()
+	# cada um anda no seu passo (idosos mais devagar)
+	if role != Role.CHILD:
+		walk_speed *= randf_range(0.82, 1.14) * (1.0 - (look.age if look else 0.3) * 0.18)
 	if role == Role.CHILD:
 		_visual.scale = Vector3.ONE * 0.64
 		walk_speed = 2.6
@@ -112,6 +120,22 @@ func _ready() -> void:
 		cap.height = 1.15
 		cs.shape = cap
 		cs.position.y = 0.58
+
+
+func _apply_look() -> void:
+	var seed_v := look_seed if look_seed != 0 else randi()
+	var reg := region_style
+	if settlement and settlement.get("kind") == "city":
+		reg = "city"
+	reg = {"planks": "timber", "ruin": "stone", "": "city"}.get(reg, reg)
+	var model := _visual.get_node_or_null("Model")
+	if model:
+		look = NpcLook.apply(model, seed_v, reg, role == Role.CHILD, role in [Role.GUARD, Role.ESCORT])
+		# altura um pouco diferente de pessoa para pessoa (idosos um pouco mais baixos)
+		if role != Role.CHILD:
+			var rng := RandomNumberGenerator.new()
+			rng.seed = seed_v + 17
+			_visual.scale = Vector3.ONE * (rng.randf_range(0.94, 1.06) - look.age * 0.03)
 
 
 func _hour() -> float:
@@ -133,6 +157,12 @@ func _bedtime() -> bool:
 
 
 func _physics_process(delta: float) -> void:
+	Prof.begin(&"villager")
+	_physics_process_impl(delta)
+	Prof.end(&"villager")
+
+
+func _physics_process_impl(delta: float) -> void:
 	if _dead:
 		return
 	if _player == null:
@@ -150,8 +180,10 @@ func _physics_process(delta: float) -> void:
 		return
 	_think -= delta
 	if _think <= 0.0:
-		_think = 0.5
+		_think = randf_range(0.4, 0.6)
 		_look_for_threats()
+		_scan_neighbors()
+		_react_to_player(dist, to_p)
 		if not _going_home and _bedtime():
 			_go_home()
 	var desired := Vector3.ZERO
@@ -206,8 +238,16 @@ func _physics_process(delta: float) -> void:
 		_run = desired != Vector3.ZERO
 	else:
 		desired = _stroll(delta, dist, to_p)
+	if _wary_t > 0.0 and duel == null and _flee_t <= 0.0:
+		# jogador de arma na mão bem perto: recua devagar olhando para ele
+		_wary_t -= delta
+		var back := -to_p
+		back.y = 0.0
+		desired = back.normalized() * 0.6
+		_turn_to(to_p, delta, 5.0)
 	if dist < 1.4 and duel == null and _flee_t <= 0.0 and not _going_home:
 		desired = Vector3.ZERO   # não atropela o jogador
+	desired = _steer(desired, delta)
 	var hv := Vector3(velocity.x, 0, velocity.z).lerp(desired * speed, 1.0 - exp(-8.0 * delta))
 	velocity.x = hv.x
 	velocity.z = hv.z
@@ -219,6 +259,7 @@ func _physics_process(delta: float) -> void:
 	if desired != Vector3.ZERO:
 		_turn_to(desired, delta, 6.0)
 	_anim.update_pose(Vector2(velocity.x, velocity.z).length(), 3.4, true, _crouch, delta)
+	_update_head(dist, to_p, delta)
 
 
 func _turn_to(dir: Vector3, delta: float, rate: float) -> void:
@@ -237,15 +278,78 @@ func _stuck_check(delta: float) -> void:
 		_last_pos = global_position
 
 
+var _lute: AudioStreamPlayer3D
+var _carrying := false
+var _porter_to_b := false
+
+
+## Carregador: leva mercadoria do armazém para a feira e volta (com a carga nos braços).
+func _carry(delta: float) -> Vector3:
+	var goal: Vector3 = get_meta("route_b") if _porter_to_b else _home
+	var tt := goal - global_position
+	tt.y = 0.0
+	if tt.length() > 1.0:
+		_stuck_check(delta)
+		return tt.normalized()
+	_act_t -= delta
+	if _act_t <= 0.0:
+		_act_t = 2.2
+		_anim.play_use(&"pickup")
+		_carrying = _porter_to_b == false   # pegou no armazém: vai carregado para a feira
+		_anim.set_holding(Items.get_item(&"stolen_goods") if _carrying else null)
+		_porter_to_b = not _porter_to_b
+	return Vector3.ZERO
+
+
 func _working_hours() -> bool:
 	var h := _hour()
 	if job == "patron":
 		return h >= 11.0 or h < 1.0
+	if job == "bard":
+		return h >= 17.5 or h < 0.5
+	if job in ["dance", "bucket", "argue"]:
+		return true
 	return (h >= 7.0 and h < 12.0) or (h >= 13.0 and h < 18.0)
 
 
 ## Trabalho no lugar certo: anda até o posto e repete o gesto do ofício.
 func _work(delta: float, dist: float, to_p: Vector3) -> Vector3:
+	if job == "porter" and has_meta("route_b"):
+		return _carry(delta)
+	if job == "dance":
+		# roda em volta da fogueira, de mãos dadas na imaginação
+		var c: Vector3 = get_meta("dance_center")
+		var ang: float = get_meta("dance_angle") + Time.get_ticks_msec() * 0.00035
+		var goal := c + Vector3(cos(ang), 0, sin(ang)) * 3.3
+		var tt := goal - global_position
+		tt.y = 0.0
+		return tt.normalized() if tt.length() > 0.25 else Vector3.ZERO
+	if job == "bucket" and has_meta("fire_at"):
+		# vai até a praça/poço, enche o balde e corre para jogar no fogo
+		_run = true
+		var goal: Vector3 = get_meta("fire_at") if _carrying else get_meta("route_b")
+		var tt := goal - global_position
+		tt.y = 0.0
+		if tt.length() > 2.0:
+			return tt.normalized()
+		_carrying = not _carrying
+		_anim.play_use(&"pickup")
+		return Vector3.ZERO
+	if job == "argue" and has_meta("argue_with"):
+		var other := get_meta("argue_with") as Node3D
+		if is_instance_valid(other):
+			_turn_to(other.global_position - global_position, delta, 4.0)
+			_act_t -= delta
+			if _act_t <= 0.0:
+				_act_t = randf_range(1.2, 2.6)
+				_anim.play_action(&"attack_melee" if randf() < 0.15 else &"bow_lower")
+				if dist < 9.0 and randf() < 0.35:
+					Events.notify.emit("\"%s\"" % ["Esse preço é um roubo!", "Você me deve desde a colheita!",
+						"Mentiroso! A balança está viciada!", "Saia da minha banca!"][randi() % 4])
+		return Vector3.ZERO
+	if job != "bard" and _lute:
+		_lute.queue_free()
+		_lute = null
 	var tt := _home - global_position
 	tt.y = 0.0
 	if tt.length() > 0.9:
@@ -273,10 +377,21 @@ func _work(delta: float, dist: float, to_p: Vector3) -> Vector3:
 			if _act_t <= 0.0:
 				_act_t = randf_range(4.0, 7.0)
 				_anim.play_use(&"pickup")
-		"cook", "fish":
+		"cook", "fish", "groom", "baker":
 			if _act_t <= 0.0:
-				_act_t = randf_range(5.0, 10.0)
+				_act_t = randf_range(5.0, 10.0) if job != "baker" else randf_range(3.5, 6.0)
 				_anim.play_use(&"pickup")
+		"bard":
+			# menestrel: toca e canta na taverna (música de verdade saindo dele)
+			if _lute == null:
+				_lute = AudioStreamPlayer3D.new()
+				_lute.stream = Biomes.loop_stream("music_town")
+				_lute.unit_size = 4.0
+				_lute.max_distance = 28.0
+				_lute.volume_db = -4.0
+				add_child(_lute)
+				_lute.play(randf() * 20.0)
+			_visual.rotation.y += sin(Time.get_ticks_msec() * 0.002) * delta * 0.25
 		"patron":
 			if _act_t <= 0.0:
 				_act_t = randf_range(7.0, 14.0)
@@ -295,10 +410,8 @@ func _stroll(delta: float, dist: float, to_p: Vector3) -> Vector3:
 		_wait -= delta
 		if dist < 3.0:
 			_turn_to(to_p, delta, 3.0)
-		else:
-			var other := _nearest_villager(4.0)
-			if other:
-				_turn_to(other.global_position - global_position, delta, 2.0)
+		elif is_instance_valid(_chat):
+			_turn_to(_chat.global_position - global_position, delta, 2.0)
 		if _wait <= 0.0:
 			_pick_target()
 		return Vector3.ZERO
@@ -307,6 +420,102 @@ func _stroll(delta: float, dist: float, to_p: Vector3) -> Vector3:
 		return Vector3.ZERO
 	_stuck_check(delta)
 	return tt.normalized()
+
+
+var _neighbors: Array[Node3D] = []
+var _chat: Node3D            # com quem está conversando (parados perto um do outro)
+var _detour := Vector3.ZERO  # desvio de obstáculo (dura um pouco)
+var _detour_t := 0.0
+var _wary_t := 0.0
+var _talk_phase := 0.0
+
+
+## Quem está perto (para desviar e conversar): uma passada pela lista a cada ~0,5 s.
+func _scan_neighbors() -> void:
+	_neighbors.clear()
+	var best := 2.6
+	var chat: Node3D = null
+	for v in get_tree().get_nodes_in_group("villagers"):
+		if v == self:
+			continue
+		var d := (v as Node3D).global_position.distance_to(global_position)
+		if d < 3.5:
+			_neighbors.append(v as Node3D)
+		if d < best and v.get("_wait") > 0.5 and _wait > 0.5:
+			best = d
+			chat = v as Node3D
+	_chat = chat
+	# obstáculo na frente (parede, barraca, poço): desvia para o lado por um instante
+	var hv := Vector3(velocity.x, 0, velocity.z)
+	if hv.length() > 0.3:
+		var from := global_position + Vector3.UP * 0.9
+		var q := PhysicsRayQueryParameters3D.create(from, from + hv.normalized() * 1.4, 1)
+		q.exclude = [get_rid()]
+		var hit := get_world_3d().direct_space_state.intersect_ray(q)
+		if not hit.is_empty():
+			var n: Vector3 = hit.normal
+			n.y = 0.0
+			var side := hv.normalized().cross(Vector3.UP)
+			if side.dot(n) < 0.0:
+				side = -side
+			_detour = (side + n * 0.5).normalized()
+			_detour_t = 0.9
+
+
+## Jogador perto: dá passagem a quem vem correndo e se afasta de arma apontada.
+func _react_to_player(dist: float, to_p: Vector3) -> void:
+	if role in [Role.GUARD, Role.ESCORT] or duel != null or indoor:
+		return
+	var pv := Vector3.ZERO
+	if "velocity" in _player:
+		pv = _player.get("velocity")
+	pv.y = 0.0
+	if dist < 3.2 and pv.length() > 4.0 and pv.normalized().dot(-to_p.normalized()) > 0.6:
+		var side := pv.normalized().cross(Vector3.UP)
+		if side.dot(-to_p) < 0.0:
+			side = -side
+		_detour = side
+		_detour_t = 0.8
+	var wh := _player.get_node_or_null("Weapons")
+	if wh and int(wh.get("wielded_slot")) >= 0 and dist < 3.5 and _wary_t <= 0.0:
+		_wary_t = 2.0
+		if randf() < 0.3:
+			Events.notify.emit("\"%s\"" % ["Calma aí, forasteiro!", "Guarde essa arma!", "Opa, sem briga aqui."][randi() % 3])
+
+
+## Direção final: desvio de obstáculo + afastamento suave de quem está muito perto.
+func _steer(desired: Vector3, delta: float) -> Vector3:
+	if desired == Vector3.ZERO:
+		return desired
+	if _detour_t > 0.0:
+		_detour_t -= delta
+		desired = (desired + _detour * 1.4).normalized()
+	var push := Vector3.ZERO
+	for n in _neighbors:
+		if not is_instance_valid(n):
+			continue
+		var d := global_position - n.global_position
+		d.y = 0.0
+		var l := d.length()
+		if l < 1.1 and l > 0.01:
+			push += d / l * (1.1 - l)
+	if push != Vector3.ZERO:
+		desired = (desired + push * 1.6).normalized()
+	return desired
+
+
+## Cabeça: olha o jogador que chega perto, ou quem está conversando com ele (com um balanço
+## de cabeça de quem fala e escuta); senão olha para frente.
+func _update_head(dist: float, to_p: Vector3, delta: float) -> void:
+	var face := -_visual.global_basis.z
+	if dist < 5.5 and Vector2(to_p.x, to_p.z).normalized().dot(Vector2(face.x, face.z).normalized()) > -0.1:
+		_anim.look_at_point(_player.global_position + Vector3.UP * 1.6)
+	elif is_instance_valid(_chat) and _wait > 0.0:
+		_talk_phase += delta
+		var bob := Vector3(sin(_talk_phase * 1.7) * 0.08, sin(_talk_phase * 3.1) * 0.06, 0)
+		_anim.look_at_point(_chat.global_position + Vector3.UP * 1.55 + bob)
+	else:
+		_anim.look_at_point(Vector3.ZERO, false)
 
 
 func _social_hour() -> bool:
@@ -508,8 +717,12 @@ func _hunt(delta: float) -> Vector3:
 
 
 func get_interaction_prompt() -> String:
-	if has_meta("needs_help"):
+	if has_meta("needs_help") or (has_meta("lost") and not get_meta("found", false)):
 		return "Ajudar"
+	if has_meta("archery"):
+		return "Participar da competição (5 moedas)"
+	if has_meta("argue_with"):
+		return "Apartar a briga"
 	return "Conversar"
 
 
@@ -518,13 +731,20 @@ func get_interaction_name() -> String:
 		return "Criança"
 	if role == Role.WORKER:
 		return {"smith": "Ferreiro", "wood": "Lenhador", "farm": "Agricultor", "cook": "Cozinheira", "fish": "Pescador",
-			"patron": "Freguês"}.get(job, "Morador")
+			"patron": "Freguês", "groom": "Cavalariço", "baker": "Padeiro", "porter": "Carregador",
+			"bard": "Menestrel"}.get(job, "Morador")
 	return ["Morador", "Vendedor", "Guarda", "Trabalhador", "Criança", "Escolta"][role]
 
 
 func interact(_actor: Node) -> void:
 	_wait = maxf(_wait, 4.0)
 	velocity = Vector3.ZERO
+	if has_meta("lost") and not get_meta("found", false):
+		set_meta("found", true)
+		follow = _actor as Node3D
+		follow_offset = Vector3(1.2, 0, 1.6)
+		Events.notify.emit("\"Graças a Deus! Eu me perdi... Me leve de volta, por favor.\"")
+		return
 	if has_meta("needs_help"):
 		var inv: Inventory = _actor.get("inventory")
 		if inv and inv.count_of(&"bandage") > 0:
@@ -543,6 +763,26 @@ func interact(_actor: Node) -> void:
 			Events.notify.emit("\"Obrigado! Tome estas moedas. E ouça: dizem que há algo em %s.\" (marcado no mapa)" % tip if tip != "" else "\"Obrigado! Tome estas moedas.\"")
 		else:
 			Events.notify.emit("\"Fui atacado... preciso de uma atadura, por favor!\"")
+		return
+	if has_meta("archery"):
+		var life := get_parent() as TownLife
+		var inv: Inventory = _actor.get("inventory")
+		if life and life.archery_running():
+			Events.notify.emit("\"Atire! O tempo está correndo!\"")
+		elif inv and (inv.count_of(&"bow") + inv.count_of(&"war_bow")) == 0:
+			Events.notify.emit("\"Sem arco não dá para competir, forasteiro.\"")
+		elif inv and inv.count_of(&"arrow") < 5:
+			Events.notify.emit("\"Precisa de pelo menos 5 flechas.\"")
+		elif inv and inv.count_of(&"coin") >= 5 and life:
+			inv.consume(&"coin", 5)
+			life.start_archery()
+		else:
+			Events.notify.emit("\"A inscrição custa 5 moedas.\"")
+		return
+	if has_meta("argue_with"):
+		var life2 := get_parent() as TownLife
+		if life2:
+			life2.calm_argument()
 		return
 	if role == Role.SHOPKEEPER:
 		var shop := get_meta("shop", null) as Node

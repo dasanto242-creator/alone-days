@@ -808,6 +808,23 @@ func _village(parent: Node3D, i: int) -> void:
 	_place_feature(occ, R, 1.2, func(p: Vector2) -> void: chest(s, Vector3(p.x, 0, p.y), rng.randf() * TAU, 0))
 	if not hamlet:
 		_place_feature(occ, R, 1.2, func(p: Vector2) -> void: chest(s, Vector3(p.x, 0, p.y), rng.randf() * TAU, 1))
+	# quadro de avisos na beira da praça, cocheira e serviço de conserto na forja
+	for k in 60:
+		var a := rng.randf() * TAU
+		var qp := Vector2(cos(a), sin(a)) * (pr + 3.2 + (k / 12) * 1.2)
+		if _free(occ, qp, 1.2):
+			occ.append([qp, 1.2])
+			quest_board(b, s, T(qp.x, 0, qp.y, atan2(-qp.x, -qp.y)), town)
+			break
+	if not hamlet:
+		_place_feature(occ, R, 6.0, func(p: Vector2) -> void: spots["groom"] = stable(b, s, T(p.x, 0, p.y, atan2(-p.x, -p.y)), town))
+	if spots.has("smith"):
+		var sm: Array = spots["smith"]
+		repair_point(s, T((sm[0] as Vector3).x, 0, (sm[0] as Vector3).z, float(sm[1]) + PI), town)
+	if spots.has("tavern"):
+		var tv: Dictionary = spots["tavern"]
+		_interact_body(s, tv["bed"], Vector3(1.0, 0.7, 2.0), "res://scripts/world/service_point.gd",
+			{"service": "sleep", "town": town, "name": "InnBed"})
 	flush(b, s, "Buildings", 750.0)
 	_map_disc(Vector2(pl[2], pl[3]), pr, Color(0.6, 0.58, 0.54))
 	spots["homes"] = _homes
@@ -854,12 +871,22 @@ func _residents(s: Node3D, shops: Array, spots: Dictionary, small: bool, city: b
 		res.append({"pos": spots["cook"][0], "role": 3, "job": "cook", "tint": tint.call(), "yaw": spots["cook"][1]})
 	if spots.has("fish"):
 		res.append({"pos": spots["fish"][0], "role": 3, "job": "fish", "tint": tint.call(), "yaw": spots["fish"][1]})
+	if spots.has("groom"):
+		res.append({"pos": spots["groom"][0], "role": 3, "job": "groom", "tint": tint.call(), "yaw": spots["groom"][1]})
+	if spots.has("baker"):
+		res.append({"pos": spots["baker"][0], "role": 3, "job": "baker", "tint": Color(0.92, 0.9, 0.84), "yaw": spots["baker"][1]})
+	if spots.has("porter"):
+		var pa: Array = spots["porter"]
+		res.append({"pos": pa[0], "role": 3, "job": "porter", "tint": tint.call(), "yaw": 0.0, "to": pa[1]})
 	if spots.has("tavern"):
 		var tv: Dictionary = spots["tavern"]
 		res.append({"pos": tv["keeper"], "role": 1, "tint": tint.call(), "yaw": tv["keeper_yaw"], "shop": s.get_path_to(tv["shop"]),
 			"indoor": true})
 		for k in (1 if small else 2):
 			res.append({"pos": tv["seats"][k], "role": 3, "job": "patron", "tint": tint.call(), "yaw": 0.0, "indoor": true})
+		if not small and tv.has("bard"):
+			res.append({"pos": tv["bard"], "role": 3, "job": "bard", "tint": Color(0.55, 0.25, 0.3), "yaw": tv["keeper_yaw"],
+				"indoor": true})
 	for k in (1 if small else (3 if city else 2)):
 		res.append({"pos": (spots["social"] as PackedVector3Array)[k], "role": 4, "tint": tint.call(), "yaw": 0.0})
 	for k in (2 if small else (5 if city else 3)):
@@ -886,6 +913,136 @@ func _try_house(b: Batch, origin: Transform3D, occ: Array, p: Vector2, yaw: floa
 	var door := house(b, origin, T(p.x, 0, p.y, yaw), w, d, 2 if (not small and rng.randf() < 0.25) else 1, roof, false, style)
 	_homes.append(door)
 	return true
+
+
+# ================================================================ serviços e vida da cidade
+
+## Corpo de interação simples (caixa de colisão) com um script de serviço.
+func _interact_body(parent: Node3D, xf: Transform3D, size: Vector3, script_path: String, props: Dictionary) -> StaticBody3D:
+	var sb := StaticBody3D.new()
+	sb.set_script(load(script_path))
+	for k in props:
+		sb.set(k, props[k])
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = size
+	cs.shape = bs
+	cs.position.y = size.y * 0.5
+	sb.add_child(cs)
+	sb.transform = xf
+	parent.add_child(sb)
+	return sb
+
+
+## Quadro de avisos (contratos): dois postes, tábua, papéis pregados e um telhadinho.
+func quest_board(b: Batch, parent: Node3D, xf: Transform3D, town: String) -> void:
+	for sx: float in [-0.9, 0.9]:
+		box(b, "wood_dark", Vector3(0.14, 2.3, 0.14), xf * T(sx, 1.15, 0))
+	box(b, "wood", Vector3(2.0, 1.2, 0.08), xf * T(0, 1.45, 0))
+	b.add(_prismm(Vector3(2.5, 0.45, 0.7)), xf * T(0, 2.45, 0), "roof")
+	for k in 5:
+		box(b, "paper", Vector3(0.32, 0.42, 0.02), xf * T(-0.7 + k * 0.35, 1.45 + (k % 2) * 0.12 - 0.06, 0.05))
+	_interact_body(parent, xf, Vector3(2.0, 2.4, 0.5), "res://scripts/world/quest_board.gd", {"town": town, "name": "QuestBoard"})
+
+
+## Bigorna do ferreiro como serviço de conserto (junto da forja).
+func repair_point(parent: Node3D, xf: Transform3D, town: String) -> void:
+	_interact_body(parent, xf * T(0.6, 0, 0.2), Vector3(0.9, 0.8, 0.5), "res://scripts/world/service_point.gd",
+		{"service": "repair", "town": town, "name": "Anvil"})
+
+
+## Cocheira: telheiro em postes, cocho, feno, cerca e dois cavalos; o cavalariço trabalha ali.
+func stable(b: Batch, parent: Node3D, xf: Transform3D, town: String) -> Array:
+	var w := 9.0
+	var d := 5.0
+	for sx: float in [-1.0, 0.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			box(b, "wood_dark", Vector3(0.22, 3.0, 0.22), xf * T(sx * w * 0.5, 1.5, sz * d * 0.5))
+	box(b, "planks", Vector3(w + 0.3, 2.6, 0.15), xf * T(0, 1.3, -d * 0.5))
+	b.add(_prismm(Vector3(w + 1.0, 1.4, d + 1.2)), xf * Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(0, 3.7, 0)) * Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3.ZERO), "thatch")
+	b.cols.append([Vector3(w, 2.6, 0.3), xf * T(0, 1.3, -d * 0.5)])
+	box(b, "wood", Vector3(3.0, 0.45, 0.6), xf * T(0, 0.35, -d * 0.5 + 0.5), true)
+	box(b, "water", Vector3(2.8, 0.02, 0.45), xf * T(0, 0.55, -d * 0.5 + 0.5))
+	for k in 3:
+		box(b, "thatch", Vector3(1.0, 0.55, 0.7), xf * T(w * 0.5 - 0.8, 0.28 + (k / 2) * 0.55, -d * 0.5 + 0.5 + (k % 2) * 0.75), true)
+	box(b, "wood", Vector3(w, 0.1, 0.08), xf * T(0, 0.9, d * 0.5 + 0.4))
+	for k in 2:
+		var horse := (load("res://assets/models/horse/horse.glb") as PackedScene).instantiate() as Node3D
+		horse.name = "StableHorse%d" % k
+		horse.set_script(load("res://scripts/world/idle_anim.gd"))
+		horse.transform = xf * Transform3D(Basis(Vector3.UP, PI * 0.5 if k == 0 else -PI * 0.5), Vector3(-2.2 + k * 3.6, 0, -0.4))
+		parent.add_child(horse)
+	_interact_body(parent, xf * T(-w * 0.5 + 0.8, 0, d * 0.5 - 0.4), Vector3(1.2, 1.8, 1.2), "res://scripts/world/service_point.gd",
+		{"service": "stable", "town": town, "name": "StableService"})
+	var spot: Vector3 = xf * Vector3(-0.6, 0, 0.2)
+	return [spot, xf.basis.get_euler().y + PI * 0.5]
+
+
+## Padaria: casa com forno de cúpula do lado de fora (fumaça), mesa de massa e banca de pão.
+func bakery(b: Batch, parent: Node3D, origin: Transform3D, xf: Transform3D, town: String) -> Array:
+	house(b, origin, xf, 7.0, 5.5, 1, "roof", false, "timber")
+	var ov := xf * T(4.6, 0, 1.0)
+	cyl(b, "stone", 1.3, 1.4, 0.8, ov * T(0, 0.4, 0), 14)
+	var dome := SphereMesh.new()
+	dome.radius = 1.2
+	dome.height = 1.6
+	dome.radial_segments = 14
+	dome.rings = 6
+	b.add(dome, ov * T(0, 0.85, 0), "adobe")
+	box(b, "lamp_glow", Vector3(0.5, 0.4, 0.06), ov * T(0, 1.0, 1.15))
+	cyl(b, "stone", 0.18, 0.2, 1.1, ov * T(0.5, 2.0, -0.5), 8)
+	b.cols.append([Vector3(2.6, 1.8, 2.6), ov * T(0, 0.9, 0)])
+	var smoke := CPUParticles3D.new()
+	smoke.name = "OvenSmoke"
+	var q := QuadMesh.new()
+	q.size = Vector2(0.7, 0.7)
+	var sm := StandardMaterial3D.new()
+	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	sm.albedo_color = Color(0.8, 0.8, 0.8, 0.22)
+	q.material = sm
+	smoke.mesh = q
+	smoke.amount = 10
+	smoke.lifetime = 4.0
+	smoke.direction = Vector3(0.2, 1, 0)
+	smoke.spread = 12.0
+	smoke.initial_velocity_min = 0.6
+	smoke.initial_velocity_max = 1.0
+	smoke.gravity = Vector3(0.15, 0.05, 0)
+	smoke.scale_amount_min = 0.8
+	smoke.scale_amount_max = 2.2
+	smoke.visibility_range_end = 120.0
+	smoke.transform = ov * T(0.5, 2.6, -0.5)
+	parent.add_child(smoke)
+	box(b, "wood", Vector3(1.6, 0.85, 0.8), xf * T(4.4, 0.42, 3.0), true)
+	var spot: Vector3 = ov * Vector3(0, 0, 1.9)
+	return [spot, (ov.basis.get_euler().y) + PI]
+
+
+## Armazém: galpão aberto com caixas e sacas (o carregador leva mercadoria até a feira).
+func warehouse(b: Batch, xf: Transform3D) -> Vector3:
+	house(b, Transform3D(), xf, 9.0, 6.0, 1, "slate", false, "stone")
+	for k in 6:
+		box(b, "wood", Vector3(0.8, 0.8, 0.8), xf * T(-3.0 + (k % 3) * 0.95, 0.4 + (k / 3) * 0.8, 4.0), true)
+	for k in 4:
+		cyl(b, "cream", 0.32, 0.38, 0.75, xf * T(1.6 + k * 0.7, 0.37, 4.2), 8)
+	return xf * Vector3(-1.2, 0, 4.9)
+
+
+## Torre de vigia na muralha (com um guarda lá em cima).
+func watchtower(b: Batch, xf: Transform3D, h: float) -> Vector3:
+	box(b, "stone", Vector3(4.2, h, 4.2), xf * T(0, h * 0.5, 0), true)
+	for k in 4:
+		var a := k * PI * 0.5
+		var bb := Basis(Vector3.UP, a)
+		for m in 3:
+			box(b, "stone", Vector3(0.7, 0.8, 0.45), xf * Transform3D(bb, bb * Vector3(-1.4 + m * 1.4, h + 0.4, -1.95)))
+	b.add(_prismm(Vector3(4.6, 2.2, 4.6)), xf * T(0, h + 2.4, 0), "roof")
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			box(b, "wood_dark", Vector3(0.18, 1.6, 0.18), xf * T(sx * 1.9, h + 0.8, sz * 1.9))
+	return xf * Vector3(0, h + 0.05, 0)
 
 
 # ================================================================ peças de trabalho e de luz
@@ -1103,7 +1260,12 @@ func tavern(b: Batch, parent: Node3D, origin: Transform3D, xf: Transform3D, town
 	cs.shape = shape
 	shop.add_child(cs)
 	_map_rect(origin, xf, w + 1.0, d + 1.0, Color(0.55, 0.3, 0.22))
-	return {"keeper": xf * Vector3(-1.5, 0, -d * 0.5 + 1.0), "keeper_yaw": xf.basis.get_euler().y + PI, "shop": shop,
+	# cama de aluguel no canto (hospedaria) e o canto do menestrel perto da lareira
+	box(b, "wood_dark", Vector3(1.0, 0.35, 2.0), xf * T(w * 0.5 - 0.85, 0.18, d * 0.5 - 1.25), true)
+	box(b, "cream", Vector3(0.9, 0.12, 1.9), xf * T(w * 0.5 - 0.85, 0.42, d * 0.5 - 1.25))
+	box(b, "wood", Vector3(0.7, 0.1, 0.4), xf * T(w * 0.5 - 0.85, 0.5, d * 0.5 - 2.0))
+	return {"bed": xf * T(w * 0.5 - 0.85, 0, d * 0.5 - 1.25), "bard": xf * Vector3(w * 0.5 - 2.6, 0, -0.3),
+		"keeper": xf * Vector3(-1.5, 0, -d * 0.5 + 1.0), "keeper_yaw": xf.basis.get_euler().y + PI, "shop": shop,
 		"seats": seats, "door": xf * Vector3(0, 0, d * 0.5 + 1.0)}
 
 
@@ -1270,6 +1432,11 @@ func _city(parent: Node3D, i: int) -> void:
 	occ.append([Vector2(34.0, -36.0), 16.0])
 	_keep(b, origin, T(-38.0, 0, -38.0, 0.0))
 	occ.append([Vector2(-38.0, -38.0), 19.0])
+	# lugares reservados (cocheira, padaria, armazém, quadro de avisos)
+	occ.append([Vector2(14.0, -half + 10.0), 6.5])
+	occ.append([Vector2(18.0, 24.0), 7.5])
+	occ.append([Vector2(-24.0, 52.0), 7.0])
+	occ.append([Vector2(pr + 1.8, -4.0), 1.6])
 	# casas: duas fileiras de cada lado das ruas, mais o miolo das quadras
 	for side in 4:
 		var dv := Vector2(0, -1).rotated(-side * PI * 0.5)
@@ -1289,6 +1456,25 @@ func _city(parent: Node3D, i: int) -> void:
 		_place_square(occ, half, 1.4, func(p: Vector2) -> void: barrels(b, T(p.x, 0, p.y, rng.randf() * TAU), 3))
 		_place_square(occ, half, 2.0, func(p: Vector2) -> void: cart(b, T(p.x, 0, p.y, rng.randf() * TAU)))
 	_place_square(occ, half, 1.2, func(p: Vector2) -> void: chest(s, Vector3(p.x, 0, p.y), rng.randf() * TAU, 1, "Baú da cidade"))
+	# quadro de avisos na praça, cocheira perto do portão norte, padaria, armazém, torres de vigia
+	quest_board(b, s, T(pr + 1.8, 0, -4.0, -PI * 0.5), town)
+	city_spots["groom"] = stable(b, s, T(14.0, 0, -half + 10.0, PI), town)
+	var bk := bakery(b, s, origin, T(16.0, 0, 24.0, -PI * 0.5), town)
+	city_spots["baker"] = bk
+	var wh_spot := warehouse(b, T(-24.0, 0, 52.0, 0.0))
+	city_spots["porter"] = [wh_spot, Vector3(cos(PI * 0.75), 0, sin(PI * 0.75)) * (pr - 2.5)]
+	if city_spots.has("smith"):
+		var smv: Array = city_spots["smith"]
+		repair_point(s, T((smv[0] as Vector3).x, 0, (smv[0] as Vector3).z, float(smv[1]) + PI), town)
+	var tvd: Dictionary = city_spots["tavern"]
+	_interact_body(s, tvd["bed"], Vector3(1.0, 0.7, 2.0), "res://scripts/world/service_point.gd",
+		{"service": "sleep", "town": town, "name": "InnBed"})
+	var towers: Array = []
+	for side in 4:
+		var tb := Basis(Vector3.UP, side * PI * 0.5)
+		for sx: float in [-1.0, 1.0]:
+			var tp: Vector3 = tb * Vector3(sx * half * 0.55, 0, -half)
+			towers.append(watchtower(b, Transform3D(tb, tp), wh + 3.0))
 	flush(b, s, "Buildings", 900.0)
 	_map_disc(Vector2(pl[2], pl[3]), pr, Color(0.62, 0.6, 0.56))
 	# moradores e guardas
@@ -1307,20 +1493,35 @@ func _city(parent: Node3D, i: int) -> void:
 			res.append({"pos": gp, "role": 2, "tint": Color.WHITE, "yaw": side * PI * 0.5, "stay": true})
 	for k in 2:
 		res.append({"pos": pts[rng.randi() % pts.size()], "role": 2, "tint": Color.WHITE, "yaw": 0.0})
+	for k in [0, 3, 5]:
+		res.append({"pos": towers[k], "role": 2, "tint": Color.WHITE, "yaw": 0.0, "stay": true})
 	s.set("residents", res)
 	s.set("street_points", pts)
 
 
 func _try_city_house(b: Batch, origin: Transform3D, occ: Array, p: Vector2, yaw: float, half: float) -> bool:
-	var w := rng.randf_range(6.0, 8.5)
-	var d := rng.randf_range(5.0, 6.5)
-	var r := maxf(w, d) * 0.5 + 1.0
+	# bairros: nobre perto do castelo (noroeste: pedra, sobrados largos, ardósia) e pobre no
+	# sudeste (casinhas baixas de tábua e palha, coladas umas nas outras, com vielas)
+	var noble := p.x < -8.0 and p.y < -8.0
+	var poor := p.x > 8.0 and p.y > 8.0
+	var w := rng.randf_range(8.0, 10.5) if noble else (rng.randf_range(4.6, 6.0) if poor else rng.randf_range(6.0, 8.5))
+	var d := rng.randf_range(6.0, 7.5) if noble else (rng.randf_range(4.2, 5.2) if poor else rng.randf_range(5.0, 6.5))
+	var r := maxf(w, d) * 0.5 + (0.55 if poor else 1.0)
 	if absf(p.x) + r > half - 2.5 or absf(p.y) + r > half - 2.5 or not _free(occ, p, r):
 		return false
 	occ.append([p, r])
 	var roof := "roof" if rng.randf() < 0.65 else "slate"
-	_homes.append(house(b, origin, T(p.x, 0, p.y, yaw), w, d, 2 if rng.randf() < 0.7 else 1, roof, true,
-		"timber" if rng.randf() < 0.7 else "stone"))
+	var floors := 2 if rng.randf() < 0.7 else 1
+	var style := "timber" if rng.randf() < 0.7 else "stone"
+	if noble:
+		roof = "slate"
+		floors = 2
+		style = "stone"
+	elif poor:
+		roof = "thatch" if rng.randf() < 0.7 else "roof"
+		floors = 1
+		style = "planks" if rng.randf() < 0.55 else "timber"
+	_homes.append(house(b, origin, T(p.x, 0, p.y, yaw), w, d, floors, roof, true, style))
 	return true
 
 

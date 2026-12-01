@@ -279,12 +279,19 @@ func _raw_height(x: float, z: float, with_lake := true) -> float:
 	# deserto: dunas alongadas pelo vento e mesas de topo chato com paredões
 	var dw := desert_w(x, z)
 	if dw > 0.0:
+		# dunas: cristas longas e arredondadas, viradas pelo vento (sem "vincos" de 1 quadrado
+		# da malha), mais dunas pequenas por cima e uma ondulação bem larga do campo de areia
 		var px := x * 0.85 + z * 0.35
 		var pz := -x * 0.3 + z * 1.7
-		var dune := pow(1.0 - absf(n_dune.get_noise_2d(px, pz)), 2.6) * 9.0
+		var dune_r := 1.0 - absf(n_dune.get_noise_2d(px * 0.72, pz * 0.72))
+		var dune := dune_r * dune_r * (3.0 - 2.0 * dune_r) * 7.5
+		var small := (1.0 - absf(n_dune.get_noise_2d(px * 2.3 + 91.0, pz * 1.6 - 37.0))) * 1.4
+		var swell := n_hills.get_noise_2d(x * 0.35 + 300.0, z * 0.35) * 5.0
+		# mesas e morros de arenito com talude (encosta inclinada, não paredão de 26 m)
 		var mn := n_mesa.get_noise_2d(x, z)
-		var mesa := _smooth(0.26, 0.31, mn) * 26.0 + _smooth(0.44, 0.48, mn) * 20.0
-		var desert_h := 3.5 + dune * (1.0 - _smooth(0.2, 0.3, mn)) + mesa + mount * 0.55
+		var mesa := _smooth(0.27, 0.39, mn) * 17.0 + _smooth(0.47, 0.56, mn) * 9.0
+		var flat_k := 1.0 - _smooth(0.18, 0.3, mn)
+		var desert_h := 3.5 + (dune + small) * flat_k + swell + mesa + mount * 0.55
 		h = lerpf(h, desert_h, dw)
 	# costa: o terreno desce em praia; onde é alto, vira penhasco direto no mar
 	if x > 700.0:
@@ -564,6 +571,13 @@ func build_terrain() -> Node3D:
 				res = 64
 			if river and x0 + CHUNK > RIVER_X0 and x0 < RIVER_X1:
 				res = 64   # 2 m: margens e leito bem definidos
+			# deserto: dunas e taludes das mesas precisam de malha mais fina (a colisão é de 2 m:
+			# com malha grossa o personagem "afunda" ou flutua sobre a areia)
+			if not flat and (desert_w(x0 + CHUNK * 0.5, z0 + CHUNK * 0.5) > 0.0 or desert_w(x0, z0) > 0.0 \
+					or desert_w(x0 + CHUNK, z0 + CHUNK) > 0.0 or desert_w(x0 + CHUNK, z0) > 0.0 or desert_w(x0, z0 + CHUNK) > 0.0):
+				res = maxi(res, 40)
+			if not flat:
+				res = maxi(res, 32)   # 4 m no resto (antes 6,4 m): relevo e colisão batem melhor
 			river = river or still or lake
 			var st := SurfaceTool.new()
 			st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -586,10 +600,50 @@ func build_terrain() -> Node3D:
 					st.add_index(a + 1)
 					st.add_index(a + res + 2)
 					st.add_index(a + res + 1)
+			# saia: uma faixa que desce 4 m em volta do pedaço. Pedaços vizinhos com malhas de
+			# tamanhos diferentes (ou simplificados de longe) não deixam frestas no chão.
+			if not flat:
+				var base := (res + 1) * (res + 1)
+				var ring: Array[int] = []
+				for i in res + 1:
+					ring.append(i)                                  # borda norte (j = 0)
+				for j in range(1, res + 1):
+					ring.append(j * (res + 1) + res)                # borda leste
+				for i in range(res - 1, -1, -1):
+					ring.append(res * (res + 1) + i)                # borda sul
+				for j in range(res - 1, 0, -1):
+					ring.append(j * (res + 1))                      # borda oeste
+				for idx in ring:
+					var gi := idx % (res + 1)
+					var gj := idx / (res + 1)
+					var x := x0 + gi * CHUNK / res
+					var z := z0 + gj * CHUNK / res
+					var hv := height(x, z)
+					st.set_normal(normal(x, z))
+					st.set_uv(Vector2(x, z) * 0.1)
+					st.set_color(shore_color(x, z, hv) if river else Color(0, 0, 0))
+					st.set_uv2(biome_uv(x, z, hv))
+					st.add_vertex(Vector3(x, hv - 4.0, z))
+				var rn := ring.size()
+				for k in rn:
+					var t0: int = ring[k]
+					var t1: int = ring[(k + 1) % rn]
+					var b0 := base + k
+					var b1 := base + (k + 1) % rn
+					# dois lados (vista de dentro ou de fora da fresta)
+					st.add_index(t0); st.add_index(b0); st.add_index(t1)
+					st.add_index(t1); st.add_index(b0); st.add_index(b1)
+					st.add_index(t0); st.add_index(t1); st.add_index(b0)
+					st.add_index(t1); st.add_index(b1); st.add_index(b0)
 			st.generate_tangents()
 			var mi := MeshInstance3D.new()
 			mi.name = "Chunk_%d_%d" % [ci, cj]
-			mi.mesh = st.commit()
+			# versões simplificadas para longe (o motor troca sozinho pela distância)
+			var imp := ImporterMesh.new()
+			imp.add_surface(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays())
+			if not flat:
+				imp.generate_lods(25.0, 60.0, [])
+			mi.mesh = imp.get_mesh()
 			mi.material_override = mat
 			mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			mi.visibility_range_end = 900.0

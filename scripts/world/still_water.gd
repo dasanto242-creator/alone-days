@@ -117,6 +117,12 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	Prof.begin(&"still_water")
+	_process_impl(delta)
+	Prof.end(&"still_water")
+
+
+func _process_impl(delta: float) -> void:
 	_tick -= delta
 	if _tick > 0.0:
 		return

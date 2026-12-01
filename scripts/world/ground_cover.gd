@@ -51,6 +51,12 @@ func height_at(x: float, z: float) -> float:
 
 
 func _process(delta: float) -> void:
+	Prof.begin(&"ground_cover")
+	_process_impl(delta)
+	Prof.end(&"ground_cover")
+
+
+func _process_impl(delta: float) -> void:
 	if _mesh == null:
 		return
 	_tick -= delta
@@ -86,6 +92,13 @@ func _process(delta: float) -> void:
 
 
 func _fill(k: Vector2i) -> MultiMeshInstance3D:
+	Prof.begin(&"ground_cover.fill")
+	var r := _fill_x(k)
+	Prof.end(&"ground_cover.fill")
+	return r
+
+
+func _fill_x(k: Vector2i) -> MultiMeshInstance3D:
 	var mmi: MultiMeshInstance3D
 	if _pool.is_empty():
 		mmi = MultiMeshInstance3D.new()
@@ -114,7 +127,9 @@ func _fill(k: Vector2i) -> MultiMeshInstance3D:
 				break
 			var x := x0 + rng.randf() * CELL
 			var z := z0 + rng.randf() * CELL
-			var dens := Biomes.sample(x, z).a
+			var bs := Biomes.sample(x, z)
+			# capim verde não nasce na areia (no máximo tufos secos e raros na borda do deserto)
+			var dens := bs.a * (1.0 - smoothstep(0.15, 0.55, bs.r))
 			if rng.randf() > dens * 1.4:
 				continue
 			var s := rng.randf_range(0.8, 1.5)

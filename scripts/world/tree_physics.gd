@@ -69,6 +69,12 @@ func _index() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	Prof.begin(&"tree_physics")
+	_physics_process_impl(delta)
+	Prof.end(&"tree_physics")
+
+
+func _physics_process_impl(delta: float) -> void:
 	for d in get_tree().get_nodes_in_group("dragons"):
 		var dragon := d as Dragon
 		if dragon and dragon.state != Dragon.State.LYING:

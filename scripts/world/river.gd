@@ -129,6 +129,12 @@ func depth_at(p: Vector3) -> float:
 
 
 func _process(delta: float) -> void:
+	Prof.begin(&"river")
+	_process_impl(delta)
+	Prof.end(&"river")
+
+
+func _process_impl(delta: float) -> void:
 	_update_ripples(delta)
 	if _near:
 		_scan -= delta

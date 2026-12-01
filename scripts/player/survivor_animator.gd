@@ -53,6 +53,9 @@ const ACTION_BONES := ["spine04", "spine03"]
 
 @export var blend_time := 0.22
 @export var model_path: NodePath = ^"Model"
+## Pés plantados no chão (IK nas pernas) e cabeça que olha para as coisas.
+@export var foot_ik := true
+@export var head_look := true
 
 var _model: Node3D
 var _anim: AnimationPlayer
@@ -109,9 +112,84 @@ func _ready() -> void:
 			_anim.get_animation(anim_name).loop_mode = Animation.LOOP_LINEAR
 	_build_tree()
 	_set_loco(&"idle")
+	var sk := _model.find_children("*", "Skeleton3D", true, false)
+	if not sk.is_empty():
+		_skel = sk[0] as Skeleton3D
+		if foot_ik:
+			_feet = FootPlanter.attach(_skel)
+		if head_look:
+			_make_look()
+
+
+var _skel: Skeleton3D
+var _feet: FootPlanter
+var _look: LookAtModifier3D
+var _look_target: Node3D
+var _look_w := 0.0
+var _look_want := 0.0
+
+
+## A cabeça vira para um ponto (com limite de ângulo e transição suave).
+func _make_look() -> void:
+	var head := _skel.find_bone("head")
+	if head < 0:
+		return
+	_look_target = Node3D.new()
+	_look_target.name = "LookTarget"
+	_look_target.top_level = true
+	add_child(_look_target)
+	_look = LookAtModifier3D.new()
+	_look.name = "HeadLook"
+	_skel.add_child(_look)
+	_look.bone_name = "head"
+	# qual eixo do osso da cabeça aponta para onde o rosto olha (o modelo olha para -Z)
+	var hb := (_skel.global_basis * _skel.get_bone_global_rest(head).basis).orthonormalized()
+	var face := -global_basis.z.normalized()
+	var best := 0
+	var best_d := -2.0
+	var axes := [hb.x, -hb.x, hb.y, -hb.y, hb.z, -hb.z]
+	for i in 6:
+		var d := (axes[i] as Vector3).normalized().dot(face)
+		if d > best_d:
+			best_d = d
+			best = i
+	_look.forward_axis = best as SkeletonModifier3D.BoneAxis
+	_look.primary_rotation_axis = Vector3.AXIS_Y if best < 2 or best > 3 else Vector3.AXIS_Z
+	_look.use_angle_limitation = true
+	_look.symmetry_limitation = true
+	_look.primary_limit_angle = deg_to_rad(65.0)
+	_look.primary_damp_threshold = 0.7
+	_look.secondary_limit_angle = deg_to_rad(30.0)
+	_look.secondary_damp_threshold = 0.7
+	_look.duration = 0.35
+	_look.transition_type = Tween.TRANS_SINE
+	_look.target_node = _look.get_path_to(_look_target)
+	_look.influence = 0.0
+
+
+## Olhar para um ponto do mundo (on = false: volta a olhar para frente devagar).
+func look_at_point(p: Vector3, on := true) -> void:
+	if _look == null:
+		return
+	_look_want = 1.0 if on else 0.0
+	if on:
+		_look_target.global_position = p
+
+
+func _update_look(delta: float) -> void:
+	if _look == null:
+		return
+	_look_w = move_toward(_look_w, _look_want, delta * 2.5)
+	_look.influence = _look_w * 0.85
 
 
 func _process(delta: float) -> void:
+	Prof.begin(&"survivor_animator")
+	_process_impl(delta)
+	Prof.end(&"survivor_animator")
+
+
+func _process_impl(delta: float) -> void:
 	if _flash_timer > 0.0:
 		_flash_timer -= delta
 		if _flash_timer <= 0.0:
@@ -139,6 +217,12 @@ func update_pose(ground_speed: float, _max_speed: float, grounded: bool, crouchi
 	# pulo do jogador termina quando volta ao chão (depois da preparação)
 	if _jump_anim != &"" and grounded and _jump_since > _jump_wait + 0.2:
 		_jump_anim = &""
+	# virando no lugar: dá passinhos em vez de girar parado como um boneco
+	var yaw_now := global_rotation.y
+	var turn := absf(wrapf(yaw_now - _turn_last_yaw, -PI, PI)) / maxf(delta, 0.0001)
+	_turn_last_yaw = yaw_now
+	_turn_rate = lerpf(_turn_rate, turn, 1.0 - exp(-10.0 * delta))
+	var turning_in_place := grounded and not crouching and ground_speed < 0.2 and _turn_rate > 1.4
 	var target: StringName
 	if _jump_anim != &"":
 		target = &"fall" if _airborne_time > 0.75 else _jump_anim
@@ -146,14 +230,21 @@ func update_pose(ground_speed: float, _max_speed: float, grounded: bool, crouchi
 		target = &"fall"     # saiu de uma beirada sem pular
 	elif crouching:
 		target = &"crouch_walk" if ground_speed > 0.2 else &"crouch_idle"
+	elif turning_in_place:
+		target = &"walk"
+		ground_speed = clampf(_turn_rate * 0.35, 0.7, 1.1)
 	elif ground_speed < 0.2:
 		target = &"idle"
-	elif ground_speed < 2.4:
-		target = &"walk_aim" if aiming else &"walk"
-	elif ground_speed < 4.7:
-		target = &"run"
 	else:
-		target = &"sprint"
+		# troca de andamento com folga (não fica piscando entre andar e correr perto do limite)
+		var walk_top := 2.55 if _current in [&"walk", &"walk_aim"] else 2.05
+		var run_top := 5.0 if _current == &"run" else 4.45
+		if ground_speed < walk_top:
+			target = &"walk_aim" if aiming else &"walk"
+		elif ground_speed < run_top:
+			target = &"run"
+		else:
+			target = &"sprint"
 	var scale := 1.0
 	if move_dir.length_squared() < 0.01:
 		move_dir = Vector2(0, 1)
@@ -163,11 +254,17 @@ func update_pose(ground_speed: float, _max_speed: float, grounded: bool, crouchi
 		var n: Vector3 = DIRECTIONAL_SPEED[target]
 		var w := absf(move_dir.x) + absf(move_dir.y)
 		var nominal := (absf(move_dir.y) * (n.x if move_dir.y > 0.0 else n.y) + absf(move_dir.x) * n.z) / w
-		scale = clampf(ground_speed / nominal, 0.6, 1.5)
+		scale = clampf(ground_speed / nominal, 0.55, 1.75)
 	elif NOMINAL_SPEED.has(target):
-		scale = clampf(ground_speed / NOMINAL_SPEED[target], 0.6, 1.5)
+		scale = clampf(ground_speed / NOMINAL_SPEED[target], 0.55, 1.75)
 	_set_loco(target)
 	_tree.set("parameters/loco_speed/scale", scale)
+	if _feet:
+		var seated := float(_tree.get("parameters/seat/blend_amount")) > 0.01
+		var busy := bool(_tree.get("parameters/use/active")) or bool(_tree.get("parameters/combat/active"))
+		var ok := grounded and _airborne_time < 0.1 and _jump_anim == &"" and not seated and not busy
+		_feet.weight_target = (1.0 if ground_speed < 2.6 else 0.55 if ground_speed < 4.8 else 0.0) if ok else 0.0
+	_update_look(delta)
 	# correndo muito rápido a arma fica mais "solta" (braços acompanham a corrida)
 	if _wielded >= 0:
 		_hold_target = 0.55 if target == &"sprint" else 1.0
@@ -175,6 +272,8 @@ func update_pose(ground_speed: float, _max_speed: float, grounded: bool, crouchi
 
 
 var _jump_wait := 0.0
+var _turn_last_yaw := 0.0
+var _turn_rate := 0.0
 
 
 ## Começa a animação de pulo (parado: com preparação; correndo: impulso numa perna só).
@@ -208,6 +307,10 @@ func _update_lean(speed: float, delta: float) -> void:
 	_last_speed = speed
 	var target_roll := clampf(yaw_rate * speed * 0.035, -0.22, 0.22)
 	var target_pitch := clampf(-accel * 0.018, -0.12, 0.12)
+	# ladeira: tomba o tronco para frente subindo e para trás descendo (só andando)
+	if _feet:
+		var slope := _feet.ground_normal.dot(-global_basis.z.normalized())
+		target_pitch += clampf(slope * 0.9, -0.16, 0.16) * clampf(speed / 2.0, 0.0, 1.0)
 	if _current in [&"crouch_walk", &"crouch_idle"]:
 		target_roll *= 0.5
 	_lean_roll = lerpf(_lean_roll, target_roll, 1.0 - exp(-6.0 * delta))

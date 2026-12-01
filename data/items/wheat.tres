@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/wheat.svg" id="1_5hqkh"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_503lh"]
+
+[resource]
+script = ExtResource("2_503lh")
+id = &"wheat"
+display_name = "Feixe de trigo"
+description = "Trigo colhido e amarrado. Para o contrato da colheita."
+icon = ExtResource("1_5hqkh")
+weight = 0.6
+max_stack = 10
+price = 1
+world_shape = 1
+world_size = Vector3(0.12, 0.5, 0.12)
+world_color = Color(0.85, 0.7, 0.32, 1)

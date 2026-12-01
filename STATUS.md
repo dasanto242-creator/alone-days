@@ -321,6 +321,53 @@ O jogo virou fantasia medieval: sem carro, sem pistola e sem zumbis. Tudo o que 
 - Tudo leve para o celular: a água não lê a tela nem a profundidade (a profundidade vem da
   malha), até 16 ondas ao mesmo tempo (8 no gráfico Baixo), partículas curtas.
 
+## Ajustes de 01/12 — travadas, animação, rostos, deserto, cidades e missões
+- **Travadas (causa encontrada e corrigida)**: medido com a nova ferramenta `tools/perf_probe.tscn`
+  (percorre o mapa e anota os quadros lentos com o que pesou em cada um). Causas:
+  - ao chegar perto de uma cidade, **todos os moradores eram criados no mesmo quadro** (~1 s parado);
+  - manada de cervos, música nova e sons carregados do disco na hora (~0,3 s cada);
+  - shaders de chuva/areia/raio/efeitos compilando no meio do jogo (~1–2 s);
+  - o céu refazendo a luz ambiente inteira a cada mudança de clima/hora.
+  Correções: fila de criação com orçamento de 3 ms por quadro (`Spawner`), carregamento em segundo
+  plano de personagens, animais, carroça e sons (`Preloader`), tela "Preparando o mundo..." que
+  desenha uma vez cada personagem e efeito para compilar os shaders na abertura, céu atualizado
+  aos poucos. Moradores não varrem mais a lista de todos os moradores a cada quadro.
+- **Terreno mais leve e sem buracos**: versões simplificadas automáticas para longe (LOD), "saia"
+  nas bordas dos pedaços (sem frestas entre malhas de tamanhos diferentes), malha mais fina onde
+  precisa (colisão e visual batem). Cenas grandes comprimidas: APK menor.
+- **Deserto refeito**: dunas longas e arredondadas, ondinhas do vento só no relevo visual (chão liso
+  para andar), tons de areia que mudam pelo campo, mesas de arenito com talude e camadas, textura que
+  não estica nos paredões, sem capim verde na areia; passos com som de areia.
+- **Animação**: pés plantados no chão (IK nas pernas: ladeira, escada, pedra), quadril que desce no
+  pé mais baixo, tronco que inclina subindo/descendo ladeira, passinhos ao girar parado, troca
+  andar/correr/disparar sem ficar piscando e com a velocidade das pernas acompanhando, cabeça que
+  olha para onde a câmera olha.
+- **Moradores**: desviam uns dos outros e de obstáculos, cada um anda no seu passo, dão passagem a
+  quem vem correndo, recuam de arma na mão, olham para o jogador que chega perto, conversam em
+  pares (viram um para o outro, balançam a cabeça).
+- **Rostos diferentes de verdade**: o modelo do morador tem 22 formas tiradas dos alvos anatômicos
+  do MakeHuman (formato do rosto, maçãs, nariz grande/pequeno/adunco/largo, lábios, queixo,
+  sobrancelha, olhos, orelhas, idade, traços de origem, corpo pesado/magro). Cada morador mistura
+  as formas a partir de uma semente (sempre o mesmo rosto), com tom de pele, cabelo (curto,
+  comprido, careca), barba, bigode, cicatriz, gorro e altura coerentes com a região (costa, deserto,
+  vilas, cidade) e a idade (grisalhos, rugas).
+- **Cidade**: bairro nobre (sobrados de pedra perto do castelo) e bairro pobre (casinhas de tábua
+  e palha com vielas), cocheira com cavalos e cavalariço, padaria com forno e padeiro, armazém com
+  carregador levando mercadoria à feira, torres de vigia na muralha com guardas, sino da igreja.
+- **Vida medieval**: festa à noite (fogueira, música, roda de dança), dia de feira (mercadores de
+  fora), competição de arco e flecha (dá para participar), incêndio (ajude a apagar), briga de
+  comerciantes (aparte), cavalo fugido (segure), menestrel na taverna.
+- **Contratos** (quadro de avisos em cada vila): caçar lobos, bandido procurado, mercadorias
+  roubadas, pessoa desaparecida, colheita, lugar esquecido. Objetivo no topo da tela e losango no
+  mapa; recompensa no quadro.
+- **Serviços**: dormir na hospedaria (até de manhã, vida cheia), ferreiro conserta equipamento,
+  cocheira trata do cavalo.
+- **Som**: passos em areia, neve, lama e madeira; eco dentro da taverna; carroça rangendo.
+- **Cavalo da carroça e dos viajantes**: estava andando de costas; corrigido.
+- **Limitações**: não há moradoras (o modelo é masculino; rosto/corpo variam muito, mas uma versão
+  feminina precisa de roupas próprias); sem oclusão de visibilidade (occlusion culling) no celular;
+  não testado num aparelho real depois destas mudanças.
+
 ## Ajustes de 30/11 (3) — mundo vivo (biomas, clima, dia/noite, vida e exploração)
 - **Dia e noite**: um dia dura 24 minutos reais (relógio sob o minimapa). Nascer e pôr do sol
   alaranjados, noite com lua e estrelas; janelas acendem, **lampiões e tochas** nas ruas e portões

@@ -40,13 +40,22 @@ void vertex() {
 vec3 apply_biome(vec3 col, inout vec3 nrm_map, inout float rough, float rock_k, bool full) {
 	if (biome.x > 0.003) {
 		vec3 sa = texture(sand_albedo, wpos.xz * 0.12).rgb;
+		// tons da areia mudam devagar pelo campo (dourado, creme, avermelhado), sem repetição
+		float tone = texture(macro_noise, wpos.xz * 0.0021 + vec2(0.61, 0.23)).r;
+		float tone2 = texture(macro_noise, wpos.xz * 0.011 + vec2(0.13, 0.77)).r;
+		sa *= mix(vec3(1.06, 0.97, 0.86), vec3(0.94, 0.86, 0.78), smoothstep(0.3, 0.7, tone));
+		sa *= mix(0.92, 1.06, tone2);
 		if (full) {
-			sa = mix(sa, texture(sand_albedo, wpos.xz * 0.031 + vec2(0.4, 0.1)).rgb, 0.4);
-			nrm_map = mix(nrm_map, texture(sand_normal, wpos.xz * 0.12).rgb, biome.x * (1.0 - rock_k));
+			sa = mix(sa, texture(sand_albedo, wpos.xz * 0.031 + vec2(0.4, 0.1)).rgb, 0.35);
+			// ondinhas do vento em duas escalas (relevo só no visual, o chão é liso para andar)
+			vec3 rip = mix(texture(sand_normal, wpos.xz * 0.12).rgb, texture(sand_normal, wpos.xz * 0.37 + vec2(0.2, 0.5)).rgb, 0.4);
+			nrm_map = mix(nrm_map, rip, biome.x * (1.0 - rock_k));
 		}
-		// rocha do deserto puxa para o ocre/vermelho
-		vec3 warm = col * vec3(1.18, 0.9, 0.68);
-		col = mix(col, mix(sa, warm, rock_k), biome.x);
+		// arenito em camadas (faixas pela altura, levemente onduladas): mesas e paredões
+		float strata = sin(wpos.y * 1.7 + tone2 * 5.0 + sin(wpos.x * 0.05) * 1.5) * 0.5 + 0.5;
+		float lum = dot(col, vec3(0.33));
+		vec3 sandstone = mix(vec3(0.62, 0.38, 0.25), vec3(0.86, 0.64, 0.44), strata) * (0.55 + lum * 0.9);
+		col = mix(col, mix(sa, sandstone, rock_k), biome.x);
 	}
 	if (biome.y > 0.003) {
 		float m = texture(macro_noise, wpos.xz * 0.04).r;
@@ -118,6 +127,11 @@ void fragment() {
 		vec3 lg = texture(grass_albedo, uv * 0.6).rgb * mix(0.8, 1.12, lm);
 		float lslope = 1.0 - clamp(wnorm.y, 0.0, 1.0);
 		vec3 lr = texture(rock_albedo, wpos.xz * rock_scale).rgb * 0.75;
+		if (lslope > 0.3) {
+			// encosta íngreme: textura projetada de lado (não estica nos paredões)
+			vec3 an = abs(wnorm);
+			lr = (an.x > an.z ? texture(rock_albedo, wpos.zy * rock_scale).rgb : texture(rock_albedo, wpos.xy * rock_scale).rgb) * 0.75;
+		}
 		float lrock = clamp(smoothstep(0.3, 0.48, lslope) + smoothstep(70.0, 110.0, wpos.y) * 0.4, 0.0, 1.0);
 		vec3 lc = mix(lg, lr, lrock);
 		float lsnow = smoothstep(snow_line - 18.0 + lm * 30.0, snow_line + lm * 30.0, wpos.y) * smoothstep(0.75, 0.45, lslope);

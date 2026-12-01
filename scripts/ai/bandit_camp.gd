@@ -47,6 +47,12 @@ func _make_boss(b: Bandit) -> void:
 
 
 func _process(delta: float) -> void:
+	Prof.begin(&"bandit_camp")
+	_process_impl(delta)
+	Prof.end(&"bandit_camp")
+
+
+func _process_impl(delta: float) -> void:
 	_check_timer -= delta
 	if _check_timer > 0.0:
 		return

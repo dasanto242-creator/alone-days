@@ -318,8 +318,64 @@ def music():
     M._save_raw("music_combat", reverb(tr[: int(d * SR)], 1.0, 0.25), 0.7)
 
 
+def steps():
+    """Passos por superfície: areia, neve, madeira (assoalho/píer), pedra e lama."""
+    r = np.random.default_rng(77)
+    for k in range(4):
+        d = 0.26
+        t = t_axis(d)
+        n = len(t)
+        # areia: chiado macio que escorrega
+        x = r.uniform(-1, 1, n) * np.exp(-t / 0.06) * (1 - np.exp(-t / 0.008))
+        x = bp(x, 700 + k * 90, 4200) * 0.8 + lp(r.uniform(-1, 1, n), 500) * np.exp(-t / 0.04) * 0.5
+        M._save_raw(f"step_sand_{k}", x, 0.5)
+        # neve: estalidos densos (cristais esmagados)
+        clicks = (r.uniform(0, 1, n) > 0.93).astype(float) * r.uniform(-1, 1, n)
+        y = (bp(clicks, 1500, 6000) * 1.4 + lp(r.uniform(-1, 1, n), 900) * 0.6) * np.exp(-t / 0.09) * (1 - np.exp(-t / 0.012))
+        M._save_raw(f"step_snow_{k}", y, 0.55)
+        # madeira: baque grave + batida oca
+        f0 = 95 + k * 12
+        z = np.sin(2 * np.pi * f0 * t) * np.exp(-t / 0.05) + bp(r.uniform(-1, 1, n), 500, 1800) * np.exp(-t / 0.018) * 0.7
+        M._save_raw(f"step_wood_{k}", z, 0.6)
+        # lama: chupão (filtro que sobe) + estalo molhado
+        sweep = np.zeros(n)
+        nz = r.uniform(-1, 1, n)
+        for i, (lo, hi) in enumerate([(200, 500), (350, 900), (500, 1400)]):
+            seg = slice(i * n // 3, (i + 1) * n // 3)
+            sweep[seg] = bp(nz, lo, hi)[seg]
+        w = sweep * np.exp(-t / 0.08) * (1 - np.exp(-t / 0.02))
+        M._save_raw(f"step_mud_{k}", w, 0.55)
+
+
+def town_sounds():
+    """Sino da igreja (badaladas) e carroça (rodas de madeira rangendo, cascos ao fundo)."""
+    d = 6.0
+    t = t_axis(d)
+    bell = np.zeros(len(t))
+    for start in (0.0, 2.0, 4.0):
+        tt = np.clip(t - start, 0, None)
+        on = (t >= start).astype(float)
+        for ratio, amp, dec in ((1.0, 1.0, 2.2), (2.0, 0.5, 1.4), (2.76, 0.35, 1.0), (5.4, 0.15, 0.5)):
+            bell += on * amp * np.sin(2 * np.pi * 220 * ratio * tt) * np.exp(-tt / dec)
+    M._save_raw("church_bell", reverb(bell, 2.0, 0.4), 0.6)
+    d = 6.0
+    t = t_axis(d)
+    creak = np.zeros(len(t))
+    for k in range(6):
+        c0 = k * 1.0 + 0.2
+        tt = t - c0
+        m = (tt > 0) & (tt < 0.5)
+        creak[m] += np.sin(2 * np.pi * (300 + 160 * np.sin(tt[m] * 9)) * tt[m]) * np.exp(-tt[m] / 0.25)
+    rumble = lp(noise(d), 180) * 0.5
+    save_loop("cart_loop", bp(creak, 200, 2000) * 0.5 + rumble, 0.5)
+
+
 if __name__ == "__main__":
     os.makedirs(M.OUT, exist_ok=True)
+    if os.environ.get("ONLY") == "town":
+        steps()
+        town_sounds()
+        sys.exit(0)
     if os.environ.get("SKIP_WEATHER") != "1":
         weather()
     regions()

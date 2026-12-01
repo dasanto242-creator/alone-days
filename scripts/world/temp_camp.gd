@@ -102,7 +102,7 @@ func _ready() -> void:
 		cb.size = Vector3(1.6, 1.0, 0.8)
 		crate.mesh = cb
 		shop.add_child(crate)
-		var v := (load("res://scenes/characters/villager.tscn") as PackedScene).instantiate()
+		var v := (Preloader.get_res("res://scenes/characters/villager.tscn") as PackedScene).instantiate()
 		v.set("role", Villager.Role.SHOPKEEPER)
 		v.set("jacket_tint", Color(0.6, 0.45, 0.7))
 		v.set_meta("shop", shop)
@@ -111,5 +111,11 @@ func _ready() -> void:
 
 
 func _process(_delta: float) -> void:
+	Prof.begin(&"temp_camp")
+	_process_impl(_delta)
+	Prof.end(&"temp_camp")
+
+
+func _process_impl(_delta: float) -> void:
 	if WorldTime.instance and (WorldTime.instance.day - _born_day) * 24.0 + WorldTime.instance.hour - _born_hour > 24.0:
 		queue_free()

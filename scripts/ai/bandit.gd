@@ -90,6 +90,12 @@ func state_name() -> String:
 
 
 func _physics_process(delta: float) -> void:
+	Prof.begin(&"bandit")
+	_physics_process_impl(delta)
+	Prof.end(&"bandit")
+
+
+func _physics_process_impl(delta: float) -> void:
 	if _player == null:
 		_player = get_tree().get_first_node_in_group("player") as PlayerController
 		if _player == null:

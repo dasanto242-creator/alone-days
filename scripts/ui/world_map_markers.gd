@@ -12,6 +12,8 @@ static func collect(tree: SceneTree) -> Array:
 	for d in tree.get_nodes_in_group("dragons"):
 		if not d.get("rider"):
 			out.append({"kind": "dragon", "pos": (d as Node3D).global_position, "always": true})
+	for q in tree.get_nodes_in_group("quest_markers"):
+		out.append({"kind": "quest", "pos": (q as Node3D).global_position, "always": true})
 	for c in tree.get_nodes_in_group("bandit_camps"):
 		out.append({"kind": "camp", "pos": (c as Node3D).global_position, "always": true})
 	for b in tree.get_nodes_in_group("bandits"):
@@ -37,6 +39,11 @@ static func draw_icon(ci: CanvasItem, kind: String, at: Vector2, s: float) -> vo
 			ci.draw_colored_polygon(tri, Color(0.85, 0.3, 0.2))
 			ci.draw_polyline(tri + PackedVector2Array([tri[0]]), shadow, 1.5)
 			ci.draw_line(at + Vector2(0, -2) * s, at + Vector2(0, 6) * s, shadow, 1.5)
+		"quest":
+			var dm := PackedVector2Array([at + Vector2(0, -9) * s, at + Vector2(7, 0) * s, at + Vector2(0, 9) * s,
+				at + Vector2(-7, 0) * s])
+			ci.draw_colored_polygon(dm, Color(1.0, 0.85, 0.25))
+			ci.draw_polyline(dm + PackedVector2Array([dm[0]]), shadow, 2.0)
 		"enemy":
 			ci.draw_circle(at, 5.0 * s, shadow)
 			ci.draw_circle(at, 3.6 * s, Color(0.95, 0.2, 0.15))

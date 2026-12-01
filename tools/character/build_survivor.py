@@ -324,6 +324,22 @@ def build():
     holster = build_holster(sockets["Socket_Holster"])
 
     meshes = [body, shirt, pants, boots, beanie, jacket, backpack, holster] + eyes
+    if VILLAGER:
+        # rostos e corpos diferentes para cada morador (formas) + cabelos, barbas e cicatriz
+        import face_variety as fv
+        hair = fv.build_hair(base, weights, region, skel, z_shift, j, make_mesh, assign_weights, to_bl,
+                             inflate, relax_boundary, decimate, solidify)
+        meshes += hair
+        face_f, body_f = fv.build_fields(base, weights, region)
+        all_f = dict(face_f)
+        all_f.update(body_f)
+        tr = fv.Transfer(base, z_shift, base.group_vertices("body"))
+        for ob in [body, beanie] + hair:
+            print(f"  formas {ob.name}: {fv.add_keys(ob, tr, all_f)}")
+        for ob in (shirt, pants, boots, jacket):
+            print(f"  formas {ob.name}: {fv.add_keys(ob, tr, body_f)}")
+        eye_path = os.path.join(MH_DATA, "eyes", "low-poly", "low-poly.mhclo")
+        fv.add_eye_keys(eyes[0], fv.eye_fields(base, eye_path, load_mhclo, all_f, z_shift))
     mats.apply_all(meshes, base, region)
 
     for ob in meshes:

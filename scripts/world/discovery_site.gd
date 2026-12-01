@@ -23,6 +23,12 @@ func map_kind() -> String:
 
 
 func _process(delta: float) -> void:
+	Prof.begin(&"discovery_site")
+	_process_impl(delta)
+	Prof.end(&"discovery_site")
+
+
+func _process_impl(delta: float) -> void:
 	if discovered:
 		set_process(false)
 		return

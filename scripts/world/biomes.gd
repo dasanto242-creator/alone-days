@@ -52,11 +52,20 @@ static func region(p: Vector3) -> String:
 
 
 ## Stream em loop (os .wav vêm sem marcação de loop).
+static var _loops := {}
+
+
+## Versão em loop de um som (feita uma vez e reaproveitada; o arquivo já vem carregado
+## em segundo plano pelo Preloader, então isto não lê disco no meio do jogo).
 static func loop_stream(name: String) -> AudioStream:
-	var st := load("res://assets/audio/sfx/%s.wav" % name) as AudioStreamWAV
+	if _loops.has(name):
+		return _loops[name]
+	var path := "res://assets/audio/sfx/%s.wav" % name
+	var st := (Preloader.get_res(path) if Engine.get_main_loop() else load(path)) as AudioStreamWAV
 	if st == null:
 		return null
 	st = st.duplicate() as AudioStreamWAV
 	st.loop_mode = AudioStreamWAV.LOOP_FORWARD
 	st.loop_end = int(st.get_length() * st.mix_rate)
+	_loops[name] = st
 	return st

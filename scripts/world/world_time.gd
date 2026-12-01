@@ -70,6 +70,10 @@ func _ready() -> void:
 		_base_fog = _env.fog_density
 		if _env.sky:
 			_sky_mat = _env.sky.sky_material as ShaderMaterial
+			# o céu muda aos poucos (hora, nuvens, clima): o reflexo/luz ambiente do céu é
+			# refeito em partes ao longo de vários quadros, não tudo de uma vez a cada mudança
+			_env.sky.process_mode = Sky.PROCESS_MODE_INCREMENTAL
+			_env.sky.radiance_size = Sky.RADIANCE_SIZE_64
 	_target = {"rain": 0.0, "storm": 0.0, "fog": 0.0, "wind": 0.0, "sand": 0.0, "cloud": 0.25}
 	_next_change = randf_range(2.5, 5.0)
 	_build_fx()
@@ -153,6 +157,12 @@ func _pick_weather() -> void:
 
 
 func _process(delta: float) -> void:
+	Prof.begin(&"world_time")
+	_process_impl(delta)
+	Prof.end(&"world_time")
+
+
+func _process_impl(delta: float) -> void:
 	if _player == null:
 		_player = get_tree().get_first_node_in_group("player") as Node3D
 	if not frozen:
@@ -174,6 +184,9 @@ func _process(delta: float) -> void:
 	cloud = lerpf(cloud, _target["cloud"], k)
 	# fora do deserto não há areia voando; no deserto não chove
 	var in_desert := _player != null and Biomes.desert(_player.global_position) > 0.4
+	# tempestade de areia só existe no deserto: saindo dele vira ventania
+	if weather == W.SANDSTORM and _player != null and Biomes.desert(_player.global_position) < 0.15:
+		set_weather(W.WINDY)
 	var sand_k := sand if in_desert else 0.0
 	var high := _player != null and _player.global_position.y > 95.0
 	var target_snow := 1.0 if (rain > 0.1 and high) else 0.0
@@ -197,6 +210,12 @@ func _process(delta: float) -> void:
 
 ## Sol/lua, cor da luz, céu, névoa e luz ambiente conforme a hora e o clima.
 func _apply_light(_delta: float, update_sky: bool) -> void:
+	Prof.begin(&"world_time.apply_light")
+	_apply_light_x(_delta, update_sky)
+	Prof.end(&"world_time.apply_light")
+
+
+func _apply_light_x(_delta: float, update_sky: bool) -> void:
 	# altura do sol: -1 (meia-noite) .. 1 (meio-dia)
 	var sun_h := sin((hour - 6.0) / 12.0 * PI)
 	night = clampf(smoothstep(0.05, -0.18, sun_h), 0.0, 1.0)
@@ -364,7 +383,25 @@ func _build_fx() -> void:
 	add_child(_bolt)
 
 
+var _warming := false
+
+
+## Liga todos os efeitos por alguns quadros na tela de carregamento (compila os shaders antes).
+func warmup_fx(on: bool) -> void:
+	_warming = on
+	var cam := get_viewport().get_camera_3d()
+	for p: CPUParticles3D in [_precip, _snowfx, _sandfx, _leaves, _mist]:
+		p.emitting = on
+		if on and cam:
+			p.global_position = cam.global_transform * Vector3(0, 0, -6)
+	_bolt.visible = on
+	if on and cam:
+		_bolt.global_position = cam.global_transform * Vector3(2, 0, -12)
+
+
 func _update_fx(delta: float, in_desert: bool, _high: bool, sand_k: float) -> void:
+	if _warming:
+		return
 	var cam := get_viewport().get_camera_3d()
 	if cam == null:
 		return
@@ -405,6 +442,8 @@ func _update_fx(delta: float, in_desert: bool, _high: bool, sand_k: float) -> vo
 ## Raios na tempestade: clarão no céu e na luz, um risco de luz ao longe e o trovão depois
 ## (mais demorado quanto mais longe).
 func _lightning(delta: float) -> void:
+	if _warming:
+		return
 	_flash = maxf(_flash - delta * 5.0, 0.0)
 	if _bolt.visible and _flash < 0.2:
 		_bolt.visible = false
@@ -457,6 +496,12 @@ func _bolt_mesh(a: Vector3, b: Vector3) -> ArrayMesh:
 ## Lampiões e tochas das vilas: a chama sempre aparece de noite; luz de verdade só nos mais
 ## perto do jogador (no máximo 6 acesas: no celular cada luz custa).
 func _update_lamps() -> void:
+	Prof.begin(&"world_time.update_lamps")
+	_update_lamps_x()
+	Prof.end(&"world_time.update_lamps")
+
+
+func _update_lamps_x() -> void:
 	var lamps := get_tree().get_nodes_in_group("night_lamps")
 	if lamps.is_empty():
 		return

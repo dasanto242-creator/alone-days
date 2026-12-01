@@ -128,6 +128,12 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	Prof.begin(&"choppable_tree")
+	_process_impl(delta)
+	Prof.end(&"choppable_tree")
+
+
+func _process_impl(delta: float) -> void:
 	_hint_cooldown = maxf(_hint_cooldown - delta, 0.0)
 
 

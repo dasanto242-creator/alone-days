@@ -64,7 +64,14 @@ V_GARMENTS = {
     "Backpack": (lin((0.33, 0.22, 0.13)), 0.65, "leather", 140.0, 0.4, 512),
     "Holster": (lin((0.14, 0.11, 0.08)), 0.55, "leather", 150.0, 0.2, 256),
 }
-V_SKIN = lin((0.62, 0.45, 0.34))
+V_SKIN = lin((0.8, 0.63, 0.52))   # clara: o jogo escurece por morador (tom de pele da região)
+# cabelos e barbas em cinza claro: o jogo tinge (preto, castanho, ruivo, loiro, grisalho)
+V_GARMENTS["HairShort"] = (lin((0.7, 0.68, 0.66)), 0.75, "hair", 900.0, 0.0, 256)
+V_GARMENTS["HairLong"] = (lin((0.7, 0.68, 0.66)), 0.75, "hair", 700.0, 0.0, 512)
+V_GARMENTS["Beard"] = (lin((0.7, 0.68, 0.66)), 0.8, "hair", 1100.0, 0.0, 256)
+V_GARMENTS["BeardLong"] = (lin((0.7, 0.68, 0.66)), 0.8, "hair", 900.0, 0.0, 256)
+V_GARMENTS["Mustache"] = (lin((0.7, 0.68, 0.66)), 0.8, "hair", 1100.0, 0.0, 128)
+V_GARMENTS["Scar"] = (lin((0.62, 0.36, 0.34)), 0.5, "cotton", 300.0, 0.0, 64)
 
 
 # ---------------------------------------------------------------- pele
@@ -209,6 +216,11 @@ def _pattern(nt, kind, scale):
         nt.links.new(sep.outputs["Z"], comb.inputs[2])
         b2 = _wave(nt, comb.outputs[0], scale, "DIAGONAL")
         h = _math(nt, "MULTIPLY", a, b2)
+    elif kind == "hair":
+        # fios: ondas finas na vertical, bem distorcidas, e mechas mais claras/escuras
+        strands = _wave(nt, vec, scale, "Z", "SIN", 6.0)
+        locks = _noise(nt, vec, scale * 0.04, 3.0, 0.6)
+        h = _math(nt, "ADD", _math(nt, "MULTIPLY", strands, 0.6), _math(nt, "MULTIPLY", locks, 0.4))
     else:  # cotton
         h = _noise(nt, vec, scale, 4.0, 0.5)
     return h, h

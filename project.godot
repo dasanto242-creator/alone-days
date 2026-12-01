@@ -25,6 +25,9 @@ GameSettings="*res://scripts/core/game_settings.gd"
 TouchInput="*res://scripts/input/touch_input.gd"
 Items="*res://scripts/core/items.gd"
 Sfx="*res://scripts/core/sfx.gd"
+Spawner="*res://scripts/core/spawner.gd"
+Preloader="*res://scripts/core/preloader.gd"
+Quests="*res://scripts/core/quests.gd"
 
 [display]
 

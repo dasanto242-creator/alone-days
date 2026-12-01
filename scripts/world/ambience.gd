@@ -39,6 +39,12 @@ func _ready() -> void:
 
 
 func _process(delta: float) -> void:
+	Prof.begin(&"ambience")
+	_process_impl(delta)
+	Prof.end(&"ambience")
+
+
+func _process_impl(delta: float) -> void:
 	if _player == null:
 		_player = get_tree().get_first_node_in_group("player") as Node3D
 		return

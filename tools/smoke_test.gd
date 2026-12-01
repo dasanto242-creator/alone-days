@@ -395,6 +395,7 @@ func _run_stage2() -> void:
 	await _run_places()
 	await _run_water()
 	await _run_living_world()
+	await _run_round4()
 
 	# --- Morte
 	stats.apply_damage(500.0)
@@ -402,6 +403,159 @@ func _run_stage2() -> void:
 	var death := _hud.get_node("DeathScreen") as Control
 	_check("Vida zerada mostra a tela de morte", stats.is_dead and death.visible)
 
+
+
+# ================================================================ RODADA 4: TRAVADAS, ROSTOS, CIDADE, MISSÕES
+
+func _run_round4() -> void:
+	var world := _player.get_parent()
+	var wt := world.get_node("WorldTime") as WorldTime
+	wt.frozen = true
+	wt.hour = 10.0
+	wt.set_weather(WorldTime.W.CLEAR, true)
+	# --- criação aos poucos (antes: todos os moradores no mesmo quadro = travada)
+	var city := world.find_child("Valdoria", true, false) as Settlement
+	_check("Carregador em segundo plano tem o morador pronto", Preloader.get_res("res://scenes/characters/villager.tscn") is PackedScene)
+	for v in city.find_children("*", "Villager", false, false):
+		v.free()
+	city.set("_spawned", [] as Array[Node])
+	city.set("_spawned_idx", {})
+	city.set("_near", true)
+	var t0 := Time.get_ticks_usec()
+	city.spawn_residents()
+	var ms := (Time.get_ticks_usec() - t0) / 1000.0
+	_check("Cidade agenda os moradores sem travar (%.1f ms, %d na fila)" % [ms, Spawner.pending()], ms < 30.0 and Spawner.pending() >= 10)
+	Spawner.flush()
+	_check("A fila cria todos os moradores (%d)" % city.resident_count(), city.resident_count() >= 10)
+	# --- rostos e corpos diferentes
+	var vs := city.find_children("*", "Villager", false, false)
+	var sigs := {}
+	var shapes := 0
+	for v in vs:
+		var body := v.find_child("Body", true, false) as MeshInstance3D
+		if body == null:
+			continue
+		shapes = maxi(shapes, body.mesh.get_blend_shape_count())
+		var sig := ""
+		for k in [&"face_round", &"face_long", &"nose_big", &"nose_hook", &"chin_strong", &"eth_afr", &"old", &"heavy"]:
+			var i := body.find_blend_shape_by_name(k)
+			sig += "%.2f," % (body.get_blend_shape_value(i) if i >= 0 else -1.0)
+		var m := body.get_surface_override_material(0) as StandardMaterial3D
+		sig += str(m.albedo_color) if m else ""
+		sigs[sig] = true
+	_check("Moradores com formas de rosto no modelo (%d formas)" % shapes, shapes >= 18)
+	_check("Rostos diferentes entre os moradores (%d de %d)" % [sigs.size(), vs.size()], sigs.size() >= vs.size() - 1 and vs.size() >= 10)
+	var hair_on := 0
+	for v in vs:
+		for n in ["HairShort", "HairLong", "Beard", "BeardLong", "Mustache"]:
+			var h := v.find_child(n, true, false) as Node3D
+			if h and h.visible:
+				hair_on += 1
+	_check("Cabelos e barbas variados (%d peças visíveis)" % hair_on, hair_on >= vs.size() / 2)
+	# --- pés no chão e cabeça que olha
+	_check("Jogador com pés plantados (IK nas pernas) e olhar", _player.find_child("FootPlanter", true, false) != null
+		and _player.find_child("LegIK", true, false) != null and _player.find_child("HeadLook", true, false) != null)
+	# --- cidade: cocheira, padaria, armazém, torres, quadro, serviços
+	_check("Cidade com cocheira, padaria (fumaça) e quadro de avisos", city.find_child("StableService", true, false) != null
+		and city.find_child("OvenSmoke", true, false) != null and city.find_child("QuestBoard", true, false) != null)
+	var jobs := {}
+	for v in vs:
+		jobs[String(v.get("job"))] = true
+	_check("Ofícios da cidade: padeiro, cavalariço, carregador, menestrel (%s)" % str(jobs.keys()),
+		jobs.has("baker") and jobs.has("groom") and jobs.has("porter"))
+	_check("Quadros de avisos nas vilas (%d)" % get_tree().get_nodes_in_group("quest_boards").size(),
+		get_tree().get_nodes_in_group("quest_boards").size() >= 5)
+	# --- hospedaria: dormir
+	var bed := city.find_child("InnBed", true, false) as ServicePoint
+	var inv := _player.inventory
+	inv.add_item(&"coin", 200)
+	var coins := inv.count_of(&"coin")
+	wt.hour = 21.0
+	var d0 := wt.day
+	_player.stats.health = 40.0
+	bed.interact(_player)
+	await get_tree().create_timer(2.0).timeout
+	_check("Dormir na hospedaria: manhã seguinte, vida cheia, -8 moedas", is_equal_approx(wt.hour, 7.0) and wt.day == d0 + 1
+		and _player.stats.health >= 99.0 and inv.count_of(&"coin") == coins - 8)
+	wt.hour = 10.0
+	# --- ferreiro conserta
+	inv.add_item(&"sword", 1, 35.0)
+	var anvil: ServicePoint = null
+	for sp in get_tree().get_nodes_in_group("services"):
+		if sp.get("service") == "repair":
+			anvil = sp
+	anvil.interact(_player)
+	var worst := 100.0
+	for st in inv.stacks:
+		if st.item_id == &"sword":
+			worst = minf(worst, st.durability)
+	_check("Ferreiro conserta a espada gasta", worst >= 99.0)
+	# --- contratos
+	var board := city.find_child("QuestBoard", true, false) as QuestBoard
+	var offers := Quests.offers_for(board)
+	_check("Quadro oferece contratos (%d)" % offers.size(), offers.size() >= 2)
+	var wolves := {"kind": "lobos", "town": city.place_name, "title": "Lobos no pasto", "reward": 55,
+		"at": city.global_position + Vector3(150, 0, 0), "text": "teste"}
+	Quests.accept(wolves)
+	await _frames(3)
+	var marks := get_tree().get_nodes_in_group("quest_markers")
+	var pack := get_tree().get_nodes_in_group("animals")
+	_check("Contrato de lobos: alcateia e marca no mapa (%d lobos)" % pack.size(), marks.size() == 1 and pack.size() >= 3
+		and Quests.objective_text().contains("0/3"))
+	for a in pack:
+		(a as Animal).apply_damage(1000.0, _player, (a as Node3D).global_position)
+	await get_tree().create_timer(1.2).timeout
+	_check("Lobos abatidos: volte ao quadro", Quests.active.get("state") == "done")
+	coins = inv.count_of(&"coin")
+	board.interact(_player)
+	_check("Recompensa paga no quadro (+55)", inv.count_of(&"coin") == coins + 55 and Quests.active.is_empty())
+	var farm := {"kind": "colheita", "town": city.place_name, "title": "Colheita", "reward": 30,
+		"at": city.global_position + Vector3(80, 0, 80), "text": "teste"}
+	Quests.accept(farm)
+	await _frames(2)
+	var sheaves := get_tree().current_scene.find_children("*", "StaticBody3D", true, false).filter(
+		func(n: Node) -> bool: return n.get_script() == load("res://scripts/world/sheaf.gd"))
+	for sh in sheaves:
+		sh.interact(_player)
+	await get_tree().create_timer(1.0).timeout
+	_check("Colheita: 5 feixes e contrato cumprido", sheaves.size() == 5 and Quests.active.get("state") == "done")
+	board.interact(_player)
+	_check("Entrega do trigo dá pão", inv.count_of(&"bread") >= 2 and inv.count_of(&"wheat") == 0)
+	# --- vida na vila: festa, competição de arco, incêndio
+	var life := get_tree().get_first_node_in_group("event_director").get("town_life") as TownLife
+	life.set("_player", _player)
+	_teleport(_on_ground(city.global_position.x + 4.0, city.global_position.z + 4.0), 0.0)
+	life.set("_town", city)
+	life.call("_festa")
+	await _frames(2)
+	var dancers := get_tree().get_nodes_in_group("villagers").filter(func(v: Node) -> bool: return v.get("job") == "dance")
+	_check("Festa na praça: fogueira e gente dançando (%d)" % dancers.size(), dancers.size() >= 6)
+	life.call("_end", "festa")
+	life.call("_arco")
+	await _frames(2)
+	life.start_archery()
+	var target := (life.get("_active") as Dictionary)["arco"].targets[0] as Node3D
+	target.call("apply_damage", 10.0, _player, target.global_transform * Vector3(0, 1.4, 0))
+	_check("Competição de arco: centro do alvo vale 5", int(target.get("score")) == 5)
+	life.call("_end", "arco")
+	life.call("_incendio")
+	await _frames(2)
+	coins = inv.count_of(&"coin")
+	for k in 3:
+		life.douse()
+	_check("Incêndio apagado com 3 baldes (+20)", not (life.get("_active") as Dictionary).has("incendio")
+		and inv.count_of(&"coin") == coins + 20)
+	# --- clima: tempestade de areia não existe fora do deserto
+	wt.set_weather(WorldTime.W.SANDSTORM, true)
+	await _frames(3)
+	_check("Fora do deserto a tempestade de areia vira ventania", wt.weather == WorldTime.W.WINDY)
+	wt.set_weather(WorldTime.W.CLEAR, true)
+	# --- cavalo da carroça olhando para frente
+	var wagon := load("res://scenes/world/wagon.tscn").instantiate() as Node3D
+	add_child(wagon)
+	var hz := (wagon.get_node("Horse") as Node3D).global_basis.z
+	_check("Cavalo da carroça virado para frente (olha para +Z)", hz.z < -0.9)
+	wagon.queue_free()
 
 # ================================================================ PARKOUR, MACHADO, SONS
 

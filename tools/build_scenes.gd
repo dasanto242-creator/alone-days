@@ -69,7 +69,8 @@ func _save(root: Node, path: String) -> bool:
 	var packed := PackedScene.new()
 	var err := packed.pack(root)
 	if err == OK:
-		err = ResourceSaver.save(packed, path)
+		# cenas binárias grandes (terreno, lugares, cavernas) vão comprimidas: APK bem menor
+		err = ResourceSaver.save(packed, path, ResourceSaver.FLAG_COMPRESS if path.ends_with(".scn") else 0)
 	root.free()
 	if err != OK:
 		push_error("Falha ao salvar %s (%d)" % [path, err])
@@ -278,6 +279,7 @@ func _build_wagon() -> Node:
 	var horse := (load(HORSE_MODEL_PATH) as PackedScene).instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE) as Node3D
 	horse.name = "Horse"
 	horse.position = Vector3(0, 0, 3.2)
+	horse.rotation.y = PI   # o modelo do cavalo olha para -Z; a carroça anda para +Z
 	w.add_child(horse)
 	var wood := StandardMaterial3D.new()
 	wood.albedo_texture = load("res://assets/textures/world/wood_albedo.png")
@@ -1099,6 +1101,7 @@ const PRICES := {
 	"sword": 40, "steel_sword": 115, "shield": 35, "iron_shield": 95, "bow": 45, "war_bow": 125, "arrow": 1,
 	"axe": 30, "firewood": 1, "coin": 1,
 	"mead": 5, "stew": 7, "venison": 6, "deer_hide": 16, "wolf_pelt": 26, "lore_note": 0,
+	"bread": 2, "wheat": 1, "stolen_goods": 0,
 }
 
 
@@ -1144,6 +1147,13 @@ func _build_items() -> bool:
 			C.MISC, 1.5, 5, W.BOX, Vector3(0.4, 0.04, 0.3), Color(0.55, 0.38, 0.22)),
 		_item("wolf_pelt", "Pele de lobo", "Pelagem grossa de lobo. Troféu de caçador; vale bom dinheiro.",
 			C.MISC, 1.8, 5, W.BOX, Vector3(0.45, 0.05, 0.3), Color(0.45, 0.44, 0.42)),
+		_item("bread", "Pão", "Pão redondo da padaria, ainda morno. Barato e enche bem.",
+			C.FOOD, 0.3, 6, W.CYLINDER, Vector3(0.18, 0.08, 0.18), Color(0.78, 0.55, 0.28),
+			{"use_verb": "Comer", "restore_food": 22.0, "restore_stamina": 6.0}),
+		_item("wheat", "Feixe de trigo", "Trigo colhido e amarrado. Para o contrato da colheita.",
+			C.MISC, 0.6, 10, W.CYLINDER, Vector3(0.12, 0.5, 0.12), Color(0.85, 0.7, 0.32)),
+		_item("stolen_goods", "Fardo de tecidos", "Fardo de tecidos roubado da feira. Devolva no quadro de avisos.",
+			C.MISC, 2.0, 1, W.BOX, Vector3(0.5, 0.3, 0.35), Color(0.55, 0.3, 0.45)),
 		_item("coin", "Moedas", "Moedas de prata de Valdoria. Compram comida, roupas e armas nas vilas.",
 			C.MISC, 0.0, 9999, W.CYLINDER, Vector3(0.1, 0.035, 0.1), Color(0.86, 0.7, 0.3)),
 		_item("leather_armor", "Armadura de couro", "Couro fervido e rebitado sobre o gibão. Segura um quarto do dano.",

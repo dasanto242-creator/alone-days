@@ -10,12 +10,18 @@ func _ready() -> void:
 
 
 func _on_body_entered(body: Node3D) -> void:
+	if body is PlayerController:
+		body.set_meta("indoor", true)
+		Sfx.set_indoor(true)
 	var rig := _rig_for(body)
 	if rig:
 		rig.enter_indoor()
 
 
 func _on_body_exited(body: Node3D) -> void:
+	if body is PlayerController:
+		body.set_meta("indoor", false)
+		Sfx.set_indoor(false)
 	var rig := _rig_for(body)
 	if rig:
 		rig.exit_indoor()

@@ -111,6 +111,32 @@ func _ready() -> void:
 		_camera_rig.set_target(self)
 
 
+## Espada em guarda só quando há perigo: alvo travado, defendendo, golpeando, ferido há pouco ou
+## inimigo hostil por perto. Sem isso o personagem anda com a espada solta ao lado do corpo
+## (antes ficava o tempo todo na guarda, com os dois braços travados na frente do peito).
+const DANGER_RADIUS := 14.0
+var _danger_until := -1.0
+var _clock_s := 0.0
+var _danger_check := 0.0
+
+
+func _update_combat_ready(delta: float) -> void:
+	_clock_s += delta
+	if combat and (combat.lock_target != null or combat.blocking or combat.state != MeleeCombat.State.IDLE):
+		_danger_until = maxf(_danger_until, _clock_s + 4.0)
+	_danger_check -= delta
+	if _danger_check <= 0.0:
+		_danger_check = 0.3
+		for g in ["bandits", "wolves"]:
+			for e in get_tree().get_nodes_in_group(g):
+				if e is Node3D and not (e.has_method("is_dead") and e.is_dead()) \
+						and (e as Node3D).global_position.distance_squared_to(global_position) < DANGER_RADIUS * DANGER_RADIUS:
+					_danger_until = maxf(_danger_until, _clock_s + 3.0)
+					break
+	if _animator:
+		_animator.set_combat_ready(_clock_s < _danger_until)
+
+
 func _physics_process(delta: float) -> void:
 	Prof.begin(&"player_controller")
 	_physics_process_impl(delta)
@@ -118,6 +144,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _physics_process_impl(delta: float) -> void:
+	_update_combat_ready(delta)
 	if horse != null:
 		_horse_process(delta)
 		return
@@ -684,6 +711,7 @@ func armor_value() -> float:
 
 ## Dano direto (golpe que passou, queda, fogo). Flash vermelho, vibração e um tranco na câmera.
 func take_hit(amount: float, from: Node3D = null) -> void:
+	_danger_until = maxf(_danger_until, _clock_s + 8.0)
 	if stats.is_dead:
 		return
 	if from != null:   # golpe ou flecha: a roupa/armadura segura parte do dano

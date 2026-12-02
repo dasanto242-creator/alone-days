@@ -52,6 +52,8 @@ godot --path . res://tools/water_shots.tscn  # capturas da água (ondas, flecha 
 godot --path . res://tools/world_shots.tscn  # capturas dos biomas, clima, noite, lugares escondidos e caravana
 godot --path . res://tools/perf_probe.tscn -- 0  # perfil: anda pelo mapa e lista os quadros lentos e a causa
 godot --path . res://tools/face_shots.tscn  # fileira de moradores para conferir a variedade de rostos
+godot --path . res://tools/anim_shots.tscn -- [ik=0] [sword=calm|guard]  # andar/correr de lado e de frente, várias fases do passo
+godot --path . res://tools/light_probe.tscn -- <qualidade> [configs]  # mede o brilho com a câmera do jogo olhando do céu ao chão
 godot --path . res://tools/build_scenes.tscn  # regera as cenas (mundo em tools/world_gen.gd, vilas/cavernas em tools/world_places.gd) (sobrescreve edições manuais!). Rodar COM tela/GPU
                                              # (sem --headless): no modo headless o Godot não salva as posições da grama e das árvores
 ```

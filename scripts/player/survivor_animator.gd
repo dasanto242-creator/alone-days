@@ -33,7 +33,7 @@ const LOOPING: Array[StringName] = [&"idle", &"walk", &"run", &"sprint", &"crouc
 	&"run_right", &"crouch_walk_back", &"crouch_walk_left", &"crouch_walk_right", &"walk_aim", &"walk_aim_back",
 	&"walk_aim_left", &"walk_aim_right", &"fall", &"aim_pistol", &"drive", &"drive_left", &"drive_right",
 	&"ride", &"ride_left", &"ride_right", &"hold_sword", &"block", &"horse_ride", &"horse_trot", &"horse_canter",
-	&"horse_gallop", &"horse_ride_left", &"horse_ride_right", &"hold_bow", &"aim_bow"]
+	&"horse_gallop", &"horse_ride_left", &"horse_ride_right", &"hold_bow", &"aim_bow", &"carry_sword"]
 const LANDS: Array[StringName] = [&"land", &"land_hard"]
 const AIR: Array[StringName] = [&"jump", &"jump_run", &"fall"]
 const HOLDS: Array[StringName] = [&"hold_melee", &"hold_pistol", &"hold_item", &"aim_pistol", &"hold_sword", &"block",
@@ -50,6 +50,8 @@ const USES: Array[StringName] = [&"drink", &"eat", &"pickup", &"vault", &"climb"
 const UPPER_BONES := ["spine02", "spine01", "neck", "head", "jaw", "clavicle", "shoulder", "upperarm",
 	"lowerarm", "wrist", "finger"]
 const ACTION_BONES := ["spine04", "spine03"]
+## só os braços: a espada "solta" fora de combate não mexe no tronco (ele segue a caminhada)
+const ARM_BONES := ["clavicle", "shoulder", "upperarm", "lowerarm", "wrist", "finger"]
 
 @export var blend_time := 0.22
 @export var model_path: NodePath = ^"Model"
@@ -65,6 +67,11 @@ var _dead := false
 var _airborne_time := 0.0
 var _hold_amount := 0.0
 var _hold_target := 0.0
+## Espada na mão fora de combate: braços relaxados (camada só dos braços) em vez da guarda alta.
+## Quem controla decide quando há perigo (set_combat_ready); o padrão é pronto (bandidos).
+var combat_ready := true
+var _carry_amount := 0.0
+var _carry_target := 0.0
 var _wielded := -1
 var _jacket: Node3D
 var _jacket_mats := {}
@@ -116,7 +123,7 @@ func _ready() -> void:
 	if not sk.is_empty():
 		_skel = sk[0] as Skeleton3D
 		if foot_ik:
-			_feet = FootPlanter.attach(_skel)
+			_feet = FootPlanter.attach(_skel, self)
 		if head_look:
 			_make_look()
 
@@ -204,6 +211,8 @@ func _process_impl(delta: float) -> void:
 			_prop = null
 	_hold_amount = move_toward(_hold_amount, _hold_target, delta * 5.0)
 	_tree.set("parameters/hold/blend_amount", _hold_amount)
+	_carry_amount = move_toward(_carry_amount, _carry_target, delta * 4.0)
+	_tree.set("parameters/carry/blend_amount", _carry_amount)
 
 
 ## move_dir: direção do movimento em relação ao corpo (x = direita, y = frente).
@@ -263,11 +272,17 @@ func update_pose(ground_speed: float, _max_speed: float, grounded: bool, crouchi
 		var seated := float(_tree.get("parameters/seat/blend_amount")) > 0.01
 		var busy := bool(_tree.get("parameters/use/active")) or bool(_tree.get("parameters/combat/active"))
 		var ok := grounded and _airborne_time < 0.1 and _jump_anim == &"" and not seated and not busy
-		_feet.weight_target = (1.0 if ground_speed < 2.6 else 0.55 if ground_speed < 4.8 else 0.0) if ok else 0.0
+		# só parado ou andando: correndo o pé fica pouco no chão e a animação já está certa
+		_feet.weight_target = (1.0 if ground_speed < 1.9 else clampf((2.6 - ground_speed) / 0.7, 0.0, 1.0)) if ok else 0.0
 	_update_look(delta)
 	# correndo muito rápido a arma fica mais "solta" (braços acompanham a corrida)
 	if _wielded >= 0:
-		_hold_target = 0.55 if target == &"sprint" else 1.0
+		_hold_target = 0.0 if _relaxed_carry() else (0.55 if target == &"sprint" else 1.0)
+	# espada relaxada: parado os braços ficam na pose; andando/correndo um pouco do balanço natural
+	# dos braços passa por cima (senão o braço fica "travado" enquanto as pernas andam)
+	_carry_target = 0.0
+	if _relaxed_carry():
+		_carry_target = 1.0 if ground_speed < 0.4 else (0.8 if ground_speed < 2.6 else 0.62)
 	_update_lean(ground_speed if grounded else 0.0, delta)
 
 
@@ -377,6 +392,8 @@ func set_wielded(slot: int, inventory: Inventory) -> void:
 		await ready
 	_wielded = slot
 	_hold_target = 1.0 if slot >= 0 or _held_prop != null else 0.0
+	if _relaxed_carry():
+		_hold_target = 0.0
 	if slot < 0 and _held_prop != null:
 		_tree.set("parameters/hold_kind/transition_request", "hold_item")
 	elif slot == ItemData.Slot.MELEE:
@@ -410,8 +427,30 @@ var _guard := false
 
 func set_guard(on: bool) -> void:
 	_guard = on
+	_update_carry()
 	if _wielded == ItemData.Slot.MELEE:
 		_tree.set("parameters/hold_kind/transition_request", "block" if on else "hold_sword")
+
+
+## Perigo por perto / lutando: espada em guarda. Sem perigo: espada solta ao lado do corpo.
+func set_combat_ready(on: bool) -> void:
+	if on == combat_ready:
+		return
+	combat_ready = on
+	_update_carry()
+
+
+func _relaxed_carry() -> bool:
+	return _wielded == ItemData.Slot.MELEE and not combat_ready and not _guard and _anim != null \
+		and _anim.has_animation(&"carry_sword")
+
+
+func _update_carry() -> void:
+	if _wielded != ItemData.Slot.MELEE:
+		return
+	_hold_target = 0.0 if _relaxed_carry() else 1.0
+	if not _relaxed_carry():
+		_carry_target = 0.0
 
 
 ## Golpe, esquiva ou reação de corpo inteiro. Devolve a duração (s) já com a velocidade.
@@ -707,11 +746,20 @@ func _build_tree() -> void:
 	var speed := AnimationNodeTimeScale.new()
 	bt.add_node("loco_speed", speed)
 	bt.connect_node("loco_speed", 0, "loco")
+	# espada solta (só braços) por cima da locomoção
+	var carry := AnimationNodeBlend2.new()
+	_filter(carry, ARM_BONES)
+	bt.add_node("carry", carry)
+	bt.connect_node("carry", 0, "loco_speed")
+	var carry_anim := AnimationNodeAnimation.new()
+	carry_anim.animation = &"carry_sword" if _anim.has_animation(&"carry_sword") else &"hold_sword"
+	bt.add_node("carry_anim", carry_anim)
+	bt.connect_node("carry", 1, "carry_anim")
 	_transition(bt, "hold_kind", HOLDS, 0.15)
 	var hold := AnimationNodeBlend2.new()
 	_filter(hold, UPPER_BONES)
 	bt.add_node("hold", hold)
-	bt.connect_node("hold", 0, "loco_speed")
+	bt.connect_node("hold", 0, "carry")
 	bt.connect_node("hold", 1, "hold_kind")
 	_transition(bt, "action_kind", ACTIONS, 0.0)
 	var action := AnimationNodeOneShot.new()
@@ -796,6 +844,7 @@ func _build_tree() -> void:
 	_tree.anim_player = _tree.get_path_to(_anim)
 	_tree.active = true
 	_tree.set("parameters/hold/blend_amount", 0.0)
+	_tree.set("parameters/carry/blend_amount", 0.0)
 	_tree.set("parameters/loco_speed/scale", 1.0)
 	_tree.set("parameters/seat/blend_amount", 0.0)
 	var _unused := loco

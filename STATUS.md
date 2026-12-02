@@ -321,6 +321,32 @@ O jogo virou fantasia medieval: sem carro, sem pistola e sem zumbis. Tudo o que 
 - Tudo leve para o celular: a água não lê a tela nem a profundidade (a profundidade vem da
   malha), até 16 ondas ao mesmo tempo (8 no gráfico Baixo), partículas curtas.
 
+## Ajustes de 02/12 — pernas, braços, caminhada e luz ao olhar para baixo
+Conferido com renders de lado/de frente de cada fase do passo (`tools/anim_shots.tscn`, com e sem
+IK) e medindo o brilho com a câmera real do jogo (`tools/light_probe.tscn`).
+- **Pernas tortas / joelho dobrando ao contrário (causa)**: o IK dos pés calculava o "polo" do
+  joelho com a frente do esqueleto — mas o modelo fica girado 180° dentro do nó do personagem, então
+  essa "frente" era as costas. O IK empurrava o joelho para trás/para o lado em todo passo (jogador e
+  moradores). Agora o joelho dobra para onde a própria animação já dobra, nunca para trás; o IK só
+  atua parado e andando (correndo o pé quase não fica no chão e a animação já está certa); o quadril
+  desce no máximo 28 cm em degrau/ladeira (era 38).
+- **Andar "agachado"**: o sobe-e-desce do quadril estava invertido — o corpo afundava no meio do
+  apoio (joelhos dobrados) em vez de passar por cima da perna. Corrigido (andando: mais alto no meio
+  do apoio; correndo: comprime no apoio), queda do quadril e balanço lateral menores.
+- **Braços**: balanço andando menos aberto e sem cruzar a frente do corpo; correndo, cotovelo ~90° e
+  mãos que não atravessam o peito.
+- **Braço travado com a espada**: com a espada na mão o personagem ficava SEMPRE na guarda (os dois
+  braços travados na frente do peito, até andando na cidade). Agora, sem perigo, a espada fica solta
+  ao lado do corpo (pose nova `carry_sword`, só nos braços, com parte do balanço natural ao andar); a
+  guarda volta sozinha com inimigo a até 14 m, alvo travado, defendendo, golpeando ou ao levar dano.
+  Bandidos continuam sempre em guarda.
+- **Tela escurecendo ao olhar para baixo (causa)**: medido o mesmo ponto do chão e o próprio
+  personagem — a luz deles NÃO muda com a câmera (sombras, névoa, reflexos, céu: nada depende da
+  direção). O que mudava era o enquadramento: o céu e a distância clara saem da tela e a média caía
+  ~40%. Solução: adaptação do olho (exposição automática) bem contida — na câmera normal a imagem fica
+  idêntica a antes; olhando o chão compensa até +30%, devagar. Queda agora ~20%, como o olho real.
+  Sombras, névoa e qualidade não foram reduzidas.
+
 ## Ajustes de 01/12 — travadas, animação, rostos, deserto, cidades e missões
 - **Travadas (causa encontrada e corrigida)**: medido com a nova ferramenta `tools/perf_probe.tscn`
   (percorre o mapa e anota os quadros lentos com o que pesou em cada um). Causas:

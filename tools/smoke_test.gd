@@ -396,6 +396,7 @@ func _run_stage2() -> void:
 	await _run_water()
 	await _run_living_world()
 	await _run_round4()
+	await _run_round5()
 
 	# --- Morte
 	stats.apply_damage(500.0)
@@ -403,6 +404,62 @@ func _run_stage2() -> void:
 	var death := _hud.get_node("DeathScreen") as Control
 	_check("Vida zerada mostra a tela de morte", stats.is_dead and death.visible)
 
+
+
+# ================================================================ RODADA 5: PERNAS, BRAÇOS E LUZ
+
+var _knee_worst := 1.0
+var _knee_samples := 0
+
+
+func _run_round5() -> void:
+	var world := _player.get_parent()
+	var anim := _player.animator()
+	var skel: Skeleton3D = anim.get("_skel")
+	# --- joelhos sempre dobram para a FRENTE (era o IK com o polo virado para trás)
+	_player.process_mode = Node.PROCESS_MODE_DISABLED
+	anim.process_mode = Node.PROCESS_MODE_ALWAYS
+	var cb := func() -> void:
+		var fwd := -anim.global_basis.z
+		for sd in ["L", "R"]:
+			var hip := skel.global_transform * skel.get_bone_global_pose(skel.find_bone("upperleg01." + sd)).origin
+			var knee := skel.global_transform * skel.get_bone_global_pose(skel.find_bone("lowerleg01." + sd)).origin
+			var foot := skel.global_transform * skel.get_bone_global_pose(skel.find_bone("foot." + sd)).origin
+			var off := (knee - (hip + foot) * 0.5).dot(fwd)
+			_knee_worst = minf(_knee_worst, off)
+			_knee_samples += 1
+	skel.skeleton_updated.connect(cb)
+	for speed in [0.0, 1.3, 1.3, 3.6]:
+		for k in 45:
+			anim.update_pose(speed, 5.8, true, false, 1.0 / 60.0)
+			await get_tree().process_frame
+	skel.skeleton_updated.disconnect(cb)
+	_check("Joelhos dobram para a frente parado/andando/correndo (pior %.3f m, %d amostras)" % [_knee_worst, _knee_samples],
+		_knee_worst > -0.015 and _knee_samples > 100)
+	# --- espada: solta fora de combate, guarda com perigo
+	anim.set_wielded(ItemData.Slot.MELEE, _player.inventory)
+	anim.set_combat_ready(false)
+	for k in 40:
+		anim.update_pose(1.3, 5.8, true, false, 1.0 / 60.0)
+		await get_tree().process_frame
+	var carry := float(anim.get("_carry_amount"))
+	var hold := float(anim.get("_hold_amount"))
+	anim.set_combat_ready(true)
+	for k in 40:
+		anim.update_pose(0.0, 5.8, true, false, 1.0 / 60.0)
+		await get_tree().process_frame
+	_check("Espada solta ao andar sem perigo (braços %.2f, guarda %.2f) e guarda com perigo (%.2f)" % [carry, hold,
+		float(anim.get("_hold_amount"))], carry > 0.7 and hold < 0.05 and float(anim.get("_hold_amount")) > 0.95
+		and float(anim.get("_carry_amount")) < 0.05)
+	anim.set_wielded(-1, _player.inventory)
+	anim.process_mode = Node.PROCESS_MODE_INHERIT
+	_player.process_mode = Node.PROCESS_MODE_INHERIT
+	# --- luz: adaptação do olho contida (olhar para baixo não escurece a tela toda)
+	var we := world.get_node("WorldEnvironment") as WorldEnvironment
+	var ca := we.camera_attributes as CameraAttributesPractical
+	_check("Adaptação do olho ligada e contida (sombras e névoa continuam ligadas)", ca != null and ca.auto_exposure_enabled
+		and ca.auto_exposure_max_sensitivity / ca.auto_exposure_min_sensitivity < 2.0
+		and (world.get_node("Sun") as DirectionalLight3D).shadow_enabled and we.environment.fog_enabled)
 
 
 # ================================================================ RODADA 4: TRAVADAS, ROSTOS, CIDADE, MISSÕES

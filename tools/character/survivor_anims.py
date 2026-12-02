@@ -371,7 +371,13 @@ def locomotion(rig, name, g):
         p = f / frames
         rig.begin()
         imp = impact_pulse(p)
-        bob = g.bob * math.cos(4 * math.pi * (p - g.duty * 0.5) + g.bob_phase)
+        # sobe-e-desce do quadril. Andando, o corpo passa POR CIMA da perna de apoio (pêndulo
+        # invertido): mais alto no meio do apoio, mais baixo quando os dois pés estão no chão.
+        # Correndo é o contrário: comprime no meio do apoio e fica mais alto no voo. (Antes estava
+        # invertido nos dois: andando o quadril afundava no meio do passo = joelhos dobrados,
+        # andar "agachado".)
+        phase = 0.0 if g.arm_mode in ("walk", "crouch") else math.pi
+        bob = g.bob * math.cos(4 * math.pi * (p - g.duty * 0.5) + phase)
         z = -g.drop + bob - g.impact * 0.035 * imp
         s = math.sin(2 * math.pi * p)  # > 0: perna direita indo à frente
         rig.pelvis(Vector((-g.sway * math.cos(2 * math.pi * p), 0, z)),
@@ -434,7 +440,7 @@ def arm_cycle(rig, side, g, p, sign, imp):
         fwd = max(swing, 0.0)
         rig_deg = 4 + g.arm_amp * swing
         elbow = 10 + 22 * fwd + 4 * math.sin(2 * math.pi * (p - lag - 0.1))
-        arm_pendulum(rig, side, rig_deg, elbow, out=0.07, inward=0.06 * fwd, fist=0.18)
+        arm_pendulum(rig, side, rig_deg, elbow, out=0.045, inward=0.04 * fwd, fist=0.18)
     elif g.arm_mode == "crouch":
         # braços à frente e afastados para equilíbrio, balanço curto
         arm_pendulum(rig, side, 28 + 9 * swing, 48 + 8 * max(swing, 0.0), out=0.16, inward=0.05, fist=0.35)
@@ -446,9 +452,9 @@ def arm_cycle(rig, side, g, p, sign, imp):
         front = max(swing, 0.0)
         back = max(-swing, 0.0)
         upper = amp * (-10 + 35 * swing)                 # graus: atrás -45, frente +25 (corrida)
-        elbow = 94 + 14 * front - 2 * back               # cotovelo ~90° atrás, mais fechado na frente
-        arm_pendulum(rig, side, upper, elbow, out=0.015, inward=0.12 * front + 0.03,
-                     fist=0.55, palm_in=True, pole_out=0.08)
+        elbow = 88 + 8 * front - 4 * back                # cotovelo ~90°, pouco mais fechado na frente
+        arm_pendulum(rig, side, upper, elbow, out=0.025, inward=0.06 * front + 0.015,
+                     fist=0.55, palm_in=True, pole_out=0.1)
 
 
 def idle(rig):
@@ -1361,7 +1367,7 @@ def create_all(arm):
     bpy.context.view_layer.objects.active = arm
     idle(rig)
     #                      ciclo passada apoio elev. larg. queda bob  fase  incl. q.yaw q.roll sway impacto braço amp
-    locomotion(rig, "walk", Gait(1.05, (0.4, 0.45), 0.62, 0.1, 0.09, 0.035, 0.018, math.pi, 4, 5, 3, 0.02, 0.3,
+    locomotion(rig, "walk", Gait(1.05, (0.4, 0.45), 0.62, 0.1, 0.09, 0.018, 0.016, math.pi, 4, 5, 3, 0.015, 0.3,
                                  "walk", 20, heel=14, toe_off=20))
     # corrida: cadência ~170 passos/min, pé pisa pouco à frente do quadril, voo curto entre os passos,
     # tronco levemente inclinado, ombros girando contra o quadril

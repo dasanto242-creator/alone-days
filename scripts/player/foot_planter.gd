@@ -12,7 +12,7 @@ const FEET := ["foot.L", "foot.R"]
 const THIGHS := ["upperleg01.L", "upperleg01.R"]
 const KNEES := ["lowerleg01.L", "lowerleg01.R"]
 const MAX_UP := 0.42       # o pé sobe no máximo isto (degrau)
-const MAX_DOWN := 0.38     # e o quadril desce no máximo isto
+const MAX_DOWN := 0.28     # e o quadril desce no máximo isto
 
 var weight_target := 0.0
 var ground_normal := Vector3.UP     # inclinação média do chão sob os pés
@@ -21,6 +21,9 @@ var _ik: TwoBoneIK3D
 var _targets: Array[Node3D] = []
 var _poles: Array[Node3D] = []
 var _feet: Array[int] = []
+var _thighs: Array[int] = []
+var _knees: Array[int] = []
+var forward_node: Node3D        # nó cuja frente (-Z) é a frente do personagem
 var _root := -1
 var _hip := 0.0
 var _off := [0.0, 0.0]
@@ -28,8 +31,9 @@ var _ready_ok := false
 var _last_us := 0
 
 
-static func attach(skel: Skeleton3D) -> FootPlanter:
+static func attach(skel: Skeleton3D, forward: Node3D = null) -> FootPlanter:
 	var fp := FootPlanter.new()
+	fp.forward_node = forward
 	fp.name = "FootPlanter"
 	skel.add_child(fp)
 	fp._setup(skel)
@@ -40,6 +44,9 @@ func _setup(skel: Skeleton3D) -> void:
 	_root = skel.find_bone("root")
 	for f in FEET:
 		_feet.append(skel.find_bone(f))
+	for i in 2:
+		_thighs.append(skel.find_bone(THIGHS[i]))
+		_knees.append(skel.find_bone(KNEES[i]))
 	if _root < 0 or _feet.has(-1):
 		return
 	_ik = TwoBoneIK3D.new()
@@ -106,11 +113,21 @@ func _process_modification() -> void:
 	var rp := skel.get_bone_pose_position(_root)
 	var local_down := (xf.basis.inverse() * Vector3(0, _hip * _w, 0))
 	skel.set_bone_pose_position(_root, rp + local_down)
-	var fwd := -xf.basis.z.normalized()
+	# frente do personagem: vem do nó que gira o corpo (o esqueleto do modelo está virado 180°
+	# dentro dele, então o -Z do esqueleto aponta para TRÁS — era isso que fazia o joelho dobrar
+	# ao contrário e a perna sair torta)
+	var fwd := (-forward_node.global_basis.z if forward_node else -xf.basis.z).normalized()
 	for i in 2:
 		var fx := xf * skel.get_bone_global_pose(_feet[i])   # já com o quadril abaixado
 		var target := Vector3(gpos[i].x, gpos[i].y + _off[i], gpos[i].z)
 		var tilt := Quaternion(up, (normals[i] as Vector3).normalized())
 		_targets[i].global_transform = Transform3D(Basis(tilt) * fx.basis, target)
-		var knee := xf * skel.get_bone_global_pose(skel.find_bone(KNEES[i]))
-		_poles[i].global_position = knee.origin + fwd * 0.6 + Vector3.UP * 0.1
+		# o joelho continua dobrando para o mesmo lado da animação: o polo fica na direção em que
+		# a animação já dobra o joelho (só usa a frente do corpo se a perna estiver esticada)
+		var hip := (xf * skel.get_bone_global_pose(_thighs[i])).origin
+		var knee := (xf * skel.get_bone_global_pose(_knees[i])).origin
+		var bend := knee - (hip + fx.origin) * 0.5
+		var dir := bend.normalized() if bend.length() > 0.025 else fwd
+		if dir.dot(fwd) < 0.0:
+			dir = (dir - fwd * dir.dot(fwd) * 2.0).normalized()   # nunca para trás
+		_poles[i].global_position = knee + dir * 0.6

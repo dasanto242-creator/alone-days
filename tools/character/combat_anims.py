@@ -156,7 +156,34 @@ def bake(rig, name, track, cyclic=False, step=1, tuck_fn=None):
     finish(rig, act, cyclic=cyclic)
 
 
+def carry_pose(rig, b):
+    """Espada na mão FORA de combate: braço direito solto ao lado do corpo, cotovelo pouco dobrado,
+    lâmina para a frente e para baixo (longe da perna); escudo no antebraço esquerdo, braço solto
+    com o escudo virado para fora. Só braços — tronco e pernas vêm da locomoção."""
+    cc = chest_center(rig)
+    grip = cc + rig.chest_vec(V(-0.235, -0.1, -0.56 + b))
+    blade = rig.chest_vec(D(-0.14, -0.78, -0.6)).normalized()
+    natural = grip - rig.shoulder_pos("R")
+    edge = natural - blade * natural.dot(blade)
+    rig.hand("R", grip, fwd=edge.normalized(), thumb=blade, fist=1.0,
+             pole=rig.chest_vec(V(-0.45, 0.85, -0.2)))
+    sgrip = cc + rig.chest_vec(V(0.245, -0.12, -0.53 + b * 0.8))
+    rig.hand("L", sgrip, fwd=rig.chest_vec(D(0.05, -1.0, -0.35)).normalized(),
+             thumb=rig.chest_vec(D(0.0, -0.3, 1.0)).normalized(), fist=1.0,
+             pole=rig.chest_vec(V(0.45, 0.85, -0.2)))
+
+
+def carry(rig):
+    act = new_action(rig, "carry_sword", 60)
+    for f in (0, 30, 60):
+        rig.begin()
+        carry_pose(rig, 0.006 * math.sin(2 * math.pi * f / 60))
+        rig.key(f)
+    finish(rig, act, cyclic=True)
+
+
 def holds(rig):
+    carry(rig)
     g = guard_base(rig)
     bake(rig, "hold_sword", Track(g, [(0, {}), (30, {"sw": g["sw"] + V(0, 0, 0.008), "sh": g["sh"] + V(0, 0, 0.006)}),
                                        (60, {"sw": g["sw"], "sh": g["sh"]})]), cyclic=True, step=6)

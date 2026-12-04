@@ -196,7 +196,18 @@ func _bedtime() -> bool:
 	return h >= 21.0 or h < 6.0
 
 
+var _tick_i := 0
+var _skip_dt := 0.0
+
+
 func _physics_process(delta: float) -> void:
+	# longe (> 42 m): pensa e anda a cada 2 passos de física, com o tempo somado
+	_tick_i += 1
+	if _detail >= 2 and follow == null and duel == null and _tick_i % 2 == 1:
+		_skip_dt += delta
+		return
+	delta += _skip_dt
+	_skip_dt = 0.0
 	Prof.begin(&"villager")
 	_physics_process_impl(delta)
 	Prof.end(&"villager")
@@ -225,6 +236,7 @@ func _physics_process_impl(delta: float) -> void:
 		_anim.set_detail(detail)
 	_think -= delta
 	if _think <= 0.0:
+		Prof.begin(&"villager.think")
 		_think = randf_range(0.4, 0.6)
 		_look_for_threats()
 		_scan_neighbors()
@@ -232,6 +244,7 @@ func _physics_process_impl(delta: float) -> void:
 		_react_to_weather()
 		if not _going_home and _bedtime():
 			_go_home()
+		Prof.end(&"villager.think")
 	var desired := Vector3.ZERO
 	var speed := walk_speed
 	_crouch = false
@@ -313,7 +326,9 @@ func _physics_process_impl(delta: float) -> void:
 		_bag_t -= 0.0 if desired == Vector3.ZERO else delta
 		if _bag_t <= 0.0:
 			_anim.set_holding(null)
+	Prof.begin(&"villager.steer")
 	desired = _steer(desired, delta)
+	Prof.end(&"villager.steer")
 	if _job_pose == &"idle_cold" and desired.length_squared() > 0.01:
 		_set_job_pose(&"")   # vai andar: solta os braços
 	var hv := Vector3(velocity.x, 0, velocity.z).lerp(desired * speed, 1.0 - exp(-8.0 * delta))
@@ -323,11 +338,49 @@ func _physics_process_impl(delta: float) -> void:
 		velocity.y -= _gravity * delta
 	else:
 		velocity.y = -0.5
-	move_and_slide()
+	Prof.begin(&"villager.move")
+	_move_cheap(desired, delta)
+	Prof.end(&"villager.move")
 	if desired != Vector3.ZERO:
 		_turn_to(desired, delta, 6.0)
-	_anim.update_pose(Vector2(velocity.x, velocity.z).length(), 3.4, true, _crouch, delta)
+	Prof.begin(&"villager.anim")
+	_pose_acc += delta
+	if _detail < 2 or _move_i % 2 == 0:   # longe: escolhe a animação a cada 2 quadros
+		_anim.update_pose(Vector2(velocity.x, velocity.z).length(), 3.4, true, _crouch, _pose_acc)
+		_pose_acc = 0.0
+	Prof.end(&"villager.anim")
+	Prof.begin(&"villager.head")
 	_update_head(dist, to_p, delta)
+	Prof.end(&"villager.head")
+
+
+## Mover custa caro (colisão com as quadras da cidade, ~0,3 ms por morador no celular era o maior
+## gasto da vila). Parado e no chão: não move. Longe: move a cada 2 (22-42 m) ou 3 quadros, com o
+## passo correspondente (a interpolação de física deixa o andar contínuo na tela).
+var _move_acc := 0.0
+var _pose_acc := 0.0
+var _move_i := 0
+
+
+func _move_cheap(desired: Vector3, delta: float) -> void:
+	var still := desired == Vector3.ZERO and Vector2(velocity.x, velocity.z).length_squared() < 0.0004
+	if still and is_on_floor() and not has_meta("squeezing"):
+		_move_acc = 0.0
+		return
+	var every := 1 if (_detail <= 0 or follow != null or duel != null or job == "waiter") else 2
+	_move_i += 1
+	_move_acc += delta
+	if _move_i % every != 0:
+		return
+	var k := _move_acc / maxf(get_physics_process_delta_time(), 0.0001)
+	_move_acc = 0.0
+	if k <= 1.01:
+		move_and_slide()
+		return
+	var v := velocity
+	velocity = v * k
+	move_and_slide()
+	velocity = velocity / k
 
 
 func _turn_to(dir: Vector3, delta: float, rate: float) -> void:

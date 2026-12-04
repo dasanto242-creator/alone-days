@@ -4,9 +4,9 @@ extends Node
 ## (Prof), draw calls, triângulos e quantos nós nasceram. Uso:
 ##   godot --path . --rendering-driver vulkan --resolution 640x360 res://tools/perf_probe.tscn
 
-const PATH := [Vector3(150, 0, 262), Vector3(330, 0, 262), Vector3(420, 0, 262), Vector3(470, 0, 330),
+var PATH := [Vector3(150, 0, 262), Vector3(330, 0, 262), Vector3(420, 0, 262), Vector3(470, 0, 330),
 	Vector3(560, 0, 560), Vector3(560, 0, 760), Vector3(560, 0, 800)]
-const SPEED := 11.0
+var SPEED := 11.0
 
 var _world: Node
 var _player: CharacterBody3D
@@ -24,12 +24,19 @@ func _ready() -> void:
 	if args.size() > 0:
 		_quality = int(args[0])
 	GameSettings.set_quality(_quality)
+	var env_path := OS.get_environment("PERF_PATH")   # "x,z;x,z;..." (ex.: andar dentro de uma vila)
+	if env_path != "":
+		PATH = []
+		for pt in env_path.split(";"):
+			var c := pt.split(",")
+			PATH.append(Vector3(float(c[0]), 0, float(c[1])))
+		SPEED = 4.0
 	_world = (load("res://scenes/world/test_sandbox.tscn") as PackedScene).instantiate()
 	add_child(_world)
 	_player = get_tree().get_first_node_in_group("player") as CharacterBody3D
 	await get_tree().create_timer(2.0).timeout
 	var wt := _world.get_node("WorldTime") as WorldTime
-	wt.hour = 5.75
+	wt.hour = 13.0
 	wt.set_weather(WorldTime.W.CLEAR, true)
 	_place(PATH[0])
 	await get_tree().create_timer(4.0).timeout

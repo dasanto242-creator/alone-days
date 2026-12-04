@@ -55,6 +55,7 @@ func setup(skel: Skeleton3D) -> bool:
 		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		m.billboard_keep_scale = true   # sem isto o Godot ignora a escala: cada baforada tinha 1 m
 		m.albedo_texture = tex
 		m.albedo_color = Color(0.93, 0.95, 1.0, 0.26)
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -122,7 +123,7 @@ func _process(delta: float) -> void:
 		p[1] = v
 		mi.global_position += v * delta
 		# nuvenzinha do tamanho de um punho que abre até ~1 palmo (antes chegava a 40 cm: bola enorme)
-		var size := lerpf(0.03, 0.15, sqrt(k)) * (0.8 + 0.3 * strength)
+		var size := lerpf(0.025, 0.12, sqrt(k)) * (0.8 + 0.3 * strength)
 		mi.scale = Vector3.ONE * size
 		# aparece rápido, some devagar
 		var alpha := minf(k / 0.12, 1.0) * (1.0 - k) * (1.0 - k) * (0.4 + 0.35 * strength)

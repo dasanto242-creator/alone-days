@@ -551,6 +551,15 @@ func _run_snow() -> void:
 		_player.set_meta("indoor", false)
 		await get_tree().create_timer(1.0).timeout
 		_check("Dentro de construção aquecida não sai bafo; lá fora volta", off_inside and br.active)
+		var pm := (br.get_child(0) as MeshInstance3D).mesh.surface_get_material(0) as StandardMaterial3D
+		var biggest := 0.0
+		for i in 40:
+			await _frames(2)
+			for c in br.get_children():
+				if (c as MeshInstance3D).visible:
+					biggest = maxf(biggest, (c as Node3D).scale.x)
+		_check("Bafo pequeno e sutil (maior nuvem %.2f m, escala respeitada)" % biggest,
+			pm.billboard_keep_scale and biggest > 0.0 and biggest < 0.2)
 	wt.set_weather(WorldTime.W.CLEAR, true)
 	wt.snow = 0.0
 

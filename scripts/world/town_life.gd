@@ -209,9 +209,20 @@ func _bonfire(at: Vector3, size: float) -> Node3D:
 	q.size = Vector2(0.8, 1.0) * size
 	var fm := StandardMaterial3D.new()
 	fm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	fm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	fm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	fm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	fm.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	var ft := GradientTexture2D.new()   # chama macia (antes: quadrado laranja no ar)
+	ft.fill = GradientTexture2D.FILL_RADIAL
+	ft.fill_from = Vector2(0.5, 0.5)
+	ft.fill_to = Vector2(1.0, 0.5)
+	ft.width = 32
+	ft.height = 32
+	var fg := Gradient.new()
+	fg.set_color(0, Color(1, 1, 1, 1))
+	fg.set_color(1, Color(1, 1, 1, 0))
+	ft.gradient = fg
+	fm.albedo_texture = ft
 	fm.albedo_color = Color(1.0, 0.55, 0.18, 0.75)
 	fm.vertex_color_use_as_albedo = true
 	q.material = fm

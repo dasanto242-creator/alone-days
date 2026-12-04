@@ -429,18 +429,25 @@ def build_hero_boots(base, region, weights, z_shift, boot_top, old):
     decimate(foot, 0.35)
     hd._copy_weights(foot, kd, wts, "root")
     bpy.data.objects.remove(ref)
-    old_me = old.data
-    mats = list(old_me.materials)
-    old.data = foot.data
-    old.vertex_groups.clear()
-    for g in foot.vertex_groups:
-        old.vertex_groups.new(name=g.name)
+    # pesos lidos ANTES de trocar a malha: limpar os grupos do objeto antigo depois de ele usar a
+    # malha nova apagava os pesos dela (as botas ficavam presas no chão, sem seguir as pernas)
     names = {g.index: g.name for g in foot.vertex_groups}
     groups = [[(names[g.group], g.weight) for g in v.groups] for v in foot.data.vertices]
+    assert sum(len(gl) for gl in groups) > len(groups) * 0.9, "botas sem pesos"
+    mats = list(old.data.materials)
+    old.vertex_groups.clear()
+    foot.vertex_groups.clear()      # zera os pesos guardados na malha (recriados abaixo pelo nome)
+    new_me = foot.data
     bpy.data.objects.remove(foot)
+    old.data = new_me
+    for n in sorted({n for gl in groups for n, _ in gl}):
+        if old.vertex_groups.get(n) is None:
+            old.vertex_groups.new(name=n)
     for vi, gl in enumerate(groups):
         for n, w in gl:
             old.vertex_groups[n].add([vi], w, "REPLACE")
+    bones = {n for gl in groups for n, _ in gl}
+    print("botas: pesos em", sorted(bones))
     old.data.materials.clear()
     for m in mats:
         old.data.materials.append(m)

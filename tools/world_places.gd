@@ -126,6 +126,27 @@ func _init(gen: WorldGen) -> void:
 	flame.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	flame.albedo_color = Color(1.0, 0.62, 0.2)
 	mats["flame"] = flame
+	# chama macia: textura em gota (centro amarelo, borda laranja que some), somando luz
+	var fs := StandardMaterial3D.new()
+	fs.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	fs.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	fs.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+	fs.cull_mode = BaseMaterial3D.CULL_DISABLED
+	fs.billboard_mode = BaseMaterial3D.BILLBOARD_FIXED_Y
+	fs.billboard_keep_scale = true
+	var ft := GradientTexture2D.new()
+	ft.fill = GradientTexture2D.FILL_RADIAL
+	ft.fill_from = Vector2(0.5, 0.78)
+	ft.fill_to = Vector2(0.5, 0.05)
+	ft.width = 32
+	ft.height = 64
+	var fg := Gradient.new()
+	fg.set_color(0, Color(1.0, 0.92, 0.55, 1.0))
+	fg.set_color(1, Color(1.0, 0.35, 0.08, 0.0))
+	fg.add_point(0.45, Color(1.0, 0.6, 0.18, 0.75))
+	ft.gradient = fg
+	fs.albedo_texture = ft
+	mats["flame_soft"] = fs
 	var crystal := StandardMaterial3D.new()
 	crystal.albedo_color = Color(0.35, 0.65, 1.0)
 	crystal.emission_enabled = true
@@ -204,6 +225,16 @@ const CITY_LAYER := 4
 const INSIDE_LIGHT_MASK := 0xFFFFF & ~CITY_LAYER
 
 
+## Materiais que não precisam fazer sombra (chão, detalhes pequenos, vidro, neve por cima, luz).
+const NO_SHADOW := ["ice", "snow_cap", "snow_path", "lamp_glow", "window", "glass_in", "paper", "crop", "water",
+	"dirt", "cobble", "soil", "vines", "cream", "rug_red", "rug_green", "rug_blue", "food_meat", "food_stew",
+	"bread", "linen", "laundry_a", "copper", "clay", "flame", "flame_soft", "coal", "shutter_blue", "carrot"]
+
+
+func _casts_shadow(key: String) -> bool:
+	return not (key in NO_SHADOW)
+
+
 func _inside_light(l: Light3D) -> void:
 	l.light_cull_mask = INSIDE_LIGHT_MASK
 
@@ -218,21 +249,63 @@ func flush(b: Batch, parent: Node3D, node_name: String, vis_end := 700.0, shadow
 			groups[g] = []
 		groups[g].append(key)
 	var first: MeshInstance3D = null
+	# quadras da cidade: a malha desenhada não faz sombra; a sombra vem de uma cópia com UMA
+	# superfície só das peças grandes (paredes, telhados, vigas, bancas) — antes a quadra inteira
+	# (pingentes, montes de neve, janelas, chão) ia de novo para o passe de sombra, com 15-20
+	# chamadas de desenho cada. E a malha ganha níveis de detalhe (LOD) para longe.
+	var city := layers == CITY_LAYER and shadows
 	for g: String in groups:
-		var mesh := ArrayMesh.new()
-		for key: String in groups[g]:
-			var st := b.tools[key] as SurfaceTool
-			var arr := st.commit_to_arrays()
-			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-			mesh.surface_set_material(mesh.get_surface_count() - 1, mats[key.split("|")[0]])
+		var mesh: ArrayMesh
+		var sv := PackedVector3Array()
+		var sn := PackedVector3Array()
+		var si := PackedInt32Array()
+		if city:
+			var im := ImporterMesh.new()
+			for key: String in groups[g]:
+				var st := b.tools[key] as SurfaceTool
+				st.index()
+				im.add_surface(Mesh.PRIMITIVE_TRIANGLES, st.commit_to_arrays(), [], {}, mats[key.split("|")[0]], key)
+			im.generate_lods(25.0, 60.0, [])
+			mesh = im.get_mesh()
+			for i in mesh.get_surface_count():
+				var mk := String(groups[g][i]).split("|")[0]
+				if _casts_shadow(mk):
+					var arr := mesh.surface_get_arrays(i)
+					var off := sv.size()
+					sv.append_array(arr[Mesh.ARRAY_VERTEX])
+					sn.append_array(arr[Mesh.ARRAY_NORMAL])
+					for ix: int in arr[Mesh.ARRAY_INDEX]:
+						si.append(ix + off)
+		else:
+			mesh = ArrayMesh.new()
+			for key: String in groups[g]:
+				var st := b.tools[key] as SurfaceTool
+				var arr := st.commit_to_arrays()
+				mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+				mesh.surface_set_material(mesh.get_surface_count() - 1, mats[key.split("|")[0]])
 		var mi := MeshInstance3D.new()
 		mi.name = node_name if g == "" else "%s_%s" % [node_name, g]
 		mi.mesh = mesh
 		mi.visibility_range_end = vis_end
 		mi.visibility_range_end_margin = 20.0
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if (shadows and not city) else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.layers = layers
 		parent.add_child(mi)
+		if not si.is_empty():
+			var sarr := []
+			sarr.resize(Mesh.ARRAY_MAX)
+			sarr[Mesh.ARRAY_VERTEX] = sv
+			sarr[Mesh.ARRAY_NORMAL] = sn
+			sarr[Mesh.ARRAY_INDEX] = si
+			var smesh := ArrayMesh.new()
+			smesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, sarr)
+			var sm := MeshInstance3D.new()
+			sm.name = mi.name + "_Sombra"
+			sm.mesh = smesh
+			sm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_SHADOWS_ONLY
+			sm.visibility_range_end = minf(vis_end, 140.0)
+			sm.layers = layers
+			parent.add_child(sm)
 		if first == null:
 			first = mi
 	var mi := first
@@ -359,13 +432,39 @@ func _roof(b: Batch, size: Vector3, xf: Transform3D, key: String) -> void:
 	for side: float in [-1.0, 1.0]:
 		var z := -size.z * 0.5 + 0.25
 		while z < size.z * 0.5 - 0.2:
-			if rng.randf() < 0.7:
+			if rng.randf() < 0.65:
 				var ln := rng.randf_range(0.08, 0.5) if rng.randf() < 0.7 else rng.randf_range(0.5, 0.8)
-				cyl(b, "ice", 0.03, 0.003, ln, xf * T(side * (size.x * 0.5 + 0.1), -size.y * 0.5 + 0.06 - ln * 0.5, z), 5)
-			z += rng.randf_range(0.22, 0.42)
+				# espeto de 3 faces (3 triângulos; o cilindro tinha 30 e eram milhares na vila)
+				b.add(_icicle_mesh(), xf * Transform3D(Basis().scaled(Vector3(1.0, ln, 1.0)),
+					Vector3(side * (size.x * 0.5 + 0.1), -size.y * 0.5 + 0.06, z)), "ice")
+			z += rng.randf_range(0.26, 0.48)
 
 
 var _mound_mesh: SphereMesh
+var _icicle: ArrayMesh
+
+
+## Pingente de gelo: pirâmide de 3 faces, base no alto (y = 0) e ponta em y = -1.
+func _icicle_mesh() -> ArrayMesh:
+	if _icicle == null:
+		var st := SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		var r := 0.032
+		var base: Array[Vector3] = []
+		for k in 3:
+			var a := k * TAU / 3.0
+			base.append(Vector3(cos(a) * r, 0.0, sin(a) * r))
+		var tip := Vector3(0, -1, 0)
+		for k in 3:
+			var a0: Vector3 = base[k]
+			var a1: Vector3 = base[(k + 1) % 3]
+			var n := (a1 - a0).cross(tip - a0).normalized()
+			for v in [a0, tip, a1]:
+				st.set_normal(-n if n.y > 0.5 else n)
+				st.set_uv(Vector2(v.x * 8.0 + 0.5, -v.y))
+				st.add_vertex(v)
+		_icicle = st.commit()
+	return _icicle
 
 
 ## Monte de neve (meia esfera achatada); collide = dá para tropeçar/subir.
@@ -374,8 +473,8 @@ func snow_mound(b: Batch, xf: Transform3D, size: Vector3) -> void:
 		_mound_mesh = SphereMesh.new()
 		_mound_mesh.radius = 0.5
 		_mound_mesh.height = 0.5
-		_mound_mesh.radial_segments = 12
-		_mound_mesh.rings = 4
+		_mound_mesh.radial_segments = 10
+		_mound_mesh.rings = 3
 		_mound_mesh.is_hemisphere = true
 	b.add(_mound_mesh, xf * Transform3D(Basis().scaled(size), Vector3(0, -0.02, 0)), "snow_cap")
 
@@ -641,11 +740,12 @@ func brazier(b: Batch, parent: Node3D, xf: Transform3D) -> void:
 	parent.add_child(l)
 	var flame := MeshInstance3D.new()
 	flame.name = "Flame"
-	var fm := PrismMesh.new()
-	fm.size = Vector3(0.55, 0.6, 0.55)
-	fm.material = mats["flame"]
+	var fm := QuadMesh.new()   # chama macia virada para a câmera (antes: prisma laranja chapado)
+	fm.size = Vector2(0.6, 0.85)
+	fm.material = mats["flame_soft"]
 	flame.mesh = fm
-	flame.position.y = 0.3
+	flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	flame.position.y = 0.38
 	flame.visibility_range_end = 150.0
 	l.add_child(flame)
 	var sparks := _embers()
@@ -1345,7 +1445,8 @@ func bakery(b: Batch, parent: Node3D, origin: Transform3D, xf: Transform3D, town
 	var sm := StandardMaterial3D.new()
 	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	sm.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	sm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	sm.albedo_texture = _soft_tex()
 	sm.albedo_color = Color(0.8, 0.8, 0.8, 0.22)
 	q.material = sm
 	smoke.mesh = q
@@ -1482,10 +1583,12 @@ func cookfire(b: Batch, parent: Node3D, xf: Transform3D) -> Array:
 	parent.add_child(l)
 	var flame := MeshInstance3D.new()
 	flame.name = "Flame"
-	var fm := PrismMesh.new()
-	fm.size = Vector3(0.5, 0.5, 0.5)
-	fm.material = mats["flame"]
+	var fm := QuadMesh.new()
+	fm.size = Vector2(0.5, 0.7)
+	fm.material = mats["flame_soft"]
 	flame.mesh = fm
+	flame.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	flame.position.y = 0.3
 	flame.visibility_range_end = 150.0
 	l.add_child(flame)
 	var light := OmniLight3D.new()
@@ -1793,6 +1896,7 @@ func _smoke(parent: Node3D, pts: PackedVector3Array) -> void:
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	m.vertex_color_use_as_albedo = true
+	m.albedo_texture = _soft_tex()
 	q.material = m
 	p.mesh = q
 	p.visibility_range_end = 260.0
@@ -2382,6 +2486,7 @@ func _steam(xf: Transform3D) -> CPUParticles3D:
 	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	m.albedo_texture = _soft_tex()
 	m.albedo_color = Color(1, 1, 1, 0.16)
 	q.material = m
 	p.mesh = q
@@ -3526,3 +3631,21 @@ func build_routes() -> void:
 	routes.append(["Valdoria-Oasis", _route(R[7])])
 	var r4: Array = (R[4] as Array).duplicate()
 	routes.append(["Valdoria-Pedra Funda", _route(r4)])
+
+
+## Textura redonda e macia para fumaça/vapor (sem ela cada partícula era um quadrado cinza).
+static var _soft: GradientTexture2D
+static func _soft_tex() -> GradientTexture2D:
+	if _soft == null:
+		_soft = GradientTexture2D.new()
+		_soft.fill = GradientTexture2D.FILL_RADIAL
+		_soft.fill_from = Vector2(0.5, 0.5)
+		_soft.fill_to = Vector2(1.0, 0.5)
+		_soft.width = 64
+		_soft.height = 64
+		var g := Gradient.new()
+		g.set_color(0, Color(1, 1, 1, 1))
+		g.set_color(1, Color(1, 1, 1, 0))
+		g.add_point(0.5, Color(1, 1, 1, 0.45))
+		_soft.gradient = g
+	return _soft

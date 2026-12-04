@@ -550,6 +550,26 @@ IK) e medindo o brilho com a câmera real do jogo (`tools/light_probe.tscn`).
   é um duelo simples; neblina não é volumétrica de verdade (pesado demais para celular). Ainda não
   testado num celular de verdade com todos os sistemas juntos.
 
+## Correções de 04/12 (tarde): bafo, botas e desempenho nas cidades
+- **Bafo de verdade pequeno**: o Godot ignorava a escala das nuvenzinhas (faltava
+  `billboard_keep_scale`), por isso cada baforada tinha 1 m em qualquer tamanho pedido. Agora
+  nasce do tamanho de um punho e abre até ~1 palmo, saindo da boca.
+- **Botas presas ao chão**: a malha nova das botas perdia os pesos ao trocar de objeto (ficavam
+  no osso raiz, paradas no chão enquanto as pernas andavam). Pesos agora são copiados antes e o
+  build falha se a bota ficar sem pesos.
+- **Fumaça e chamas sem quadrados**: fumaça de chaminé/forno e fogo da fogueira com textura
+  redonda; braseiros e fogões com chama macia (antes um prisma laranja chapado).
+- **Desempenho nas cidades** (medido com `tools/perf_probe` andando por Alvaneve):
+  - moradores eram o maior gasto (≈12 ms/quadro no PC): parados não calculam colisão; de 22 a
+    42 m andam a cada 2 passos; longe de 42 m pensam a cada 2 passos e escolhem a animação a cada
+    2 quadros → ≈7 ms. Longe de 22 m sem olhos (2 desenhos a menos) e sem sombra.
+  - quadras da cidade: a sombra vem de uma cópia de uma superfície só com as peças grandes
+    (antes a quadra inteira, com pingentes, janelas e chão, era desenhada de novo na sombra) e a
+    malha ganhou níveis de detalhe (LOD). Pingentes de gelo com 3 triângulos (eram 30), montes de
+    neve mais leves. Alvaneve: 322 mil → 210 mil triângulos, sombra do sol 130 mil → 63 mil.
+- `tools/perf_probe` aceita `PERF_PATH="x,z;x,z"` (andar dentro de uma vila);
+  `tools/perf_break` mostra o custo de cada parte da vila mais perto.
+
 ## Protagonista AAA e luz estável (04/12)
 - **Rosto vivo**: 7 expressões no modelo (piscar, sorriso, cenho, dor, esforço, frio, sobrancelhas)
   feitas com alvos do MakeHuman (`tools/character/hero_face.py`) e misturadas no jogo

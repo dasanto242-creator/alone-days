@@ -750,6 +750,17 @@ var _half_t := 0.0
 
 func set_detail(level: int) -> void:
 	_detail_level = level
+	# longe (> 22 m): olhos somem (2 chamadas de desenho a menos por pessoa, invisíveis dali) e
+	# ninguém projeta sombra (a sombra do sol no celular só vai até 16-28 m)
+	if _model:
+		var eyes := _model.find_child("Eyes", true, false) as Node3D
+		if eyes:
+			eyes.visible = level == 0
+		for g: GeometryInstance3D in _model.find_children("*", "GeometryInstance3D", true, false):
+			if g.name in ["Eyes", "Holster"]:
+				continue
+			g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if level == 0 \
+				else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if face:
 		face.set_active(level == 0)
 	if _look:

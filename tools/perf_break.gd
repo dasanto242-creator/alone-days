@@ -51,11 +51,29 @@ func _ready() -> void:
 		for cc in c.get_children():
 			if cc is Node3D and c.name in ["WorldTerrain", "Places"]:
 				groups["%s/%s" % [c.name, cc.name]] = [cc]
-	var city := _world.find_child("Valdoria", true, false)
+	var city: Node3D = null
+	var best := INF
+	for st in get_tree().get_nodes_in_group("settlement"):
+		var d: float = (st as Node3D).global_position.distance_to(p.global_position)
+		if d < best:
+			best = d
+			city = st
+	print("BREAK cidade ", city.name if city else "nenhuma", " a %.0f m" % best)
+	var sets := _world.find_child("Settlements", true, false)
+	if sets:
+		for st in sets.get_children():
+			if st is Node3D and (st as Node3D).global_position.distance_to(p.global_position) < 300.0:
+				groups["Settlements/" + st.name] = [st]
+				for cc in st.get_children():
+					if cc is Node3D:
+						groups["%s/%s" % [st.name, cc.name]] = [cc]
 	if city:
 		for cc in city.get_children():
 			if cc is Node3D:
-				groups["Valdoria/" + cc.name] = [cc]
+				groups["%s/%s" % [city.name, cc.name]] = [cc]
+				for c3 in cc.get_children():
+					if c3 is Node3D:
+						groups["%s/%s/%s" % [city.name, cc.name, c3.name]] = [c3]
 	for g in groups:
 		var nodes: Array = groups[g]
 		var vis := []

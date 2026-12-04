@@ -235,7 +235,7 @@ func drink_sequence(anim: SurvivorAnimator, on_sip: Callable) -> float:
 			if item and on_sip.is_valid():
 				on_sip.call(item))
 	tree.create_timer(DRINK_RELEASE, false).timeout.connect(func() -> void:
-		if is_instance_valid(c) and is_inside_tree():
+		if is_instance_valid(c) and is_instance_valid(anim) and is_inside_tree():
 			anim.release(c, get_parent(), cup_transform(), 0.12)
 			Sfx.play_3d(&"mug_down", cup_transform().origin, -10.0))
 	return len

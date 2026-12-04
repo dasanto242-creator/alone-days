@@ -297,7 +297,12 @@ func _run_stage2() -> void:
 	while _player.is_busy() and Time.get_ticks_msec() - tw < 6000:   # o gole tem que ter acabado
 		await _frames(2)
 	stats.stamina = 100.0
-	_teleport(Vector3(0, 0.05, 20), 0.0)
+	# campo aberto e câmera olhando para lá: o resultado não depende de para onde a câmera ficou
+	# virada nos testes anteriores (no CI às vezes corria contra uma parede e parava)
+	var q := PhysicsRayQueryParameters3D.create(Vector3(-30, 200, -40), Vector3(-30, -50, -40), 1)
+	var gh := _player.get_world_3d().direct_space_state.intersect_ray(q)
+	_teleport(((gh.position as Vector3) if not gh.is_empty() else Vector3(-30, 0, -40)) + Vector3.UP * 0.15, 0.0)
+	_rig.set("_yaw_deg", 0.0)
 	await _frames(5)
 	await _tap_action("sprint")
 	Input.action_press("move_forward")

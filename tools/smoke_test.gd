@@ -38,7 +38,13 @@ func _ready() -> void:
 	_player.inventory.consume(&"coin", 25)   # os testes antigos contam pilhas a partir do zero
 	_check("Três cavalos soltos no campo", get_tree().get_nodes_in_group("horses").size() == 3)
 	_check("Sem carro no mundo", world.find_child("Car", false, false) == null)
-	await _run()
+	var only := OS.get_environment("SMOKE_ONLY")   # ex.: SMOKE_ONLY=round6,hero (só para depurar)
+	if only != "":
+		_player.inventory.add_item(&"coin", 25)
+		for n in only.split(","):
+			await call("_run_" + n)
+	else:
+		await _run()
 	print("\n==== RESULTADO: %d ok, %d falhas ====" % [_passed, _failed])
 	get_tree().quit(0 if _failed == 0 else 1)
 
@@ -287,12 +293,20 @@ func _run_stage2() -> void:
 	stats.health = 100.0
 
 	# --- Stamina: sprint gasta, esgotar desliga o sprint e bloqueia o pulo
+	var tw := Time.get_ticks_msec()
+	while _player.is_busy() and Time.get_ticks_msec() - tw < 6000:   # o gole tem que ter acabado
+		await _frames(2)
 	stats.stamina = 100.0
 	_teleport(Vector3(0, 0.05, 20), 0.0)
 	await _frames(5)
 	await _tap_action("sprint")
 	Input.action_press("move_forward")
 	await get_tree().create_timer(1.6).timeout   # por tempo (não por quadros: máquina rápida = pouco tempo)
+	if stats.stamina >= 85.0:
+		print("  [diag] sprint: busy ", _player.get("_busy"), " parkour ", _player.parkour.is_active(), " jump_t ",
+			_player.get("_jump_timer"), " luta ", _player.combat != null and _player.combat.is_locked(), " chão ",
+			_player.is_on_floor(), " pos ", _player.global_position, " sprint ", _player.is_sprinting, " agach ", _player.is_crouching,
+			" descanso '", _player.get("_rest_stage"), "' montado ", _player.horse != null)
 	_check("Sprint gasta stamina (%.0f)" % stats.stamina, stats.stamina < 85.0)
 	var anim := (_player.get_node("Visual") as SurvivorAnimator).current_animation()
 	_check("Animação de sprint ao correr rápido (%s)" % anim, anim == &"sprint")
@@ -399,6 +413,7 @@ func _run_stage2() -> void:
 	await _run_round5()
 	await _run_round6()
 	await _run_snow()
+	await _run_hero()
 
 	# --- Morte
 	stats.apply_damage(500.0)
@@ -529,8 +544,54 @@ func _run_snow() -> void:
 		info = "%.2f m à frente, %.2f m de altura em relação à base do crânio" % [rel.dot(fwd), rel.y]
 		ok_mouth = rel.dot(fwd) > 0.06 and rel.dot(fwd) < 0.2 and absf(rel.y) < 0.09 and br.active
 	_check("Bafo saindo da boca (%s)" % info, ok_mouth)
+	if br:
+		_player.set_meta("indoor", true)
+		await get_tree().create_timer(1.2).timeout
+		var off_inside := not br.active
+		_player.set_meta("indoor", false)
+		await get_tree().create_timer(1.0).timeout
+		_check("Dentro de construção aquecida não sai bafo; lá fora volta", off_inside and br.active)
 	wt.set_weather(WorldTime.W.CLEAR, true)
 	wt.snow = 0.0
+
+
+# ================================================================ PROTAGONISTA: ROSTO, CABELO, EQUIPAMENTO
+
+func _run_hero() -> void:
+	print("\n-- Protagonista: rosto vivo, cabelo em mechas, cinto e braçadeiras --")
+	var anim := _player.animator()
+	var face := anim.face
+	_check("Rosto com expressões (piscar, sorriso, dor, esforço, frio...)", face != null and face.has_face())
+	if face == null:
+		return
+	# pisca sozinho em alguns segundos
+	var blinked := false
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 9000:
+		await _frames(1)
+		if face.current(&"blink") > 0.3:
+			blinked = true
+			break
+	_check("Pisca sozinho", blinked)
+	var hp := _player.stats.health
+	_player.stats.apply_damage(15.0)
+	await _frames(12)
+	_check("Levou dano: careta de dor (%.2f)" % face.current(&"pain"), face.current(&"pain") > 0.4)
+	_player.stats.health = hp
+	var cards := anim.find_child("HairCards", true, false) as MeshInstance3D
+	_check("Cabelo em mechas com material de fios (balança com vento e movimento)", cards != null
+		and cards.get_surface_override_material(0) is ShaderMaterial)
+	var gear := anim.find_child("Gear", true, false) as Node3D
+	_player.inventory.add_item(&"jacket")
+	_player.inventory.equip(_player.inventory.index_of(&"jacket"))
+	anim.show_equipment(_player.inventory)
+	var with_jacket := gear != null and gear.visible
+	_player.inventory.unequip(ItemData.Slot.BODY)
+	anim.show_equipment(_player.inventory)
+	_check("Cinto, bolsa e braçadeiras aparecem com o gibão e somem sem ele", with_jacket and not gear.visible)
+	var body := anim.find_child("Body", true, false) as MeshInstance3D
+	_check("Corpo do protagonista com a malha inteira (%d triângulos no rosto/mãos/braços)" % (body.mesh.get_faces().size() / 3),
+		body.mesh.get_faces().size() / 3 > 12000)
 
 
 func _run_round6() -> void:
@@ -623,9 +684,12 @@ func _run_round6() -> void:
 	while _player.get("_rest_stage") != "" and Time.get_ticks_msec() - t0 < 6000:
 		await _frames(2)
 	await get_tree().create_timer(0.4).timeout
-	_check("Levantou e a cadeira voltou para baixo da mesa", _player.get("_rest_stage") == "" and seat.occupant == null
+	_check("Levantou e a cadeira voltou para baixo da mesa (etapa '%s', cadeira %.2f m, jogador %.2f m)" % [
+		_player.get("_rest_stage"), seat.global_position.distance_to(rest.origin),
+		_player.global_position.distance_to(seat.anchor_transform().origin)],
+		_player.get("_rest_stage") == "" and seat.occupant == null
 		and seat.global_position.distance_to(rest.origin) < 0.03
-		and _player.global_position.distance_to(seat.anchor_transform().origin) < 0.25)
+		and _player.global_position.distance_to(seat.anchor_transform().origin) < 0.45)   # o garçom pode esbarrar
 	# fregueses sentados de verdade
 	var patrons := get_tree().get_nodes_in_group("villagers").filter(func(v: Node) -> bool:
 		return v.get("job") == "patron" and v.get("settlement") == city)
@@ -751,11 +815,11 @@ func _run_round5() -> void:
 	anim.set_wielded(-1, _player.inventory)
 	anim.process_mode = Node.PROCESS_MODE_INHERIT
 	_player.process_mode = Node.PROCESS_MODE_INHERIT
-	# --- luz: adaptação do olho contida (olhar para baixo não escurece a tela toda)
+	# --- luz estável: sem adaptação automática (abaixar a câmera não muda o brilho nem pisca)
 	var we := world.get_node("WorldEnvironment") as WorldEnvironment
 	var ca := we.camera_attributes as CameraAttributesPractical
-	_check("Adaptação do olho ligada e contida (sombras e névoa continuam ligadas)", ca != null and ca.auto_exposure_enabled
-		and ca.auto_exposure_max_sensitivity / ca.auto_exposure_min_sensitivity < 2.0
+	_check("Luz estável: sem adaptação automática, exposição de dia clara (%.2f)" % we.environment.tonemap_exposure,
+		ca != null and not ca.auto_exposure_enabled and we.environment.tonemap_exposure >= 1.2
 		and (world.get_node("Sun") as DirectionalLight3D).shadow_enabled and we.environment.fog_enabled)
 
 
@@ -2243,8 +2307,11 @@ func _teleport(pos: Vector3, _yaw: float) -> void:
 func _tap_action(action: String) -> void:
 	Input.action_press(action)
 	await _frames(1)
+	await get_tree().physics_frame   # o jogo lê "just_pressed" no passo de física: garante um
+	await get_tree().physics_frame
 	Input.action_release(action)
 	await _frames(2)
+	await get_tree().physics_frame
 
 
 func _touch(index: int, pos: Vector2, pressed: bool) -> void:

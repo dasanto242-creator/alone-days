@@ -105,6 +105,11 @@ func _ready() -> void:
 	inventory.changed.connect(func() -> void: _animator.show_equipment(inventory))
 	_animator.show_equipment(inventory)
 	stats.died.connect(_on_died)
+	# levou dano: careta de dor (mais forte quanto maior o golpe)
+	stats.damaged.connect(func(amount: float) -> void:
+		var f := animator().face if animator() else null
+		if f and amount >= 1.0:
+			f.express(&"pain", clampf(0.5 + amount / 25.0, 0.5, 1.0), 0.7))
 	combat = get_node_or_null("Combat") as MeleeCombat
 	collision_mask |= 128   # esbarra em cadeiras e móveis soltos
 	body = BodyCondition.new()

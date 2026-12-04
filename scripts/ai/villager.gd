@@ -1165,14 +1165,20 @@ func _react_to_weather() -> void:
 
 
 var _breath: BreathPuffs
+var _inside_now := false   # dentro da taverna/casa (zona de interior): sem bafo nem pose de frio
+var _in_t := 0.0
 var _cold_here := false
 
 
 ## Frio: bafo saindo da boca (só de perto do jogador; longe não vale a conta).
 func _update_breath(wt: WorldTime) -> void:
 	var temp := wt.temperature_at(global_position)
-	_cold_here = temp < 4.0 and not indoor
-	var want := temp < 7.0 and not indoor and _detail == 0 and not _dead
+	var now := Time.get_ticks_msec() * 0.001
+	if now >= _in_t:
+		_in_t = now + 0.7
+		_inside_now = IndoorZone.contains(get_tree(), global_position)
+	_cold_here = temp < 4.0 and not indoor and not _inside_now
+	var want := temp < 7.0 and not indoor and not _inside_now and _detail == 0 and not _dead
 	if want and _breath == null:
 		var sk := _visual.find_children("*", "Skeleton3D", true, false)
 		if sk.is_empty():

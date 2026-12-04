@@ -134,7 +134,11 @@ void fragment() {
 	if (gfx_detail < 0.5) {
 		// versão leve: 3 leituras de textura, sem mapa de relevo
 		float lm = texture(macro_noise, wpos.xz * 0.0035).r;
-		vec3 lg = texture(grass_albedo, uv * 0.6).rgb * mix(0.8, 1.12, lm);
+		// a textura do capim tem manchas claras/escuras de metros: de cima viravam "sombras de
+		// nuvem" num dia limpo. Puxa metade para a cor média (some a mancha, fica o detalhe).
+		vec3 gt = texture(grass_albedo, uv * 0.6).rgb;
+		vec3 gavg = textureLod(grass_albedo, vec2(0.5), 12.0).rgb;
+		vec3 lg = mix(gavg, gt, 0.5) * 1.12 * mix(0.92, 1.08, lm);
 		float lslope = 1.0 - clamp(wnorm.y, 0.0, 1.0);
 		vec3 lr = texture(rock_albedo, wpos.xz * rock_scale).rgb * 0.75;
 		if (lslope > 0.3) {
@@ -159,9 +163,13 @@ void fragment() {
 	float dist = length(VERTEX);
 	// dois tamanhos da mesma textura (esconde a repetição de longe)
 	vec3 g = texture(grass_albedo, uv).rgb;
+	vec3 gavg = textureLod(grass_albedo, vec2(0.5), 12.0).rgb;
 	// segunda escala (esconde a repetição da textura); no Médio também
 	g = mix(g, texture(grass_albedo, uv * 0.29 + vec2(0.3, 0.7)).rgb, 0.45 + 0.35 * smoothstep(20.0, 120.0, dist));
-	g *= mix(0.78, 1.15, m) * mix(vec3(1.0), vec3(1.12, 1.05, 0.8), smoothstep(0.55, 0.85, m2) * 0.5);
+	// manchas grandes mais suaves (pareciam sombras de nuvem num dia limpo) e capim um pouco mais
+	// claro: ao abaixar a câmera o chão ocupa a tela e deixava tudo escuro (04/12)
+	g = mix(gavg, g, 0.6);
+	g *= 1.12 * mix(0.9, 1.1, m) * mix(vec3(1.0), vec3(1.1, 1.04, 0.84), smoothstep(0.55, 0.85, m2) * 0.5);
 	vec3 d = texture(dirt_albedo, uv * 1.25).rgb;
 	vec3 gn = texture(grass_normal, uv).rgb;
 	vec3 dn = texture(dirt_normal, uv * 1.25).rgb;

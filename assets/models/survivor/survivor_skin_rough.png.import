@@ -2,21 +2,21 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://bfprguoj5fkgb"
-path.s3tc="res://.godot/imported/survivor_beanie_albedo.png-898bc83358682dcb015791e77f7e916f.s3tc.ctex"
-path.etc2="res://.godot/imported/survivor_beanie_albedo.png-898bc83358682dcb015791e77f7e916f.etc2.ctex"
+uid="uid://cb60xact6k2w4"
+path.s3tc="res://.godot/imported/survivor_skin_rough.png-23b83299ee3c011ffdfec4679569681b.s3tc.ctex"
+path.etc2="res://.godot/imported/survivor_skin_rough.png-23b83299ee3c011ffdfec4679569681b.etc2.ctex"
 metadata={
 "imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 generator_parameters={
-"md5": "125c9c12d7bbd5d30c90e6082f5a191c"
+"md5": "5b64e0aac510f7cb6462ae2dd028427d"
 }
 
 [deps]
 
-source_file="res://assets/models/survivor/survivor_beanie_albedo.png"
-dest_files=["res://.godot/imported/survivor_beanie_albedo.png-898bc83358682dcb015791e77f7e916f.s3tc.ctex", "res://.godot/imported/survivor_beanie_albedo.png-898bc83358682dcb015791e77f7e916f.etc2.ctex"]
+source_file="res://assets/models/survivor/survivor_skin_rough.png"
+dest_files=["res://.godot/imported/survivor_skin_rough.png-23b83299ee3c011ffdfec4679569681b.s3tc.ctex", "res://.godot/imported/survivor_skin_rough.png-23b83299ee3c011ffdfec4679569681b.etc2.ctex"]
 
 [params]
 
@@ -42,4 +42,4 @@ process/normal_map_invert_y=false
 process/hdr_as_srgb=false
 process/hdr_clamp_exposure=false
 process/size_limit=1024
-detect_3d/compress_to=0
+detect_3d/compress_to=1

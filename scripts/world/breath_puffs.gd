@@ -56,9 +56,14 @@ func setup(skel: Skeleton3D) -> bool:
 		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		m.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
 		m.albedo_texture = tex
-		m.albedo_color = Color(0.93, 0.95, 1.0, 0.42)
+		m.albedo_color = Color(0.93, 0.95, 1.0, 0.26)
 		m.cull_mode = BaseMaterial3D.CULL_DISABLED
 		m.no_depth_test = false
+		# perto da câmera some (a baforada passando na frente da lente virava um véu branco que
+		# "piscava" a tela inteira a cada respiração)
+		m.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+		m.distance_fade_min_distance = 0.6
+		m.distance_fade_max_distance = 1.5
 		_mesh.material = m
 	for i in POOL:
 		var mi := MeshInstance3D.new()
@@ -96,7 +101,7 @@ func _process(delta: float) -> void:
 	if active and phase > 0.56 and phase < 0.74:
 		_spawn_t -= delta
 		if _spawn_t <= 0.0:
-			_spawn_t = 0.07
+			_spawn_t = 0.1
 			_spawn()
 	var wind := Vector3.ZERO
 	var wt := WorldTime.instance
@@ -113,13 +118,14 @@ func _process(delta: float) -> void:
 			mi.visible = false
 			continue
 		var v: Vector3 = p[1]
-		v = v.lerp(Vector3(0, 0.12, 0) + wind, 1.0 - exp(-2.2 * delta))
+		v = v.lerp(Vector3(0, 0.08, 0) + wind * 0.6, 1.0 - exp(-2.6 * delta))
 		p[1] = v
 		mi.global_position += v * delta
-		var size := lerpf(0.05, 0.32, sqrt(k)) * (0.8 + 0.4 * strength)
+		# nuvenzinha do tamanho de um punho que abre até ~1 palmo (antes chegava a 40 cm: bola enorme)
+		var size := lerpf(0.03, 0.15, sqrt(k)) * (0.8 + 0.3 * strength)
 		mi.scale = Vector3.ONE * size
 		# aparece rápido, some devagar
-		var alpha := minf(k / 0.12, 1.0) * (1.0 - k) * (1.0 - k) * (0.55 + 0.45 * strength)
+		var alpha := minf(k / 0.12, 1.0) * (1.0 - k) * (1.0 - k) * (0.4 + 0.35 * strength)
 		mi.transparency = 1.0 - clampf(alpha, 0.0, 1.0)
 
 
@@ -130,9 +136,9 @@ func _spawn() -> void:
 	var head := _skel.global_transform * _skel.get_bone_global_pose(_head)
 	var dir := (head.basis * _dir).normalized()
 	mi.global_position = head * _off + dir * 0.02
-	mi.scale = Vector3.ONE * 0.05
+	mi.scale = Vector3.ONE * 0.03
 	mi.transparency = 1.0
 	mi.visible = true
-	p[1] = dir * randf_range(0.45, 0.7) + Vector3(randf_range(-0.05, 0.05), 0.02, randf_range(-0.05, 0.05))
+	p[1] = dir * randf_range(0.28, 0.42) + Vector3(randf_range(-0.03, 0.03), 0.01, randf_range(-0.03, 0.03))
 	p[2] = 0.0
-	p[3] = randf_range(1.1, 1.6)
+	p[3] = randf_range(0.8, 1.15)

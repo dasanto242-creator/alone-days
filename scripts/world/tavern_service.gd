@@ -182,8 +182,10 @@ func _walk(v: Villager, st: Dictionary, target: Vector3) -> Vector3:
 			v.set_furniture_collision(false)   # último recurso: passa rente às cadeiras
 			if int(st.tries) >= 3:
 				# alguém parado no caminho (freguês em pé): pede licença e passa por ele
+				if not v.has_meta("squeezing"):
+					v.set_meta("squeezing", v.collision_mask)
 				v.collision_mask &= ~64
-				v.set_meta("squeezing", true)
+
 	var path: Array = st.path
 	var off := target - v.global_position
 	off.y = 0.0
@@ -191,8 +193,8 @@ func _walk(v: Villager, st: Dictionary, target: Vector3) -> Vector3:
 		path = _plan(v.global_position, target, v, int(st.get("tries", 0)) > 0)   # foi empurrado: refaz
 		st.path = path
 	if path.is_empty() and v.has_meta("squeezing"):
+		v.collision_mask = int(v.get_meta("squeezing"))
 		v.remove_meta("squeezing")
-		v.collision_mask |= 64
 	while not path.is_empty():
 		var nxt: Vector3 = path[0]
 		var tt := nxt - v.global_position
@@ -201,8 +203,15 @@ func _walk(v: Villager, st: Dictionary, target: Vector3) -> Vector3:
 		if tt.length() < (0.12 if last else 0.45):
 			path.pop_front()
 			continue
+		if int(st.get("tries", 0)) >= 6 and off_len(target, v) < 5.0:
+			# preso num canto de mesa a um passo do destino: escorrega rente até lá (só o último passo)
+			v.global_position += tt.normalized() * minf(0.9 * get_physics_process_delta_time(), tt.length())
 		return tt.normalized() * (clampf(tt.length() / 0.5, 0.35, 1.0) if last else 1.0)
 	return Vector3.ZERO
+
+
+func off_len(target: Vector3, v: Node3D) -> float:
+	return Vector2(target.x - v.global_position.x, target.z - v.global_position.z).length()
 
 
 func _plan(from: Vector3, to: Vector3, v: Node3D, force_aisle := false) -> Array:
@@ -740,4 +749,6 @@ func _patron_activity(v: Villager, seat: Seat, st: Dictionary) -> void:
 
 ## Mesas sujas, quem está sentado, horário: resumo para os testes.
 func debug_state() -> Dictionary:
-	return {"tasks": _tasks.size(), "cur": _cur.get("stage", ""), "patrons": _npc.size()}
+	return {"tasks": _tasks.size(), "cur": _cur.get("stage", ""), "patrons": _npc.size(),
+		"tries": _cur.get("tries", -1), "path": _cur.get("path", []), "stuck": _cur.get("stuck_t", -1.0),
+		"mask": _waiter.collision_mask if _waiter else -1}

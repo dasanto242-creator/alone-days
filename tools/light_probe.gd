@@ -17,7 +17,7 @@ func _ready() -> void:
 	_world = (load("res://scenes/world/test_sandbox.tscn") as PackedScene).instantiate()
 	add_child(_world)
 	var wt := _world.get_node("WorldTime") as WorldTime
-	wt.hour = 12.0
+	wt.hour = float(OS.get_environment("PROBE_HOUR")) if OS.get_environment("PROBE_HOUR") != "" else 12.0
 	wt.frozen = true
 	wt.set_weather(WorldTime.W.CLEAR, true)
 	(_world.get_node("EventDirector") as Node).set("enabled", false)
@@ -42,6 +42,8 @@ func _ready() -> void:
 			if orig_ca == null:
 				orig_ca = we.camera_attributes
 			we.camera_attributes = null if cfg == "sem_adaptacao" else orig_ca
+			if cfg.begins_with("exp_"):
+				env.tonemap_exposure = float(cfg.split("_")[1])
 			if cfg.begins_with("ae"):   # ae_<escala>_<sens mín>_<sens máx>_<velocidade>
 				var p := cfg.split("_")
 				var ca := CameraAttributesPractical.new()
@@ -64,6 +66,8 @@ func _ready() -> void:
 				var front := _player.global_position + (-cam.global_basis.z * Vector3(1, 0, 1)).normalized() * 1.6
 				front.y = _ground(front)
 				var gp := cam.unproject_position(front)
+				if OS.get_environment("PROBE_SAVE") != "" and pitch in [-14.0, -55.0]:
+					img.save_png("/tmp/probe_%s_%s_%d.png" % [place, cfg, int(-pitch)])
 				var body := _avg(img, chest, 5)
 				body_vals.append(body)
 				res.append("p%d: pers=%.3f chao=%.3f tela=%.3f" % [pitch, body, _avg(img, gp, 10),

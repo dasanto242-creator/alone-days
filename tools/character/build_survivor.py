@@ -33,6 +33,8 @@ mats.BANDIT = BANDIT
 # VARIANT=villager gera o morador (túnica clara que o jogo tinge de várias cores, rosto mais velho)
 VILLAGER = os.environ.get("VARIANT") == "villager"
 mats.VILLAGER = VILLAGER
+HERO = not (ZOMBIE or BANDIT or VILLAGER)   # protagonista: mais detalhe (cabelo, barba, equipamento)
+mats.HERO = HERO
 
 # ---------------------------------------------------------------- forma do corpo
 # Homem adulto (~25-35 anos), atlético, ~1,80 m, traços miscigenados.
@@ -284,7 +286,8 @@ def build():
         # barra reta: no tronco nada abaixo da linha do quadril (braços ficam livres)
         return all(zc(v) >= hem_z or region[v] in ("UPPERARM", "FOREARM") for v in fv)
 
-    covered = lambda fv: shirt_f(fv) or (pants_f(fv) and not shirt_f(fv)) or boots_f(fv) or beanie_f(fv) or \
+    # protagonista sem gorro: o couro cabeludo fica na malha do corpo (pintado de cabelo)
+    covered = lambda fv: shirt_f(fv) or (pants_f(fv) and not shirt_f(fv)) or boots_f(fv) or (beanie_f(fv) and not HERO) or \
         all(region[v] == "TORSO" for v in fv) or all(region[v] in ("HIP", "THIGH") for v in fv)
     if ZOMBIE:
         return build_zombie(base, skel, weights, region, z_shift, zc, j, shirt_f, pants_f, boot_top)
@@ -312,8 +315,12 @@ def build():
 
     eyes = build_eyes(base, z_shift, skel)
 
-    # Otimização (orçamento ~20 mil triângulos no total)
-    for ob, ratio in ((body, 0.55), (shirt, 0.4), (pants, 0.45), (beanie, 0.45), (jacket, 0.5)):
+    # Otimização (moradores ~20 mil triângulos no total). O protagonista fica com a malha inteira
+    # do corpo (rosto e mãos com todos os vértices: expressões e dedos deformam bem) e roupas mais
+    # densas; o Godot gera os níveis de detalhe (LOD) para longe.
+    ratios = ((body, 1.0), (shirt, 0.65), (pants, 0.7), (beanie, 0.45), (jacket, 0.75)) if HERO else \
+        ((body, 0.55), (shirt, 0.4), (pants, 0.45), (beanie, 0.45), (jacket, 0.5))
+    for ob, ratio in ratios:
         decimate(ob, ratio)
     for ob, th in ((jacket, 0.007), (pants, 0.004), (shirt, 0.003), (beanie, 0.004)):
         solidify(ob, th)
@@ -323,7 +330,12 @@ def build():
     sockets = socket_frames(arm, jacket)
     holster = build_holster(sockets["Socket_Holster"])
 
+    if HERO:
+        boots = build_hero_boots(base, region, weights, z_shift, boot_top, boots)
     meshes = [body, shirt, pants, boots, beanie, jacket, backpack, holster] + eyes
+    if HERO:
+        meshes = build_hero_details(meshes, base, weights, region, skel, z_shift, j, jacket, boots, beanie,
+                                    waist_z, hem_z, ankle_z, boot_top, body)
     if VILLAGER:
         # rostos e corpos diferentes para cada morador (formas) + cabelos, barbas e cicatriz
         import face_variety as fv
@@ -333,13 +345,17 @@ def build():
         face_f, body_f = fv.build_fields(base, weights, region)
         all_f = dict(face_f)
         all_f.update(body_f)
+        # moradores também piscam e fazem caretas (mesmas expressões do protagonista)
+        import hero_face as hf
+        eye_f = dict(all_f)       # os olhos seguem o formato do rosto, não as expressões
+        all_f.update(hf.expression_fields(base, fv.target_deltas))
         tr = fv.Transfer(base, z_shift, base.group_vertices("body"))
         for ob in [body, beanie] + hair:
             print(f"  formas {ob.name}: {fv.add_keys(ob, tr, all_f)}")
         for ob in (shirt, pants, boots, jacket):
             print(f"  formas {ob.name}: {fv.add_keys(ob, tr, body_f)}")
         eye_path = os.path.join(MH_DATA, "eyes", "low-poly", "low-poly.mhclo")
-        fv.add_eye_keys(eyes[0], fv.eye_fields(base, eye_path, load_mhclo, all_f, z_shift))
+        fv.add_eye_keys(eyes[0], fv.eye_fields(base, eye_path, load_mhclo, eye_f, z_shift))
     mats.apply_all(meshes, base, region)
 
     for ob in meshes:
@@ -355,9 +371,170 @@ def build():
     print(f"  TOTAL      {total:6d} triângulos")
 
     add_sockets(arm, sockets)
+    # formas começam desligadas (o jogo mistura): no glTF o peso padrão é o valor atual
+    for ob in meshes:
+        sk = ob.data.shape_keys
+        if sk:
+            for kb in sk.key_blocks[1:]:
+                kb.value = 0.0
     if not PREVIEW_ONLY:
         anims.create_all(arm)
     export(OUT)
+
+
+def build_hero_boots(base, region, weights, z_shift, boot_top, old):
+    """Botas de couro no formato do pé de verdade: o pé (com o tornozelo) é inflado, fechado e
+    refeito em voxels (dedos somem dentro do couro, sem pontas nem dobras de casco), alisado no
+    bico, sola chata no chão e bico levemente erguido. Pesos copiados do pé (sem deformar)."""
+    import hero_detail as hd
+    zc = lambda v: base.coords[v][1] * 0.1 + z_shift
+    sel = lambda fv: all(region[v] == "FOOT" or (region[v] == "SHIN" and zc(v) < boot_top) for v in fv)
+    ref, _ = body_submesh(base, sel, z_shift, weights, "FootRef")
+    kd, wts = hd._nearest_weights(ref)
+    foot, _ = body_submesh(base, sel, z_shift, weights, "BootNew")
+    bm = bmesh.new()
+    bm.from_mesh(foot.data)
+    bm.normal_update()
+    for v in bm.verts:
+        v.co += v.normal * 0.011
+    bmesh.ops.holes_fill(bm, edges=bm.edges[:], sides=0)
+    bm.to_mesh(foot.data)
+    bm.free()
+    foot.vertex_groups.clear()
+    foot.data.remesh_voxel_size = 0.0065
+    bpy.context.view_layer.objects.active = foot
+    for o in bpy.context.selected_objects:
+        o.select_set(False)
+    foot.select_set(True)
+    bpy.ops.object.voxel_remesh()
+    bm = bmesh.new()
+    bm.from_mesh(foot.data)
+    lo = min(v.co.z for v in bm.verts)
+    for _ in range(12):     # dedos: some o relevo (couro liso por cima)
+        bmesh.ops.smooth_vert(bm, verts=[v for v in bm.verts if v.co.z < lo + 0.065], factor=0.6,
+                              use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    for _ in range(3):
+        bmesh.ops.smooth_vert(bm, verts=bm.verts[:], factor=0.5, use_axis_x=True, use_axis_y=True, use_axis_z=True)
+    ymin = min(v.co.y for v in bm.verts)
+    for v in bm.verts:
+        if v.co.z < lo + 0.013:
+            v.co.z = lo - 0.002                                  # sola chata
+        toe = max(0.0, 1.0 - (v.co.y - ymin) / 0.06)            # 0..1 nos últimos 6 cm do bico
+        if toe > 0.0:
+            v.co.z += 0.006 * toe * toe * (1.0 if v.co.z < lo + 0.03 else 0.4)   # bico erguido
+    bm.to_mesh(foot.data)
+    bm.free()
+    for p in foot.data.polygons:
+        p.use_smooth = True
+    decimate(foot, 0.35)
+    hd._copy_weights(foot, kd, wts, "root")
+    bpy.data.objects.remove(ref)
+    old_me = old.data
+    mats = list(old_me.materials)
+    old.data = foot.data
+    old.vertex_groups.clear()
+    for g in foot.vertex_groups:
+        old.vertex_groups.new(name=g.name)
+    names = {g.index: g.name for g in foot.vertex_groups}
+    groups = [[(names[g.group], g.weight) for g in v.groups] for v in foot.data.vertices]
+    bpy.data.objects.remove(foot)
+    for vi, gl in enumerate(groups):
+        for n, w in gl:
+            old.vertex_groups[n].add([vi], w, "REPLACE")
+    old.data.materials.clear()
+    for m in mats:
+        old.data.materials.append(m)
+    old.data.name = "Boots"
+    print("botas:", len(old.data.polygons), "faces")
+    return old
+
+
+def build_hero_details(meshes, base, weights, region, skel, z_shift, j, jacket, boots, beanie, waist_z, hem_z,
+                       ankle_z, boot_top, body):
+    """Protagonista: cabelo de verdade (casca + mechas em cartões), barba curta, cinto com
+    fivela e bolsa, braçadeiras de couro, tiras com fivelas nas botas, e as expressões do rosto."""
+    import face_variety as fv
+    import hero_detail as hd
+    import hero_face as hf
+    e = j("eye.L____head")
+    hair = fv.build_hair(base, weights, region, skel, z_shift, j, make_mesh, assign_weights, to_bl,
+                         inflate, relax_boundary, decimate, solidify, drop=0.016)
+    keep = {}
+    for ob in hair:
+        if ob.name == "HairShort":    # barba: só a barba rala pintada na pele (fica mais natural)
+            keep[ob.name] = ob
+        else:
+            bpy.data.objects.remove(ob)
+    scalp = keep["HairShort"]
+    scalp.name = "Hair"
+    scalp.data.name = "Hair"
+    cards = hd.hair_cards(scalp, e, n_cards=820)
+    beard = None
+    # a casca do couro cabeludo só serviu para semear as mechas (a borda ficava serrilhada):
+    # o couro cabeludo é pintado na pele, com a linha do cabelo suave
+    bpy.data.objects.remove(scalp)
+    # sem o gorro: o protagonista mostra o cabelo (o gorro continua existindo nos outros modelos)
+    bpy.data.objects.remove(beanie)
+    meshes = [m for m in meshes if m != beanie] + [cards]
+    # ---- cinto por cima do gibão, fivela na frente e bolsa no quadril direito
+    up = Vector((0, 0, 1))
+    slice_v = [v.co for v in jacket.data.vertices if abs(v.co.z - (hem_z + 0.06)) < 0.03]
+    c = sum(slice_v, Vector()) / max(len(slice_v), 1)
+    belt_c = Vector((0.0, c.y, hem_z + 0.06))
+    belt, radii, e1, e2 = hd.band("Gear", jacket, belt_c, up, 0.045, 0.006, 0.003, max_r=0.26)
+    front_r = radii[len(radii) // 2]
+    metal = [hd.buckle("GearMetal", belt_c + e1 * (front_r + 0.012), e1, up)]
+    hip = (-e2 * 0.85 + e1 * 0.45).normalized()
+    ang = math.atan2(hip.dot(e2), hip.dot(e1))
+    hip_r = radii[int((ang + math.pi) / (2 * math.pi) * len(radii)) % len(radii)]
+    pch = hd.pouch("GearPouch", belt_c + hip * (hip_r + 0.035) - up * 0.06, hip, up)
+    kd, wts = hd._nearest_weights(jacket)
+    for ob in metal + [pch]:
+        hd._copy_weights(ob, kd, wts, "root")
+    # ---- braçadeiras de couro por cima da manga (antebraço, do punho até o meio)
+    co = lambda v: to_bl(base.coords[v]) + Vector((0, 0, z_shift))
+    bracers = []
+    for side in ("L", "R"):
+        f = hd.bracer_faces(region, base, j, side)
+        br, _ = body_submesh(base, lambda fv_, f=f: f(fv_, co), z_shift, weights, "Bracer" + side)
+        inflate(br, 0.034, 2, 0.4)
+        relax_boundary(br, 3)
+        decimate(br, 0.7)
+        solidify(br, 0.004)
+        bracers.append(br)
+    # ---- botas: cano dobrado em cima e duas tiras com fivela em cada uma
+    straps, smetal = [], []
+    for sx in (1.0, -1.0):
+        leg = [v.co for v in boots.data.vertices if (v.co.x > 0) == (sx > 0) and v.co.z > ankle_z]
+        lc = sum(leg, Vector()) / max(len(leg), 1)
+        for k, zz in enumerate((ankle_z + 0.05, boot_top - 0.035)):
+            cc = Vector((lc.x, lc.y, zz))
+            st, r2, f1, f2 = hd.band("BootStrap", boots, cc, up, 0.022 if k == 0 else 0.03, 0.004, 0.002, max_r=0.1)
+            straps.append(st)
+            out = (f2 * sx).normalized()
+            a2 = math.atan2(out.dot(f2), out.dot(f1))
+            rr = r2[int((a2 + math.pi) / (2 * math.pi) * len(r2)) % len(r2)]
+            smetal.append(hd.buckle("BootMetal", cc + out * (rr + 0.008), out, up, 0.028, 0.024, 0.004, 0.005))
+        # cano dobrado em cima (couro virado)
+        cuff, _, _, _ = hd.band("BootCuff", boots, Vector((lc.x, lc.y, boot_top - 0.016)), up, 0.045, 0.007, 0.0, max_r=0.1)
+        straps.append(cuff)
+    kdb, wtb = hd._nearest_weights(boots)
+    for ob in straps + smetal:
+        hd._copy_weights(ob, kdb, wtb, "root")
+    gear = hd.merge_into(belt, [pch] + bracers)
+    gear.name = "Gear"
+    gear_metal = hd.merge_into(metal[0], metal[1:])
+    gear_metal.name = "GearMetal"
+    boot_gear = hd.merge_into(straps[0], straps[1:])
+    boot_gear.name = "BootGear"
+    boot_metal = hd.merge_into(smetal[0], smetal[1:])
+    boot_metal.name = "BootMetal"
+    meshes += [gear, gear_metal, boot_gear, boot_metal]
+    # ---- expressões do rosto no corpo, cabelo e barba (o jogo pisca e muda a cara)
+    tr = fv.Transfer(base, z_shift, base.group_vertices("body"))
+    face_obs = [body]
+    print("  expressões:", hf.add_expressions(face_obs, tr, base, fv.target_deltas, fv.add_keys))
+    return meshes
 
 
 def build_zombie(base, skel, weights, region, z_shift, zc, j, shirt_f, pants_f, boot_top):

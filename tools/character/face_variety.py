@@ -272,7 +272,7 @@ def _smooth(ob, iters, factor=0.5):
 
 
 def build_hair(base, weights, region, skel, z_shift, j, make_mesh, assign_weights, to_bl, inflate, relax, decimate,
-               solidify):
+               solidify, drop=0.0):
     raw = {}
     for bone, pairs in skel.weights.items():
         for vi, w in pairs:
@@ -288,7 +288,7 @@ def build_hair(base, weights, region, skel, z_shift, j, make_mesh, assign_weight
             return False       # orelhas de fora
         # linha do cabelo: alta na testa, desce pelas têmporas até acima das orelhas e na nuca
         k = min(max((p.y - (e.y - 0.01)) / 0.09, 0.0), 1.0)
-        hairline = e.z + 0.078 - k * 0.1 - abs(p.x) * 0.15
+        hairline = e.z + 0.078 - drop - k * 0.1 - abs(p.x) * 0.15
         return p.z > hairline
 
     def jaw_w(v):

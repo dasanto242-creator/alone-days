@@ -98,6 +98,13 @@ var _prop_show_at := -1.0
 var _prop_hide_at := -1.0
 var _use_time := 0.0
 var _jump_anim: StringName = &""     # pulo iniciado pelo jogador ("" = caiu de algum lugar)
+## Rosto (piscar e expressões) quando o modelo tem as formas (protagonista e moradores).
+var face: FaceExpressions
+var _gear: Array = []
+var _hair_cards: MeshInstance3D
+var _hair_mat: ShaderMaterial
+var _last_pos := Vector3.INF
+var _hair_motion := Vector3.ZERO
 var _model_basis := Basis()
 var _jump_since := 0.0
 var _lean_roll := 0.0
@@ -121,6 +128,19 @@ func _ready() -> void:
 			g.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if _holster:
 		_holster.visible = false
+	# protagonista: rosto vivo (piscar e expressões), mechas de cabelo, cinto/braçadeiras
+	face = FaceExpressions.new()
+	face.name = "Face"
+	if face.setup(_model):
+		add_child(face)
+	else:
+		face.free()
+		face = null
+	_gear = [_model.find_child("Gear", true, false), _model.find_child("GearMetal", true, false)]
+	_hair_cards = _model.find_child("HairCards", true, false) as MeshInstance3D
+	if _hair_cards:
+		_setup_hair_cards()
+	_setup_skin()
 	for socket in ["Socket_Hand_R", "Socket_Back", "Socket_Back_Pack", "Socket_Holster", "Socket_Shield",
 			"Socket_Back_Shield", "Socket_Hip_L", "Socket_Hand_L", "Socket_Back_Bow", "Socket_Quiver"]:
 		_sockets[socket] = _model.find_child(socket, true, false)
@@ -207,6 +227,15 @@ func _process(delta: float) -> void:
 
 
 func _process_impl(delta: float) -> void:
+	# cabelo: as pontas ficam para trás conforme o corpo se move
+	if _hair_mat:
+		var p := global_position
+		if _last_pos != Vector3.INF and delta > 0.0:
+			var v := (p - _last_pos) / delta
+			var local := global_basis.inverse() * v
+			_hair_motion = _hair_motion.lerp(local, 1.0 - exp(-6.0 * delta))
+			_hair_mat.set_shader_parameter(&"motion", _hair_motion)
+		_last_pos = p
 	if _flash_timer > 0.0:
 		_flash_timer -= delta
 		if _flash_timer <= 0.0:
@@ -373,6 +402,10 @@ func show_equipment(inventory: Inventory) -> void:
 					tint_jacket(Color.WHITE)
 	if _shirt:
 		_shirt.visible = not (_jacket and _jacket.visible)  # coberta pela jaqueta: não desenha
+	# cinto, bolsa e braçadeiras vão por cima do gibão: sem ele, ficam guardados
+	for g in _gear:
+		if g:
+			(g as Node3D).visible = _jacket != null and _jacket.visible
 	# capa de tecido (simulada) quando equipada
 	var cloak := inventory.equipped(ItemData.Slot.CLOAK)
 	var cape := get_node_or_null("ClothCape") as ClothCape
@@ -381,6 +414,50 @@ func show_equipment(inventory: Inventory) -> void:
 	elif cloak == null and cape:
 		cape.queue_free()
 	_refresh_weapons(inventory)
+
+
+## Mechas do cabelo: troca o material importado pelo de cabelo (fios com recorte, brilho ao
+## longo do fio, balanço com vento e movimento).
+func _setup_hair_cards() -> void:
+	var m := _hair_cards.get_active_material(0) as StandardMaterial3D
+	_hair_mat = ShaderMaterial.new()
+	_hair_mat.shader = preload("res://shaders/hair_cards.gdshader")
+	if m and m.albedo_texture:
+		_hair_mat.set_shader_parameter(&"albedo_tex", m.albedo_texture)
+	_hair_mat.set_shader_parameter(&"phase", randf() * TAU)
+	_hair_cards.set_surface_override_material(0, _hair_mat)
+	_hair_cards.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+
+## Pele: um pouco de brilho de borda (luz atravessando a pele nas bordas: orelha, nariz) — o
+## celular não tem dispersão sob a pele, isto imita barato. Olhos molhados (brilho forte).
+func _setup_skin() -> void:
+	var body := _model.find_child("Body", true, false) as MeshInstance3D
+	if body and body.mesh and body.find_blend_shape_by_name(&"blink") >= 0:
+		for s in body.mesh.get_surface_count():
+			var m := body.get_active_material(s) as StandardMaterial3D
+			if m == null:
+				continue
+			var mm := m.duplicate() as StandardMaterial3D
+			mm.rim_enabled = true
+			mm.rim = 0.12
+			mm.rim_tint = 0.7
+			body.set_surface_override_material(s, mm)
+	var eyes := _model.find_child("Eyes", true, false) as MeshInstance3D
+	if eyes and eyes.mesh:
+		for s in eyes.mesh.get_surface_count():
+			var m := eyes.get_active_material(s) as StandardMaterial3D
+			if m:
+				var mm := m.duplicate() as StandardMaterial3D
+				mm.roughness = 0.12
+				mm.metallic_specular = 0.5
+				mm.albedo_color = Color(0.72, 0.71, 0.7)   # branco do olho menos estourado
+				eyes.set_surface_override_material(s, mm)
+
+
+func set_hair_wet(w: float) -> void:
+	if _hair_mat:
+		_hair_mat.set_shader_parameter(&"wet", w)
 
 
 ## Muda a cor do gibão (armadura de couro, cota de malha, roupa dos aldeões). Branco = original.
@@ -487,6 +564,12 @@ func _update_carry() -> void:
 
 ## Golpe, esquiva ou reação de corpo inteiro. Devolve a duração (s) já com a velocidade.
 func play_combat(anim_name: StringName, speed := 1.0) -> float:
+	if face:
+		# golpe/defesa: esforço; levar golpe: dor
+		if anim_name in [&"hit_light", &"hit_heavy", &"sw_stagger", &"sw_block_hit"]:
+			face.express(&"pain", 1.0 if anim_name == &"hit_heavy" else 0.75, 0.6)
+		elif anim_name not in [&"dodge_roll", &"dodge_back"]:
+			face.express(&"effort", 0.95, 0.45)
 	if _dead or not _anim.has_animation(anim_name):
 		return 0.0
 	_tree.set("parameters/combat_speed/scale", speed)
@@ -667,6 +750,8 @@ var _half_t := 0.0
 
 func set_detail(level: int) -> void:
 	_detail_level = level
+	if face:
+		face.set_active(level == 0)
 	if _look:
 		_look.active = level == 0
 	if _tree:

@@ -289,11 +289,14 @@ func _apply_light_x(_delta: float, update_sky: bool) -> void:
 		_sun.light_color = col.lerp(Color(0.85, 0.9, 1.0), _flash)
 		_sun.light_energy = maxf(energy, 0.08)
 	if _env:
-		var amb := lerpf(0.85, 0.22, night) * (1.0 - overcast * 0.25) + _flash * 0.8
+		var amb := lerpf(0.9, 0.26, night) * (1.0 - overcast * 0.25) + _flash * 0.8
 		_env.ambient_light_energy = amb
 		var fog_day := Color(0.66, 0.72, 0.8).lerp(Color(0.92, 0.66, 0.5), twilight * 0.6 * (1.0 - night))
 		var fog_col := fog_day.lerp(Color(0.08, 0.1, 0.16), night)
 		fog_col = fog_col.lerp(Color(0.55, 0.58, 0.6), overcast * 0.5 * (1.0 - night))
+		# amanhecer/entardecer: a névoa acompanha o céu, que ainda está com pouca luz (antes ficava
+		# um véu claro, rosado, por cima de tudo às 6 h)
+		fog_col = fog_col.darkened(0.4 * twilight * (1.0 - night))
 		var in_desert := _player != null and Biomes.desert(_player.global_position) > 0.4
 		var sand_k := sand if in_desert else 0.0
 		fog_col = fog_col.lerp(Color(0.78, 0.6, 0.4), sand_k * 0.85)

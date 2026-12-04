@@ -66,7 +66,7 @@ func _collect_meshes() -> void:
 	_meshes.clear()
 	for g in anim.find_children("*", "GeometryInstance3D", true, false):
 		var gi := g as GeometryInstance3D
-		if gi.name in ["Eyes"] or not (gi is MeshInstance3D) or gi.get_parent() is BoneAttachment3D:
+		if gi.name in ["Eyes", "HairCards"] or not (gi is MeshInstance3D) or gi.get_parent() is BoneAttachment3D:
 			continue
 		_meshes.append(gi)
 		var kind := 1.0
@@ -110,6 +110,8 @@ func _process(delta: float) -> void:
 		_check = 0.5
 		_probe(pos)
 	air_temp = wt.temperature_at(pos) if wt else 18.0
+	if _p.get_meta("indoor", false):
+		air_temp = maxf(air_temp, 16.0)   # dentro da taverna/casa: lareira, fogão, gente (sem bafo)
 	var sun := 0.0
 	if wt and not sheltered:
 		sun = clampf(1.0 - wt.night * 1.5, 0.0, 1.0) * (1.0 - wt.cloud * 0.6)
@@ -154,6 +156,7 @@ func _process(delta: float) -> void:
 	stats.env_harm_per_sec = 0.12 if feels < -6.0 else 0.0
 	stats.env_water_mult = 1.0 + clampf((feels - 27.0) / 10.0, 0.0, 1.0) * 0.8 + sweat * 0.35
 	_apply_visuals()
+	_update_face(exertion)
 	_update_breath(delta, exertion)
 	_gestures(delta, speed, rain)
 	_warn()
@@ -194,6 +197,21 @@ func _apply_visuals() -> void:
 	if cape:
 		cape.set("wetness", wet)
 		cape.set("snow", snow)
+
+
+## O rosto acompanha o corpo: frio aperta os olhos e a boca, correr/cansaço é esforço,
+## sol forte no calor faz apertar os olhos; cabelo molhado escurece e para de balançar.
+func _update_face(exertion: float) -> void:
+	var anim := _p.animator()
+	anim.set_hair_wet(wet)
+	var f := anim.face
+	if f == null:
+		return
+	f.set_base(&"cold", clampf(cold * 1.2, 0.0, 0.9))
+	var tired := clampf((35.0 - _p.stats.stamina) / 35.0, 0.0, 1.0)
+	var sun_glare := 0.25 if (feels > 29.0 and not sheltered and WorldTime.instance and WorldTime.instance.night < 0.2) else 0.0
+	f.set_base(&"effort", maxf(maxf(exertion * 0.35, tired * 0.55), sun_glare))
+	f.set_base(&"smile", 0.22 if (near_fire and cold > 0.05 and _warming) else 0.0)
 
 
 ## Respiração visível no ar frio: baforadas da boca no ritmo da respiração (mais rápido cansado).

@@ -550,6 +550,37 @@ IK) e medindo o brilho com a câmera real do jogo (`tools/light_probe.tscn`).
   é um duelo simples; neblina não é volumétrica de verdade (pesado demais para celular). Ainda não
   testado num celular de verdade com todos os sistemas juntos.
 
+## Protagonista AAA e luz estável (04/12)
+- **Rosto vivo**: 7 expressões no modelo (piscar, sorriso, cenho, dor, esforço, frio, sobrancelhas)
+  feitas com alvos do MakeHuman (`tools/character/hero_face.py`) e misturadas no jogo
+  (`scripts/player/face_expressions.gd`): pisca sozinho (às vezes duas vezes), careta de dor ao
+  levar golpe, esforço ao atacar/correr/cansado, olhos apertados no frio e no sol forte, sorriso
+  aquecendo na fogueira. Moradores também piscam e fazem expressões.
+- **Pele 2048** com o rosto ocupando boa parte da textura: poros, rugas finas, vermelhidão,
+  veias, barba rala e fios de sobrancelha pintados, sardas, cicatriz discreta, mapa de rugosidade
+  (testa e nariz mais brilhantes). Olhos menos brancos e com brilho úmido.
+- **Cabelo em mechas** (820 cartões com textura de fios, alpha recortado) penteado para trás,
+  couro cabeludo pintado com linha do cabelo suave; balança com o vento e com o movimento,
+  escurece molhado (`shaders/hair_cards.gdshader`). Sem gorro no protagonista.
+- **Roupa em camadas**: gibão acolchoado com losangos grandes estufados e costura funda, cinto
+  de couro com fivela de metal, bolsa no quadril, braçadeiras de couro, botas no formato do pé
+  (refeitas em voxels: sem dedos aparecendo, sola chata, bico levemente erguido) com cano,
+  duas tiras e fivelas. Cinto/bolsa/braçadeiras aparecem com o gibão. Pesos copiados do corpo
+  (deformam junto com as animações existentes; nada foi trocado no esqueleto).
+- Malha inteira do corpo no protagonista (~48 mil triângulos no total; LOD automático do Godot).
+- **Bafo no frio**: nuvenzinhas pequenas e sutis (antes viravam bolas enormes), somem perto da
+  câmera e **não saem dentro de construções** aquecidas (jogador e moradores).
+- **Luz estável**: sem adaptação automática do olho (abaixar a câmera escurecia tudo e a imagem
+  "pulsava"); exposição fixa mais clara de dia e reforço suave só quando o jogador entra numa
+  construção. Capim do chão mais claro e sem manchas grandes que pareciam sombra de nuvem;
+  contraste/saturação ligados em todos os perfis; névoa do amanhecer acompanha o céu.
+- Garçom: se empacar num canto de mesa a um passo do destino, escorrega rente até lá.
+- Ferramenta `tools/hero_shots.tscn` (rosto com cada expressão, corpo, cinto, botas, andando,
+  correndo, golpe, esquiva, pulo, noite na taverna).
+- Limites honestos: rosto ainda é a base MakeHuman (procedural, não escaneado); sem pele
+  translúcida de verdade (SSS) no celular; cabelo em cartões, não fio a fio; tecido só a capa tem
+  física; ainda não testado no celular.
+
 ## Personagem 3D
 - Gerado no Blender por `tools/character/` (ver README lá). Base humana MakeHuman (CC0).
 - ~22 mil triângulos, 67 ossos, texturas próprias comprimidas para celular.

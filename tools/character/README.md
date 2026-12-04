@@ -18,6 +18,11 @@ git clone --depth 1 https://github.com/makehumancommunity/makehuman /tmp/mh
 ## Arquivos
 - `mh_base.py` — lê malha, alvos de forma, esqueleto e pesos do MakeHuman.
 - `build_survivor.py` — corpo, esqueleto de jogo (67 ossos), roupas geradas sobre o corpo, botas, gorro, mochila, olhos, otimização (~22 mil triângulos) e exportação GLB.
+- `hero_detail.py` — só do protagonista: mechas de cabelo em cartões (textura de fios), faixas
+  (cinto, tiras das botas), fivelas, bolsa, braçadeiras; pesos copiados do corpo.
+- `hero_face.py` — expressões do rosto (piscar, sorriso, cenho, dor, esforço, frio, sobrancelhas)
+  como formas (blend shapes) a partir dos alvos do MakeHuman; usado no protagonista e nos moradores.
+- `preview_anims.py` — prévia rápida de animações em imagens (sem exportar).
 - `survivor_materials.py` — pele, sobrancelhas, lábios, barba e tecidos procedurais, "assados" em texturas.
 - `survivor_anims.py` — animações por código com cinemática inversa nas pernas:
   idle, walk, run, sprint, crouch_idle, crouch_walk, jump, death.

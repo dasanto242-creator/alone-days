@@ -3,35 +3,48 @@ extends WorldEnvironment
 ## extras na tela inteira — no celular só no Alto.
 
 
-## Adaptação do olho (exposição automática) bem contida. Sem ela, ao olhar para baixo o céu e a
-## distância clara saem da tela e a imagem toda caía ~40% de brilho (nada na iluminação mudava,
-## só o que estava enquadrado). Calibrada para a câmera normal (-14°) ficar IDÊNTICA a antes;
-## olhando o chão ela compensa devagar, como o olho. Medido com tools/light_probe.
-## 04/12: o dia estava escuro (o alvo 0,15 puxava a rua para baixo, até -20%) e dentro de casa
-## a compensação era curta. Alvo 0,3, nunca escurece a rua (mín. 100) e clareia até +80% em
-## lugar fechado; mais lenta, para não "pulsar" ao virar a câmera (tools/interior_probe ae).
-const AE_SCALE := 0.3
-const AE_MIN_SENS := 100.0
-const AE_MAX_SENS := 180.0
-const AE_SPEED := 0.7
+## Luz estável: SEM adaptação automática do olho. Ela media o que estava na tela, então abaixar a
+## câmera (mais chão, menos céu) mudava o brilho do mundo inteiro e cada baforada/clarão na frente
+## da câmera fazia a imagem "pulsar" (04/12, reclamação do jogador). Agora o brilho só depende da
+## luz do lugar: exposição fixa um pouco mais alta (o dia não fica escuro) e, dentro de casa, um
+## reforço suave decidido pelo JOGO (entrou numa construção), nunca pelo enquadramento.
+const DAY_EXPOSURE := 1.3
+const INDOOR_BOOST := 1.45
+const BOOST_SPEED := 0.8     # por segundo (entrar/sair leva ~0,6 s)
+
+var _ca: CameraAttributesPractical
+var _player: Node3D
 
 
 func _ready() -> void:
-	if camera_attributes == null:
-		var ca := CameraAttributesPractical.new()
-		ca.auto_exposure_enabled = true
-		ca.auto_exposure_scale = AE_SCALE
-		ca.auto_exposure_min_sensitivity = AE_MIN_SENS
-		ca.auto_exposure_max_sensitivity = AE_MAX_SENS
-		ca.auto_exposure_speed = AE_SPEED
-		camera_attributes = ca
+	_ca = camera_attributes as CameraAttributesPractical
+	if _ca == null:
+		_ca = CameraAttributesPractical.new()
+		camera_attributes = _ca
+	_ca.auto_exposure_enabled = false
+	_ca.exposure_multiplier = 1.0
+	if environment:
+		environment.tonemap_exposure = DAY_EXPOSURE
 	Events.quality_changed.connect(_apply)
 	_apply(GameSettings.quality)
+
+
+func _process(delta: float) -> void:
+	if _player == null or not is_instance_valid(_player):
+		_player = get_tree().get_first_node_in_group("player") as Node3D
+		if _player == null:
+			return
+	var want := INDOOR_BOOST if bool(_player.get_meta("indoor", false)) else 1.0
+	_ca.exposure_multiplier = move_toward(_ca.exposure_multiplier, want, delta * BOOST_SPEED)
 
 
 func _apply(level: int) -> void:
 	if environment == null:
 		return
 	environment.glow_enabled = level == GameSettings.Quality.HIGH
-	environment.adjustment_enabled = level >= GameSettings.Quality.MEDIUM
+	# contraste/saturação vão no mesmo passo do tonemap (quase de graça): ligados em todos os
+	# perfis — sem eles o Baixo ficava acinzentado e "apagado" de dia
+	environment.adjustment_enabled = true
+	environment.adjustment_contrast = 1.08
+	environment.adjustment_saturation = 1.1
 	environment.fog_aerial_perspective = 0.55 if level == GameSettings.Quality.HIGH else 0.0

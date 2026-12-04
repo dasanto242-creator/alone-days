@@ -37,6 +37,8 @@ var _trauma := 0.0
 @export var aim_fov := 46.0
 var aiming := false
 var _base_fov := 70.0
+var _base_far := 700.0
+const INDOOR_FAR := 55.0
 
 @onready var _yaw: Node3D = $Yaw
 @onready var _pitch: Node3D = $Yaw/Pitch
@@ -52,6 +54,7 @@ func _ready() -> void:
 	_arm.spring_length = outdoor_distance
 	_arm.position.x = outdoor_shoulder
 	_base_fov = _camera.fov
+	_base_far = _camera.far
 	_camera.make_current()
 
 
@@ -167,6 +170,9 @@ func _process_impl(delta: float) -> void:
 
 	var t := 1.0 - exp(-transition_sharpness * delta)
 	var indoor := is_indoor()
+	# dentro de casa/taverna não precisa desenhar o mundo lá fora (paredes tapam; pela porta a
+	# rua de perto continua aparecendo): corta o plano de fundo e o celular respira
+	_camera.far = INDOOR_FAR if indoor else _base_far
 	var dist := indoor_distance if indoor else outdoor_distance
 	var shoulder := indoor_shoulder if indoor else outdoor_shoulder
 	var fov := _base_fov

@@ -38,8 +38,13 @@ var house_count := 0
 class Batch:
 	var tools := {}
 	var cols: Array = []   # [tamanho, Transform3D]
+	## > 0: separa a geometria em quadras deste tamanho (m), uma malha por quadra — a câmera só
+	## desenha as quadras que vê e cada quadra só recebe as luzes de perto dela.
+	var cell := 0.0
 
 	func add(mesh: Mesh, xf: Transform3D, key: String) -> void:
+		if cell > 0.0:
+			key = "%s|%d|%d" % [key, floori(xf.origin.x / cell), floori(xf.origin.z / cell)]
 		if not tools.has(key):
 			var st := SurfaceTool.new()
 			st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -178,20 +183,51 @@ func cyl(b: Batch, key: String, top: float, bottom: float, h: float, xf: Transfo
 
 
 ## Transforma o lote em uma malha (uma superfície por material) + corpo de colisão.
-func flush(b: Batch, parent: Node3D, node_name: String, vis_end := 700.0, shadows := true) -> MeshInstance3D:
-	var mesh := ArrayMesh.new()
-	for key in b.tools:
-		var st := b.tools[key] as SurfaceTool
-		var arr := st.commit_to_arrays()
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
-		mesh.surface_set_material(mesh.get_surface_count() - 1, mats[key])
-	var mi := MeshInstance3D.new()
-	mi.name = node_name
-	mi.mesh = mesh
-	mi.visibility_range_end = vis_end
-	mi.visibility_range_end_margin = 20.0
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	parent.add_child(mi)
+## Alcance dos móveis e objetos de dentro das construções (só aparecem de perto).
+const INSIDE_VIS := 38.0
+## Camada de desenho das malhas grandes da cidade. As luzes de DENTRO das construções (lareira,
+## fogão, velas) não iluminam essa camada: não atravessam a parede para a rua e não disputam as
+## 8 luzes por malha do celular com os lampiões (era isso que fazia a luz "piscar").
+const CITY_LAYER := 4
+const INSIDE_LIGHT_MASK := 0xFFFFF & ~CITY_LAYER
+
+
+func _inside_light(l: Light3D) -> void:
+	l.light_cull_mask = INSIDE_LIGHT_MASK
+
+
+func flush(b: Batch, parent: Node3D, node_name: String, vis_end := 700.0, shadows := true, layers := 1) -> MeshInstance3D:
+	# agrupa as superfícies por quadra ("" = sem quadras)
+	var groups := {}
+	for key: String in b.tools:
+		var parts := key.split("|")
+		var g := "" if parts.size() < 3 else "%s_%s" % [parts[1], parts[2]]
+		if not groups.has(g):
+			groups[g] = []
+		groups[g].append(key)
+	var first: MeshInstance3D = null
+	for g: String in groups:
+		var mesh := ArrayMesh.new()
+		for key: String in groups[g]:
+			var st := b.tools[key] as SurfaceTool
+			var arr := st.commit_to_arrays()
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+			mesh.surface_set_material(mesh.get_surface_count() - 1, mats[key.split("|")[0]])
+		var mi := MeshInstance3D.new()
+		mi.name = node_name if g == "" else "%s_%s" % [node_name, g]
+		mi.mesh = mesh
+		mi.visibility_range_end = vis_end
+		mi.visibility_range_end_margin = 20.0
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.layers = layers
+		parent.add_child(mi)
+		if first == null:
+			first = mi
+	var mi := first
+	if mi == null:
+		mi = MeshInstance3D.new()
+		mi.name = node_name
+		parent.add_child(mi)
 	if not b.cols.is_empty():
 		var body := StaticBody3D.new()
 		body.name = node_name + "Body"
@@ -709,6 +745,7 @@ func _village(parent: Node3D, i: int) -> void:
 	_chimneys = PackedVector3Array()
 	var spots := {}
 	var b := Batch.new()
+	b.cell = 70.0   # quadras: só desenha o que a câmera vê
 	var occ: Array = []
 	var pr := 7.0 if hamlet else 10.0
 	var pts := PackedVector3Array()
@@ -856,7 +893,7 @@ func _village(parent: Node3D, i: int) -> void:
 		repair_point(s, T((sm[0] as Vector3).x, 0, (sm[0] as Vector3).z, float(sm[1]) + PI), town)
 	spots["homes"] = _homes
 	_street_life(b, s, occ, R, spots)
-	flush(b, s, "Buildings", 750.0)
+	flush(b, s, "Buildings", 750.0, true, CITY_LAYER)
 	_smoke(s, _chimneys)
 	_map_disc(Vector2(pl[2], pl[3]), pr, Color(0.6, 0.58, 0.54))
 	var social := PackedVector3Array()
@@ -1138,6 +1175,10 @@ func lamp(b: Batch, parent: Node3D, pos: Vector3, wall := false) -> void:
 	light.omni_range = 9.0
 	light.omni_attenuation = 1.4
 	light.shadow_enabled = false
+	# some suave de longe: trocar qual lampião está aceso (só os 6 mais perto) não dá estalo
+	light.distance_fade_enabled = true
+	light.distance_fade_begin = 28.0
+	light.distance_fade_length = 12.0
 	l.add_child(light)
 
 
@@ -1297,6 +1338,8 @@ func open_home(b: Batch, parent: Node3D, xf: Transform3D, family: String) -> Nod
 	var wall := "plaster" if _style in ["timber", "stone"] else ("adobe" if _style == "desert" else "whitewash")
 	if _style == "stone":
 		wall = "stone"
+	var shell := Batch.new()   # casca própria (ver tavern)
+	b = shell
 	box(b, wall, Vector3(w, H, t), xf * T(0, H * 0.5, -hz), true)
 	box(b, wall, Vector3(t, H, d), xf * T(-hx, H * 0.5, 0), true)
 	box(b, wall, Vector3(t, H, d), xf * T(hx, H * 0.5, 0), true)
@@ -1323,6 +1366,7 @@ func open_home(b: Batch, parent: Node3D, xf: Transform3D, family: String) -> Nod
 	_chimneys.append(xf * Vector3(2.4, H + 2.2, -2.1))
 	b.cols.append([Vector3(w, 0.4, d), xf * T(0, H + 0.3, 0)])
 	house_count += 1
+	b = Batch.new()   # miolo da casa: malha própria, só de perto
 	# lareira com panela
 	box(b, "stone", Vector3(1.5, 1.2, 0.7), xf * T(2.25, 0.6, -2.15), true)
 	box(b, "lamp_glow", Vector3(0.7, 0.1, 0.35), xf * T(2.25, 0.22, -1.85))
@@ -1339,6 +1383,7 @@ func open_home(b: Batch, parent: Node3D, xf: Transform3D, family: String) -> Nod
 	fl.distance_fade_begin = 25.0
 	fl.distance_fade_length = 8.0
 	fl.transform = xf * T(2.25, 0.8, -1.4)
+	_inside_light(fl)
 	parent.add_child(fl)
 	var warm := Node3D.new()
 	warm.name = "HomeWarm"
@@ -1406,6 +1451,8 @@ func open_home(b: Batch, parent: Node3D, xf: Transform3D, family: String) -> Nod
 		box(b, "vines", Vector3(0.12, 0.3, 0.06), xf * T(0.6 + k * 0.4, H - 0.45, -hz + 0.2))
 	box(b, "metal", Vector3(0.05, 0.6, 0.05), xf * Transform3D(Basis(Vector3.BACK, 0.3), Vector3(-hx + 0.2, 1.6, -0.6)))
 	box(b, "wood", Vector3(0.04, 0.9, 0.04), xf * Transform3D(Basis(Vector3.BACK, -0.3), Vector3(-hx + 0.2, 1.4, -0.2)))
+	flush(b, parent, "HomeInside_" + family, INSIDE_VIS)
+	b = shell
 	# porta de verdade
 	var door := AnimatableBody3D.new()
 	door.name = "HomeDoor_" + family
@@ -1456,6 +1503,7 @@ func open_home(b: Batch, parent: Node3D, xf: Transform3D, family: String) -> Nod
 	parent.add_child(sign)
 	_map_rect(parent.transform, xf, w + 0.8, d + 0.8, _roof_map_color(roof))
 	hl.nav = PackedVector3Array([Vector3(-1.6, 0, 0.9), Vector3(1.2, 0, 0.9), Vector3(-1.6, 0, -0.8), Vector3(1.0, 0, -0.9)])
+	flush(shell, parent, "HomeShell_" + family, 750.0)
 	return hl
 
 
@@ -1525,6 +1573,10 @@ func tavern(b: Batch, parent: Node3D, origin: Transform3D, xf: Transform3D, town
 	var hz := d * 0.5
 	var drng := RandomNumberGenerator.new()
 	drng.seed = hash(town) + 77
+	# a casca da taverna tem malha própria (fora da camada da cidade): as luzes de dentro iluminam
+	# as paredes e o piso por dentro
+	var shell := Batch.new()
+	b = shell
 	# ---- paredes de fora (porta na frente, +z)
 	box(b, wall, Vector3(w, H, t), xf * T(0, H * 0.5, -hz), true)
 	box(b, wall, Vector3(t, H, d), xf * T(-hx, H * 0.5, 0), true)
@@ -1575,6 +1627,11 @@ func tavern(b: Batch, parent: Node3D, origin: Transform3D, xf: Transform3D, town
 		_chimneys.append(xf * Vector3(hx - 0.7, H + 3.4, -1.0))
 		_chimneys.append(xf * Vector3(hx - 1.2, H + 2.8, -3.6))
 	b.cols.append([Vector3(w, 0.5, d), xf * T(0, H + 0.4, 0)])
+	# ---- daqui para baixo é o MIOLO (móveis, escada, objetos): malhas próprias, só desenhadas de
+	# perto (antes ia junto com a cidade inteira e era desenhado de qualquer lugar), e cada andar
+	# recebe só as luzes dele (no celular cada malha aceita até 8 luzes; com a cidade toda numa
+	# malha só, as luzes "piscavam" escolhidas ao acaso)
+	b = Batch.new()
 	# ---- escada (encostada na parede esquerda, sobe da frente para o fundo)
 	var steps := 18
 	var run := well_z1 - well_z0
@@ -1650,6 +1707,7 @@ func tavern(b: Batch, parent: Node3D, origin: Transform3D, xf: Transform3D, town
 	hearth_l.distance_fade_begin = 28.0
 	hearth_l.distance_fade_length = 8.0
 	hearth_l.transform = xf * T(4.55, 1.2, -3.2)
+	_inside_light(hearth_l)
 	parent.add_child(hearth_l)
 	parent.add_child(_steam(xf * T(4.55, 1.25, -3.7)))
 	var stove := Node3D.new()
@@ -1673,6 +1731,7 @@ func tavern(b: Batch, parent: Node3D, origin: Transform3D, xf: Transform3D, town
 	fire.distance_fade_begin = 35.0
 	fire.distance_fade_length = 10.0
 	fire.transform = xf * T(hx - 1.8, 1.2, -1.0)
+	_inside_light(fire)
 	parent.add_child(fire)
 	# lustre de ferro com velas no meio do salão
 	cyl(b, "metal", 0.55, 0.55, 0.05, xf * T(0.0, FL - 0.9, 0.6), 14)
@@ -1689,6 +1748,7 @@ func tavern(b: Batch, parent: Node3D, origin: Transform3D, xf: Transform3D, town
 	ch.distance_fade_begin = 30.0
 	ch.distance_fade_length = 8.0
 	ch.transform = xf * T(0.0, FL - 1.0, 0.6)
+	_inside_light(ch)
 	parent.add_child(ch)
 	var hw := Node3D.new()
 	hw.name = "HearthWarm"
@@ -1740,6 +1800,8 @@ func tavern(b: Batch, parent: Node3D, origin: Transform3D, xf: Transform3D, town
 	# velas e luz do salão
 	for cp: Vector3 in [Vector3(-1.0, 1.12, -2.45), Vector3(-1.4, 1.08, 3.4)]:
 		_candle(parent, xf * cp, true)
+	flush(b, parent, "TavernHallInside", INSIDE_VIS)
+	b = Batch.new()
 	# ---- andar de cima: corredor e três quartos
 	var inn := InnService.new()
 	inn.name = "Inn"
@@ -1793,6 +1855,8 @@ func tavern(b: Batch, parent: Node3D, origin: Transform3D, xf: Transform3D, town
 	_candle(parent, xf * Vector3(-0.2, FL + 1.55, -hz + 0.28), true)
 	box(b, "wood_dark", Vector3(0.3, 0.05, 0.2), xf * T(-0.2, FL + 1.5, -hz + 0.28))
 	box(b, "wood", Vector3(1.2, 0.45, 0.35), xf * T(4.0, FL + 0.23, -4.05), true)
+	flush(b, parent, "TavernRoomsInside", INSIDE_VIS)
+	b = shell
 	# ---- placa e lampião na porta
 	var sign := Label3D.new()
 	sign.name = "TavernSign"
@@ -1856,6 +1920,7 @@ func tavern(b: Batch, parent: Node3D, origin: Transform3D, xf: Transform3D, town
 	svc.aisle = PackedVector3Array([Vector3(0, 0, hz + 1.0), Vector3(0, 0, 3.2), Vector3(0, 0, 1.4), Vector3(0, 0, -1.5),
 		Vector3(-1.2, 0, -1.5), Vector3(-3.8, 0, -1.5), Vector3(-4.1, 0, 1.4), Vector3(1.2, 0, -1.5), Vector3(4.0, 0, -1.5),
 		Vector3(4.0, 0, 1.4), Vector3(4.0, 0, 3.6), Vector3(1.2, 0, 1.4), Vector3(-1.2, 0, 1.4), Vector3(4.2, 0, -2.6)])
+	flush(shell, parent, "TavernShell", 750.0)
 	return {"bard": xf * Vector3(4.6, 0, 1.3), "bard_yaw": xf.basis.get_euler().y + PI * 0.5,
 		"keeper": xf * Vector3(-1.0, 0, -3.55), "keeper_yaw": xf.basis.get_euler().y, "shop": shop,
 		"seats": PackedVector3Array(), "door": xf * Vector3(0, 0, hz + 1.0),
@@ -1961,6 +2026,7 @@ func _room(b: Batch, parent: Node3D, xf: Transform3D, x0: float, x1: float, cw: 
 			rl.distance_fade_begin = 25.0
 			rl.distance_fade_length = 6.0
 			rl.transform = xf * T(x1 - 1.0, floor_y + 0.8, -1.0)
+			_inside_light(rl)
 			parent.add_child(rl)
 			var sw := Node3D.new()
 			sw.name = "SuiteWarm"
@@ -2151,6 +2217,7 @@ func _city(parent: Node3D, i: int) -> void:
 	var origin := s.transform
 	var town: String = pl[0]
 	var b := Batch.new()
+	b.cell = 70.0   # quadras: só desenha o que a câmera vê
 	var half := 66.0
 	var wh := 7.5
 	var occ: Array = []
@@ -2280,7 +2347,7 @@ func _city(parent: Node3D, i: int) -> void:
 			towers.append(watchtower(b, Transform3D(tb, tp), wh + 3.0))
 	city_spots["homes"] = _homes
 	_street_life(b, s, occ, half, city_spots)
-	flush(b, s, "Buildings", 900.0)
+	flush(b, s, "Buildings", 900.0, true, CITY_LAYER)
 	_smoke(s, _chimneys)
 	_map_disc(Vector2(pl[2], pl[3]), pr, Color(0.62, 0.6, 0.56))
 	# moradores e guardas

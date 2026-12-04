@@ -6,11 +6,14 @@ extends WorldEnvironment
 ## Adaptação do olho (exposição automática) bem contida. Sem ela, ao olhar para baixo o céu e a
 ## distância clara saem da tela e a imagem toda caía ~40% de brilho (nada na iluminação mudava,
 ## só o que estava enquadrado). Calibrada para a câmera normal (-14°) ficar IDÊNTICA a antes;
-## olhando o chão ela compensa até +30% devagar, como o olho. Medido com tools/light_probe.
-const AE_SCALE := 0.15
-const AE_MIN_SENS := 80.0
-const AE_MAX_SENS := 130.0
-const AE_SPEED := 1.2
+## olhando o chão ela compensa devagar, como o olho. Medido com tools/light_probe.
+## 04/12: o dia estava escuro (o alvo 0,15 puxava a rua para baixo, até -20%) e dentro de casa
+## a compensação era curta. Alvo 0,3, nunca escurece a rua (mín. 100) e clareia até +80% em
+## lugar fechado; mais lenta, para não "pulsar" ao virar a câmera (tools/interior_probe ae).
+const AE_SCALE := 0.3
+const AE_MIN_SENS := 100.0
+const AE_MAX_SENS := 180.0
+const AE_SPEED := 0.7
 
 
 func _ready() -> void:

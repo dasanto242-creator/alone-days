@@ -259,7 +259,14 @@ func _apply_light_x(_delta: float, update_sky: bool) -> void:
 			var mh := sin((hour - 18.0 + (24.0 if hour < 6.0 else 0.0)) / 12.0 * PI)
 			elev = 20.0 + 45.0 * maxf(mh, 0.0)
 			az = lerpf(-80.0, 80.0, clampf((hour - 18.0 + (24.0 if hour < 6.0 else 0.0)) / 12.0, 0.0, 1.0))
-		_sun.rotation_degrees = Vector3(-maxf(elev, 4.0), az - 35.0, 0.0)
+		# o sol anda ~0,25°/s: girar a luz a cada quadro faz as sombras "nadarem" o tempo todo.
+		# Só gira quando juntou um passinho (imperceptível) ou num salto de hora (dormir, teste).
+		var want := Vector3(-maxf(elev, 4.0), az - 35.0, 0.0)
+		var cur := _sun.rotation_degrees
+		if absf(want.x - cur.x) > 0.6 or absf(angle_difference(deg_to_rad(want.y), deg_to_rad(cur.y))) > deg_to_rad(0.6) \
+				or _sun_snap:
+			_sun.rotation_degrees = want
+			_sun_snap = false
 		var day_col := Color(1.0, 0.94, 0.84).lerp(Color(1.0, 0.62, 0.36), twilight * (1.0 - night))
 		var col := day_col.lerp(Color(0.55, 0.65, 0.95), night)
 		var energy := lerpf(1.45, 0.22, night) * lerpf(1.0, 0.75, twilight * (1.0 - night))
@@ -281,6 +288,9 @@ func _apply_light_x(_delta: float, update_sky: bool) -> void:
 		if _player:
 			swamp_mist = Biomes.swamp(_player.global_position) * 0.6
 		var density := _base_fog * (1.0 + fog * 3.2 + rain * 1.2 + storm * 1.0 + swamp_mist * 1.6) + sand_k * 0.016
+		# dentro de casa não tem neblina de chuva/tempestade (ficava um véu cinza lá dentro)
+		_indoor_k = move_toward(_indoor_k, 1.0 if _roof else 0.0, _delta * 1.5)
+		density *= lerpf(1.0, 0.25, _indoor_k)
 		_env.fog_density = density
 	if update_sky and _sky_mat:
 		var zen := Color(0.24, 0.39, 0.62).lerp(Color(0.02, 0.035, 0.08), night)
@@ -433,36 +443,72 @@ func _update_fx(delta: float, in_desert: bool, _high: bool, sand_k: float) -> vo
 		return
 	var cp := cam.global_position
 	var indoor := _player != null and _player.global_position.y < -50.0   # dentro de caverna
-	var r := 0.0 if (indoor or in_desert) else rain
+	# dentro de casa/taverna (ou com o jogador E a câmera debaixo de telhado): a chuva é gerada em
+	# volta da câmera e atravessaria o telhado — desliga e só se ouve abafada lá fora
+	var roofed := _roofed(cp, delta)
+	var r := 0.0 if (indoor or in_desert or roofed) else rain
 	_precip.global_position = cp + Vector3(0, 9, 0) + cam.global_basis.z * -6.0
 	_precip.emitting = r * (1.0 - snow) > 0.05
 	_precip.direction = Vector3(wind * 0.25, -1, 0.05).normalized()
 	_snowfx.global_position = cp + Vector3(0, 7, 0) + cam.global_basis.z * -6.0
 	_snowfx.emitting = r * snow > 0.05
 	_sandfx.global_position = cp + Vector3(-10, 0.5, 0)
-	_sandfx.emitting = sand_k > 0.15 and not indoor
-	var forest_wind := wind > 0.6 and not in_desert and not indoor
+	_sandfx.emitting = sand_k > 0.15 and not indoor and not roofed
+	var forest_wind := wind > 0.6 and not in_desert and not indoor and not roofed
 	_leaves.global_position = cp + Vector3(-6, 1, 0)
 	_leaves.emitting = forest_wind
 	var mist_k := 0.0
-	if _player and not indoor:
+	if _player and not indoor and not roofed:
 		mist_k = maxf(fog, Biomes.swamp(_player.global_position))
 		var dawn := clampf(1.0 - absf(hour - 6.3) / 1.2, 0.0, 1.0)
 		mist_k = maxf(mist_k, dawn * 0.7)
 	_mist.global_position = Vector3(cp.x, (_player.global_position.y if _player else cp.y) + 0.6, cp.z)
 	_mist.emitting = mist_k > 0.3
 	# sons
-	var rain_db := linear_to_db(maxf(r * (1.0 - snow * 0.8), 0.0001)) - 4.0
+	var heard := r if not roofed else (0.0 if (indoor or in_desert) else rain * 0.35)
+	var rain_db := linear_to_db(maxf(heard * (1.0 - snow * 0.8), 0.0001)) - 4.0
 	_rain_snd.volume_db = lerpf(_rain_snd.volume_db, rain_db, 1.0 - exp(-delta * 2.0))
 	if not _rain_snd.playing and rain_db > -50.0:
 		_rain_snd.play()
-	var w := 0.0 if indoor else maxf(wind - 0.35, 0.0) / 0.65
+	var w := 0.0 if indoor else maxf(wind - 0.35, 0.0) / 0.65 * (0.3 if roofed else 1.0)
 	if _player and _player.global_position.y > 80.0 and not indoor:
 		w = maxf(w, 0.45)   # vento no alto da montanha
 	var wind_db := linear_to_db(maxf(w, 0.0001)) - 6.0
 	_wind_snd.volume_db = lerpf(_wind_snd.volume_db, wind_db, 1.0 - exp(-delta * 1.5))
 	if not _wind_snd.playing and wind_db > -50.0:
 		_wind_snd.play()
+
+
+var _roof_t := 0.0
+var _indoor_k := 0.0
+var _sun_snap := true
+var _roof := false
+var _roof_cam := false
+
+
+## O jogador está num lugar fechado? Zona interna (taverna, casas) ou, fora delas, jogador e
+## câmera debaixo de telhado ao mesmo tempo (debaixo de uma banca a câmera fica fora: chuva segue).
+## Raio para cima 5x por segundo.
+func is_roofed() -> bool:
+	return _roof
+
+
+func _roofed(cp: Vector3, delta: float) -> bool:
+	if _player == null:
+		return false
+	if _player.get_meta("indoor", false):
+		_roof = true
+		return true
+	_roof_t -= delta
+	if _roof_t <= 0.0:
+		_roof_t = 0.2
+		var space := get_world_3d().direct_space_state
+		var q := PhysicsRayQueryParameters3D.create(cp, cp + Vector3.UP * 14.0, 1)
+		_roof_cam = not space.intersect_ray(q).is_empty()
+		var bc := _player.get_node_or_null("BodyCondition")
+		var p_roof := bc != null and bool(bc.get("sheltered"))
+		_roof = _roof_cam and p_roof
+	return _roof
 
 
 ## Raios na tempestade: clarão no céu e na luz, um risco de luz ao longe e o trovão depois

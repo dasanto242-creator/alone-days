@@ -38,8 +38,10 @@ func _ready() -> void:
 		_light.omni_range = 3.8
 		_light.shadow_enabled = false
 		_light.distance_fade_enabled = true
-		_light.distance_fade_begin = 16.0
-		_light.distance_fade_length = 5.0
+		_light.distance_fade_begin = 9.0
+		_light.distance_fade_length = 3.0
+		# não ilumina a malha da cidade lá fora (ver world_places CITY_LAYER)
+		_light.light_cull_mask = 0xFFFFF & ~4
 		add_child(_light)
 	_t = randf() * 10.0
 	set_process(true)
@@ -54,6 +56,8 @@ func lit() -> bool:
 
 var _acc := 0.0
 var _near := false
+var _light_ok := false
+var _light_k := 0.0
 var _near_t := 0.0
 
 
@@ -65,6 +69,10 @@ func _process(delta: float) -> void:
 		_near_t = 1.0 + randf() * 0.3
 		var p := get_tree().get_first_node_in_group("player") as Node3D
 		_near = p != null and p.global_position.distance_squared_to(global_position) < 45.0 * 45.0
+		# luz de verdade só nas velas perto do jogador e no MESMO andar (no celular cada malha
+		# aceita 8 luzes; vela de outro andar ou do outro lado da casa não faz diferença)
+		_light_ok = p != null and absf(p.global_position.y - global_position.y) < 2.4 \
+			and Vector2(p.global_position.x - global_position.x, p.global_position.z - global_position.z).length() < 10.0
 	if _acc < (0.05 if _near else 1.5):
 		return
 	_acc = 0.0
@@ -86,6 +94,8 @@ func _process(delta: float) -> void:
 	var flick := 1.0 + 0.12 * sin(_t * 13.0) * sin(_t * 7.3 + 1.0)
 	_flame.scale = Vector3(1.0, flick, 1.0)
 	if _light:
-		_light.visible = on
+		# acende/apaga a luz suave (sem estalo) ao chegar perto / se afastar
+		_light_k = move_toward(_light_k, 1.0 if (on and _light_ok) else 0.0, 0.08 if _near else 1.0)
+		_light.visible = _light_k > 0.01
 		_light.position.y = _flame.position.y + 0.05
-		_light.light_energy = 0.8 * flick
+		_light.light_energy = 0.8 * flick * _light_k

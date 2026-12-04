@@ -321,6 +321,30 @@ O jogo virou fantasia medieval: sem carro, sem pistola e sem zumbis. Tudo o que 
 - Tudo leve para o celular: a água não lê a tela nem a profundidade (a profundidade vem da
   malha), até 16 ondas ao mesmo tempo (8 no gráfico Baixo), partículas curtas.
 
+## Ajustes de 04/12 — chuva dentro de casa, luz do dia e FPS dentro das construções
+Medido com a nova ferramenta `tools/interior_probe.tscn` (câmera do jogo dentro da taverna de
+Valdoria, gráfico Baixo como no celular: foto, brilho médio, tempo de quadro, draw calls,
+triângulos; e liga/desliga cidade, luzes, sombra, moradores, partículas, terreno).
+- **Chuva atravessando o telhado**: as gotas nascem em volta da câmera. Agora param dentro de
+  casa/taverna (zona interna, com contador para a escada entre os andares não "abrir o céu") e
+  quando jogador e câmera estão debaixo de telhado. O som da chuva fica abafado lá dentro e o véu
+  de neblina da tempestade some dentro de casa.
+- **FPS dentro da taverna**: o problema era desenhar o mundo inteiro atrás das paredes — dentro
+  da taverna iam ~530 mil triângulos (rua: ~190 mil), quase tudo floresta e terreno lá fora, mais
+  os móveis da taverna que faziam parte da malha da cidade inteira. Agora: dentro de construção a
+  câmera não desenha além de 55 m; móveis e objetos de dentro têm malha própria que só aparece de
+  perto (38 m); a cidade é dividida em quadras de 70 m. Dentro da taverna: ~85 mil triângulos,
+  ~350 draw calls (antes 484); quadro ~30% mais rápido nesta máquina.
+- **Luz "bugando"/piscando**: no celular cada malha recebe no máximo 8 luzes; a cidade inteira era
+  uma malha só com lampiões + lareira + fogão + velas (até 19) e o aparelho escolhia 8 ao acaso,
+  trocando ao andar. Agora as luzes de dentro não iluminam a malha da cidade (camada própria),
+  cada andar da taverna tem sua malha (≤ 7 luzes), só as velas perto do jogador e no mesmo andar
+  acendem luz (acendem/apagam suave), lampiões somem suave de longe. O sol gira em passinhos
+  (antes girava a cada quadro e as sombras "nadavam").
+- **Dia escuro**: a exposição automática mirava escuro (alvo 0,15) e chegava a escurecer a rua
+  20%. Alvo 0,3, nunca escurece a rua e clareia até +80% em lugar fechado, mais devagar (sem
+  pulsar). Brilho médio da rua de dia 0,32 → 0,43; dentro da taverna de dia 0,22 → 0,28.
+
 ## Ajustes de 03/12 — mundo vivo: taverna com garçom, hospedaria, corpo e clima, rotinas
 Conferido com `tools/life_shots.tscn` (sentar, beber, comer, levantar, deitar, levantar da cama,
 com o mesmo código do jogo) e testes automáticos de ponta a ponta (garçom, pedido, quarto).

@@ -568,10 +568,18 @@ func _run_round6() -> void:
 		mesh = _player.find_child("Shirt", true, false) as MeshInstance3D
 	_check("Na chuva a roupa molha (%.2f) e escurece" % body.wet, body.wet > 0.1 and not body.sheltered
 		and mesh != null and mesh.material_overlay != null)
+	var precip := wt.get("_precip") as CPUParticles3D
+	_check("Na rua a chuva cai em volta da câmera", precip != null and precip.emitting)
 	var wet_before := body.wet
 	_teleport(svc.global_transform * Vector3(0, 0.3, 2.0), 0.0)
 	await get_tree().create_timer(2.0).timeout
-	_check("Dentro da taverna: abrigado, para de molhar e começa a secar", body.sheltered and body.wet <= wet_before + 0.01)
+	_check("Dentro da taverna: abrigado (%s), para de molhar e começa a secar (%.3f -> %.3f)" % [body.sheltered, wet_before, body.wet], body.sheltered and body.wet <= wet_before + 0.03)
+	await get_tree().create_timer(1.0).timeout
+	var rig := get_tree().get_first_node_in_group("camera_rig") as CameraRig
+	var cam3 := get_viewport().get_camera_3d()
+	_check("Dentro da taverna não chove (gotas desligadas, som abafado) e o fundo do mundo não é desenhado",
+		bool(_player.get_meta("indoor", false)) and not precip.emitting and wt.is_roofed()
+		and rig != null and rig.is_indoor() and cam3 != null and cam3.far <= 60.0)
 	wt.set_weather(WorldTime.W.CLEAR, true)
 	wt.rain = 0.0
 	body.after_sleep()

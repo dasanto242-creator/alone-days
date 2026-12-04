@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/room_key.svg" id="1_gspi0"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_euv04"]
+
+[resource]
+script = ExtResource("2_euv04")
+id = &"room_key"
+display_name = "Chave do quarto"
+description = "Chave de ferro da hospedaria. Abre o quarto alugado até o meio-dia."
+icon = ExtResource("1_gspi0")
+weight = 0.05
+world_size = Vector3(0.08, 0.02, 0.03)
+world_color = Color(0.55, 0.5, 0.42, 1)

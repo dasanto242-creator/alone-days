@@ -54,6 +54,9 @@ godot --path . res://tools/perf_probe.tscn -- 0  # perfil: anda pelo mapa e list
 godot --path . res://tools/face_shots.tscn  # fileira de moradores para conferir a variedade de rostos
 godot --path . res://tools/anim_shots.tscn -- [ik=0] [sword=calm|guard]  # andar/correr de lado e de frente, várias fases do passo
 godot --path . res://tools/light_probe.tscn -- <qualidade> [configs]  # mede o brilho com a câmera do jogo olhando do céu ao chão
+godot --path . res://tools/life_shots.tscn  # sentar à mesa, beber, comer, levantar, deitar na cama (fotos de cada fase)
+godot --path . res://tools/tavern_shots.tscn -- 1  # taverna de Valdoria: garçom atendendo, cardápio, servir, comer, quartos, casa de família
+python3 tools/audio/make_life_sounds.py   # sons da taverna, casa e corpo (moedas, servir, cadeira, latido, ronco...)
 godot --path . res://tools/build_scenes.tscn  # regera as cenas (mundo em tools/world_gen.gd, vilas/cavernas em tools/world_places.gd) (sobrescreve edições manuais!). Rodar COM tela/GPU
                                              # (sem --headless): no modo headless o Godot não salva as posições da grama e das árvores
 ```

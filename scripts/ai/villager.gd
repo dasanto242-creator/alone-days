@@ -74,6 +74,30 @@ var _attack_t := 0.0
 var _dead := false
 var _crouch := false
 var _run := false
+## Identidade: nome, porta de casa, amigos (índices de outros moradores da mesma vila).
+var resident_name := ""
+var resident_index := -1
+var home_door := Vector3.INF
+var friends: Array = []
+var _service: TavernService
+var _inn: InnService
+var _home_life: HomeLife
+var _greeted := {}            # id -> hora do jogo (não cumprimenta a mesma pessoa toda hora)
+var _weather_t := 0.0
+var _warm_spot := Vector3.INF
+var _warm_t := 0.0
+var _detail := -1
+## Guiado por um "cérebro" de lugar (garçom, freguês, família): o caminho já desvia das mesas,
+## então não usa o desvio automático de obstáculo (ele empurrava para longe do balcão/mesa).
+var _brain_t := 0.0
+var _shopping: Node3D
+var _bag_t := 0.0
+var _stall_closed := false
+var _job_pose := &""
+
+const FIRST_NAMES := ["Aldo", "Bento", "Brás", "Caio", "Davi", "Elias", "Fábio", "Gaspar", "Heitor", "Ivo", "Joaquim",
+	"Lauro", "Martim", "Nuno", "Otávio", "Pero", "Rui", "Silvério", "Tomé", "Vasco", "Ana", "Beatriz", "Brites",
+	"Catarina", "Dulce", "Elvira", "Filipa", "Graça", "Inês", "Joana", "Leonor", "Marta", "Rosa", "Teresa", "Violante"]
 
 
 func _ready() -> void:
@@ -111,6 +135,11 @@ func _ready() -> void:
 	# cada um anda no seu passo (idosos mais devagar)
 	if role != Role.CHILD:
 		walk_speed *= randf_range(0.82, 1.14) * (1.0 - (look.age if look else 0.3) * 0.18)
+	collision_mask |= 128     # esbarra em cadeiras e móveis
+	resident_name = FIRST_NAMES[absi(look_seed if look_seed != 0 else get_instance_id()) % FIRST_NAMES.size()]
+	if job == "porter":
+		walk_speed *= 0.85     # carregando peso
+	call_deferred("_find_services")
 	if role == Role.CHILD:
 		_visual.scale = Vector3.ONE * 0.64
 		walk_speed = 2.6
@@ -148,6 +177,8 @@ func is_dead() -> bool:
 
 ## Hora de estar em casa (quem não é guarda nem da taverna).
 func _bedtime() -> bool:
+	if _home_life:
+		return false
 	var h := _hour()
 	if role in [Role.GUARD, Role.ESCORT] or indoor:
 		return false
@@ -178,12 +209,18 @@ func _physics_process_impl(delta: float) -> void:
 	_anim.visible = dist < 80.0 or follow != null
 	if asleep:
 		return
+	# nível de detalhe: perto tudo (pés no chão, cabeça que olha); longe menos contas
+	var detail := 0 if dist < 22.0 else (1 if dist < 42.0 else 2)
+	if detail != _detail:
+		_detail = detail
+		_anim.set_detail(detail)
 	_think -= delta
 	if _think <= 0.0:
 		_think = randf_range(0.4, 0.6)
 		_look_for_threats()
 		_scan_neighbors()
 		_react_to_player(dist, to_p)
+		_react_to_weather()
 		if not _going_home and _bedtime():
 			_go_home()
 	var desired := Vector3.ZERO
@@ -208,6 +245,9 @@ func _physics_process_impl(delta: float) -> void:
 		desired = away.normalized()
 		speed = 3.4
 		_run = true
+	elif _home_life and _home_life.wants(self):
+		desired = _home_life.tick(self, delta)
+		_brain_t = 0.3
 	elif follow != null and is_instance_valid(follow):
 		var goal := follow.global_transform * follow_offset
 		var tt := goal - global_position
@@ -225,18 +265,30 @@ func _physics_process_impl(delta: float) -> void:
 			return
 		desired = tt.normalized()
 		_stuck_check(delta)
+	elif _service and job == "waiter":
+		desired = _service.waiter_tick(self, delta)
+		speed = TavernService.WAITER_SPEED
+		_brain_t = 0.3
+	elif _service and job == "patron":
+		desired = _service.patron_tick(self, delta)
+		_brain_t = 0.3
+	elif _warm_t > 0.0:
+		desired = _warm_up(delta)
 	elif role == Role.SHOPKEEPER:
+		_stall_hours()
 		if dist < 6.0:
 			_turn_to(to_p, delta, 4.0)
 		else:
 			_visual.rotation.y = lerp_angle(_visual.rotation.y, face_yaw, 1.0 - exp(-2.0 * delta))
-	elif role == Role.WORKER and _working_hours():
+	elif role == Role.WORKER and _working_hours() and not _rain_stop():
 		desired = _work(delta, dist, to_p)
 	elif role == Role.CHILD:
 		desired = _play(delta)
 		speed = walk_speed
 		_run = desired != Vector3.ZERO
 	else:
+		if _job_pose != &"":
+			_set_job_pose(&"")
 		desired = _stroll(delta, dist, to_p)
 	if _wary_t > 0.0 and duel == null and _flee_t <= 0.0:
 		# jogador de arma na mão bem perto: recua devagar olhando para ele
@@ -245,8 +297,13 @@ func _physics_process_impl(delta: float) -> void:
 		back.y = 0.0
 		desired = back.normalized() * 0.6
 		_turn_to(to_p, delta, 5.0)
-	if dist < 1.4 and duel == null and _flee_t <= 0.0 and not _going_home:
+	if dist < 1.4 and duel == null and _flee_t <= 0.0 and not _going_home and job not in ["patron", "waiter"] \
+			and not (_home_life and _home_life.wants(self)):
 		desired = Vector3.ZERO   # não atropela o jogador
+	if _bag_t > 0.0:
+		_bag_t -= 0.0 if desired == Vector3.ZERO else delta
+		if _bag_t <= 0.0:
+			_anim.set_holding(null)
 	desired = _steer(desired, delta)
 	var hv := Vector3(velocity.x, 0, velocity.z).lerp(desired * speed, 1.0 - exp(-8.0 * delta))
 	velocity.x = hv.x
@@ -296,7 +353,9 @@ func _carry(delta: float) -> Vector3:
 		_act_t = 2.2
 		_anim.play_use(&"pickup")
 		_carrying = _porter_to_b == false   # pegou no armazém: vai carregado para a feira
-		_anim.set_holding(Items.get_item(&"stolen_goods") if _carrying else null)
+		# caixa nos dois braços, tronco jogado para trás pelo peso
+		_anim.set_carry_pose(&"carry_crate" if _carrying else &"")
+		_anim.set_tool(&"crate" if _carrying else &"")
 		_porter_to_b = not _porter_to_b
 	return Vector3.ZERO
 
@@ -308,6 +367,12 @@ func _working_hours() -> bool:
 	if job == "bard":
 		return h >= 17.5 or h < 0.5
 	if job in ["dance", "bucket", "argue"]:
+		return true
+	if job == "sweep":
+		return h >= 7.0 and h < 10.0
+	if job == "laundry":
+		return h >= 8.0 and h < 12.5
+	if job == "innkeeper":
 		return true
 	return (h >= 7.0 and h < 12.0) or (h >= 13.0 and h < 18.0)
 
@@ -358,6 +423,21 @@ func _work(delta: float, dist: float, to_p: Vector3) -> Vector3:
 	_visual.rotation.y = lerp_angle(_visual.rotation.y, face_yaw, 1.0 - exp(-4.0 * delta))
 	_act_t -= delta
 	match job:
+		"sweep":
+			_set_job_pose(&"sweep", &"broom")
+			if _act_t <= 0.0:
+				_act_t = randf_range(1.4, 2.2)
+				if dist < 20.0:
+					Sfx.play_3d(&"sweep", global_position, -10.0)
+		"laundry":
+			_set_job_pose(&"hang_laundry")
+		"repair":
+			if _act_t <= 0.0:
+				_act_t = randf_range(0.9, 1.4)
+				_anim.play_action(&"attack_melee")
+				get_tree().create_timer(0.32, false).timeout.connect(func() -> void:
+					if is_instance_valid(self) and dist < 40.0:
+						Sfx.play_3d(&"hammer_nail", global_position + Vector3.UP * 1.4, -6.0))
 		"smith":
 			if _act_t <= 0.0:
 				_act_t = randf_range(1.1, 1.6)
@@ -377,12 +457,13 @@ func _work(delta: float, dist: float, to_p: Vector3) -> Vector3:
 			if _act_t <= 0.0:
 				_act_t = randf_range(4.0, 7.0)
 				_anim.play_use(&"pickup")
-		"cook", "fish", "groom", "baker":
+		"fish", "groom", "baker":
 			if _act_t <= 0.0:
 				_act_t = randf_range(5.0, 10.0) if job != "baker" else randf_range(3.5, 6.0)
 				_anim.play_use(&"pickup")
 		"bard":
-			# menestrel: toca e canta na taverna (música de verdade saindo dele)
+			# menestrel: toca e canta na taverna (música de verdade saindo dele), alaúde nas mãos
+			_set_job_pose(&"play_lute", &"lute")
 			if _lute == null:
 				_lute = AudioStreamPlayer3D.new()
 				_lute.stream = Biomes.loop_stream("music_town")
@@ -396,6 +477,8 @@ func _work(delta: float, dist: float, to_p: Vector3) -> Vector3:
 			if _act_t <= 0.0:
 				_act_t = randf_range(7.0, 14.0)
 				_anim.play_use(&"drink")
+		"cook":
+			_set_job_pose(&"stir_pot", &"ladle")
 	if dist < 3.0:
 		_turn_to(to_p, delta, 2.0)
 	return Vector3.ZERO
@@ -417,6 +500,8 @@ func _stroll(delta: float, dist: float, to_p: Vector3) -> Vector3:
 		return Vector3.ZERO
 	if tt.length() < 0.7:
 		_wait = randf_range(3.0, 10.0) if not _social_hour() else randf_range(12.0, 30.0)
+		if _shopping and is_instance_valid(_shopping):
+			_buy_at_stall()
 		return Vector3.ZERO
 	_stuck_check(delta)
 	return tt.normalized()
@@ -444,10 +529,12 @@ func _scan_neighbors() -> void:
 		if d < best and v.get("_wait") > 0.5 and _wait > 0.5:
 			best = d
 			chat = v as Node3D
+		if d < 5.0 and _is_friend(v) and _wait <= 0.0 and not _going_home and role == Role.WANDER:
+			_greet(v as Villager)
 	_chat = chat
 	# obstáculo na frente (parede, barraca, poço): desvia para o lado por um instante
 	var hv := Vector3(velocity.x, 0, velocity.z)
-	if hv.length() > 0.3:
+	if hv.length() > 0.3 and _brain_t <= 0.0:
 		var from := global_position + Vector3.UP * 0.9
 		var q := PhysicsRayQueryParameters3D.create(from, from + hv.normalized() * 1.4, 1)
 		q.exclude = [get_rid()]
@@ -486,6 +573,9 @@ func _react_to_player(dist: float, to_p: Vector3) -> void:
 ## Direção final: desvio de obstáculo + afastamento suave de quem está muito perto.
 func _steer(desired: Vector3, delta: float) -> Vector3:
 	if desired == Vector3.ZERO:
+		return desired
+	if _brain_t > 0.0:
+		_brain_t -= delta
 		return desired
 	if _detour_t > 0.0:
 		_detour_t -= delta
@@ -558,7 +648,20 @@ func _nearest_villager(r: float, children_only := false) -> Node3D:
 func _pick_target() -> void:
 	_stuck = 0.0
 	_last_pos = global_position
+	_shopping = null
 	var pts := waypoints
+	# de dia, às vezes vai às compras numa banca da feira
+	var h := _hour()
+	if role == Role.WANDER and h >= 7.0 and h < 18.0 and randf() < 0.3:
+		var keepers: Array = []
+		for v in _neighbors_all():
+			if v.get("role") == Role.SHOPKEEPER and not v.get("indoor") and v.global_position.distance_to(global_position) < 40.0:
+				keepers.append(v)
+		if not keepers.is_empty():
+			_shopping = keepers.pick_random()
+			var kf := -(_shopping.get_node("Visual") as Node3D).global_basis.z
+			_target = _shopping.global_position + kf * 1.5
+			return
 	if _social_hour() and settlement and settlement.get("spots") is Dictionary:
 		var social: Variant = (settlement.get("spots") as Dictionary).get("social")
 		if social is PackedVector3Array and (social as PackedVector3Array).size() > 0:
@@ -575,6 +678,10 @@ func _pick_target() -> void:
 
 func _go_home() -> void:
 	_going_home = true
+	_set_job_pose(&"")
+	if home_door != Vector3.INF:
+		_target = home_door
+		return
 	var door := _home
 	if settlement and settlement.get("spots") is Dictionary:
 		var homes: Variant = (settlement.get("spots") as Dictionary).get("homes")
@@ -675,6 +782,11 @@ func duel_hit(amount: float, from: Node3D) -> void:
 
 
 func apply_damage(amount: float, source: Node, _point: Vector3) -> void:
+	if source is PlayerController and role not in [Role.GUARD, Role.ESCORT]:
+		Quests.change_reputation(_town_name(), -1)
+		for v in _neighbors:
+			if is_instance_valid(v) and v is Villager:
+				(v as Villager).startle(global_position)
 	duel_hit(amount, source as Node3D)
 
 
@@ -717,6 +829,8 @@ func _hunt(delta: float) -> Vector3:
 
 
 func get_interaction_prompt() -> String:
+	if job == "innkeeper" and _inn:
+		return "Alugar quarto"
 	if has_meta("needs_help") or (has_meta("lost") and not get_meta("found", false)):
 		return "Ajudar"
 	if has_meta("archery"):
@@ -732,13 +846,21 @@ func get_interaction_name() -> String:
 	if role == Role.WORKER:
 		return {"smith": "Ferreiro", "wood": "Lenhador", "farm": "Agricultor", "cook": "Cozinheira", "fish": "Pescador",
 			"patron": "Freguês", "groom": "Cavalariço", "baker": "Padeiro", "porter": "Carregador",
-			"bard": "Menestrel"}.get(job, "Morador")
-	return ["Morador", "Vendedor", "Guarda", "Trabalhador", "Criança", "Escolta"][role]
+			"bard": "Menestrel", "waiter": "Garçom", "innkeeper": "Hospedeiro", "sweep": "Moradora", "laundry": "Lavadeira",
+			"repair": "Carpinteiro"}.get(job, "Morador") + (" " + resident_name if not resident_name.is_empty() else "")
+	return ["Morador", "Vendedor", "Guarda", "Trabalhador", "Criança", "Escolta"][role] + \
+		(" " + resident_name if role in [Role.WANDER, Role.SHOPKEEPER] and not resident_name.is_empty() else "")
 
 
 func interact(_actor: Node) -> void:
+	if job == "innkeeper" and _inn:
+		_anim.play_action(&"talk_gesture")
+		_inn.open_desk(_actor)
+		return
 	_wait = maxf(_wait, 4.0)
 	velocity = Vector3.ZERO
+	if not _in_pose():
+		_anim.play_action(&"talk_gesture")
 	if has_meta("lost") and not get_meta("found", false):
 		set_meta("found", true)
 		follow = _actor as Node3D
@@ -804,4 +926,241 @@ func interact(_actor: Node) -> void:
 		line = "Que chuva... Melhor esperar na taverna, tem fogo e hidromel."
 	elif h >= 18.0 and randf() < 0.3:
 		line = "Já está escurecendo. Não fique na estrada depois que o sol se pôr."
+	elif job == "waiter":
+		line = "Sente-se numa mesa livre que eu já vou atender."
+	var rep := Quests.reputation_in(_town_name())
+	if rep >= 2 and randf() < 0.5:
+		line = ["Você é quem ajudou a vila! Seja bem-vindo, %s." % "amigo", "Ouvi falar de você. Obrigado pelo que fez por nós.",
+			"A taverna devia te dar bebida de graça, depois de tudo."][randi() % 3]
+	elif rep < 0:
+		line = ["Fique longe de mim.", "Depois do que você fez? Some daqui.", "Os guardas estão de olho em você."][randi() % 3]
 	Events.notify.emit("\"%s\"" % line)
+
+
+# ---------------------------------------------------------------- rotina, clima e convivência
+
+func anim() -> SurvivorAnimator:
+	return _anim
+
+
+func turn_toward(p: Vector3, delta: float, rate: float) -> void:
+	var d := p - global_position
+	d.y = 0.0
+	if d.length() > 0.05:
+		_turn_to(d, delta, rate)
+
+
+func turn_toward_yaw(yaw: float, delta: float, rate: float) -> void:
+	_visual.rotation.y = lerp_angle(_visual.rotation.y, yaw, 1.0 - exp(-rate * delta))
+
+
+## Fica exatamente na âncora (sentado, deitado): corpo parado, virado para onde a âncora olha.
+func place_at(xf: Transform3D) -> void:
+	global_position = xf.origin
+	velocity = Vector3.ZERO
+	var f := -xf.basis.z
+	_visual.global_rotation.y = atan2(-f.x, -f.z)
+
+
+func set_furniture_collision(on: bool) -> void:
+	if on:
+		collision_mask |= 128
+		collision_layer |= 64
+	else:
+		collision_mask &= ~128
+		# sentado/deitado o corpo está na cadeira/cama, não onde a cápsula fica em pé: ela não
+		# deve atrapalhar quem passa (o garçom chega pelo canto da mesa)
+		collision_layer &= ~64
+
+
+## Sai de cena (foi embora pela porta da taverna, entrou em casa).
+func leave_scene() -> void:
+	_enter_home()
+
+
+func startle(from: Vector3) -> void:
+	if _in_pose() or role in [Role.GUARD, Role.ESCORT]:
+		return
+	_anim.play_use(&"startle")
+	_flee_t = 3.0
+	_flee_from = from
+
+
+func _in_pose() -> bool:
+	return _anim.current_pose() != &"" and job in ["patron", "waiter"]
+
+
+func _find_services() -> void:
+	if not is_inside_tree():
+		return
+	if job in ["waiter", "patron"]:
+		_service = TavernService.nearest(get_tree(), global_position, 30.0)
+		if _service and job == "waiter":
+			_service.register_waiter(self)
+	if job == "innkeeper":
+		_inn = InnService.nearest(get_tree(), global_position, 30.0)
+	if has_meta("home_life"):
+		_home_life = get_meta("home_life") as HomeLife
+
+
+func _town_name() -> String:
+	return String(settlement.get("place_name")) if settlement else ""
+
+
+func _neighbors_all() -> Array:
+	return get_tree().get_nodes_in_group("villagers")
+
+
+func _set_job_pose(pose: StringName, tool := &"") -> void:
+	if _job_pose == pose:
+		return
+	_job_pose = pose
+	_anim.set_pose(pose)
+	_anim.set_tool(tool)
+
+
+func _is_friend(v: Node) -> bool:
+	return v is Villager and (v as Villager).settlement == settlement and (v as Villager).resident_index in friends
+
+
+## Conhecidos se cumprimentam (aceno), param, viram um para o outro e conversam um pouco.
+func _greet(v: Villager) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - float(_greeted.get(v.get_instance_id(), -999.0)) < 150.0:
+		return
+	_greeted[v.get_instance_id()] = now
+	_anim.play_action(&"wave")
+	_wait = randf_range(7.0, 14.0)
+	_chat = v
+	v._greeted[get_instance_id()] = now
+	if v._wait <= 0.0:
+		v._wait = _wait
+		v._chat = self
+		v.get_tree().create_timer(0.5, false).timeout.connect(func() -> void:
+			if is_instance_valid(v):
+				v._anim.play_action(&"wave"))
+	get_tree().create_timer(randf_range(2.0, 5.0), false).timeout.connect(func() -> void:
+		if is_instance_valid(self) and _wait > 0.0:
+			if randf() < 0.35:
+				_anim.play_use(&"laugh")
+			else:
+				_anim.play_action(&"talk_gesture"))
+
+
+## Comprando na banca: conversa com o vendedor, paga e sai carregando a sacola.
+func _buy_at_stall() -> void:
+	var k := _shopping as Villager
+	_shopping = null
+	if k == null or not is_instance_valid(k):
+		return
+	_chat = k
+	_anim.play_action(&"talk_gesture")
+	k._anim.play_action(&"talk_gesture")
+	get_tree().create_timer(2.2, false).timeout.connect(func() -> void:
+		if not is_instance_valid(self):
+			return
+		_anim.play_use(&"pickup")
+		Sfx.play_3d(&"coin", global_position + Vector3.UP, -14.0)
+		_anim.set_holding(Items.get_item([&"bread", &"cheese", &"soda_can", &"stolen_goods"].pick_random()))
+		_bag_t = randf_range(25.0, 60.0))
+
+
+## Banca: fecha no fim da tarde (recolhe a mercadoria e cobre a banca) e abre de manhã.
+func _stall_hours() -> void:
+	var shop := get_meta("shop", null) as Node
+	if shop == null or indoor or not shop.has_method("set_closed"):
+		return
+	var h := _hour()
+	var closed := h >= 19.5 or h < 6.5
+	if closed != _stall_closed:
+		_stall_closed = closed
+		_anim.play_use(&"pickup")
+		get_tree().create_timer(1.2, false).timeout.connect(func() -> void:
+			if is_instance_valid(self):
+				_anim.play_use(&"pickup")
+				shop.set_closed(closed))
+		if closed:
+			get_tree().create_timer(4.0, false).timeout.connect(func() -> void:
+				if is_instance_valid(self) and not _going_home:
+					_go_home())
+
+
+## Chuva forte: quem está na rua vai para casa (anda encolhido, segurando o pano na cabeça).
+## Frio: chega perto do fogo e esquenta as mãos. Calor: passa a mão na testa e anda devagar.
+static var _wet_mat: ShaderMaterial
+var _wet_on := false
+
+
+## Roupa molhada na chuva (só lá fora; qualidade média ou alta).
+func _update_wet_look(wt: WorldTime) -> void:
+	var on := not indoor and wt.wetness > 0.08 and GameSettings.quality >= 1 and Biomes.desert(global_position) < 0.4
+	if on == _wet_on:
+		return
+	_wet_on = on
+	if _wet_mat == null:
+		_wet_mat = ShaderMaterial.new()
+		_wet_mat.shader = preload("res://shaders/npc_wet.gdshader")
+	for g in _visual.find_children("*", "MeshInstance3D", true, false):
+		var mi := g as MeshInstance3D
+		if mi.name == "Eyes" or not mi.visible:
+			continue
+		mi.material_overlay = _wet_mat if on else null
+		mi.set_instance_shader_parameter(&"cloth", 0.0 if mi.name == "Body" else (0.5 if String(mi.name).begins_with("Hair") else 1.0))
+
+
+func _react_to_weather() -> void:
+	var wt := WorldTime.instance
+	if wt == null:
+		return
+	_update_wet_look(wt)
+	if indoor or role in [Role.GUARD, Role.ESCORT, Role.SHOPKEEPER] or duel != null:
+		return
+	var raining := wt.rain > 0.35 and Biomes.desert(global_position) < 0.4
+	var outdoor_kid := role in [Role.WANDER, Role.CHILD, Role.WORKER]
+	if raining and outdoor_kid and job not in ["smith", "patron", "waiter", "bard", "innkeeper"] and not _going_home:
+		if _anim.current_pose() != &"":
+			_set_job_pose(&"")
+		_anim.set_carry_pose(&"shield_head")
+		_go_home()
+		return
+	if not raining and _anim.is_holding() == false and _job_pose == &"" and job != "porter":
+		_anim.set_carry_pose(&"")
+	_weather_t -= 0.5
+	if _weather_t > 0.0:
+		return
+	_weather_t = randf_range(20.0, 40.0)
+	var temp := wt.temperature_at(global_position)
+	if temp < 7.0 and role == Role.WANDER and _warm_t <= 0.0:
+		var best := INF
+		for f in get_tree().get_nodes_in_group("warm_spots"):
+			var d := (f as Node3D).global_position.distance_to(global_position)
+			if d < best and d < 45.0:
+				best = d
+				_warm_spot = (f as Node3D).global_position
+		if best < INF:
+			_warm_t = randf_range(25.0, 45.0)
+		elif not _in_pose():
+			_anim.play_use(&"rub_hands")
+	elif temp > 30.0 and role in [Role.WANDER, Role.WORKER] and randf() < 0.6 and not _in_pose():
+		_anim.play_use(&"wipe_face")
+
+
+func _rain_stop() -> bool:
+	var wt := WorldTime.instance
+	return wt != null and wt.rain > 0.35 and job not in ["smith", "bard", "waiter", "patron", "innkeeper", "cook"] \
+		and not indoor and Biomes.desert(global_position) < 0.4
+
+
+func _warm_up(delta: float) -> Vector3:
+	_warm_t -= delta
+	var to := _warm_spot - global_position
+	to.y = 0.0
+	if _warm_t <= 0.0:
+		_set_job_pose(&"")
+		return Vector3.ZERO
+	if to.length() > 2.2:
+		_stuck_check(delta)
+		return to.normalized()
+	_turn_to(to, delta, 3.0)
+	_set_job_pose(&"warm_hands")
+	return Vector3.ZERO

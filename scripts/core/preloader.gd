@@ -31,6 +31,12 @@ var warmed := false
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	# gerando as cenas (tools/build_scenes): carregar em paralelo os mesmos modelos que o gerador
+	# abre na hora pode travar os dois (o carregador espera o outro); ali não precisa aquecer nada
+	for a in OS.get_cmdline_args():
+		if a.contains("tools/build_scenes"):
+			set_process(false)
+			return
 	var paths: Array[String] = []
 	paths.append_array(SCENES)
 	for f in DirAccess.get_files_at(AUDIO_DIR):

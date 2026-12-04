@@ -321,6 +321,69 @@ O jogo virou fantasia medieval: sem carro, sem pistola e sem zumbis. Tudo o que 
 - Tudo leve para o celular: a água não lê a tela nem a profundidade (a profundidade vem da
   malha), até 16 ondas ao mesmo tempo (8 no gráfico Baixo), partículas curtas.
 
+## Ajustes de 03/12 — mundo vivo: taverna com garçom, hospedaria, corpo e clima, rotinas
+Conferido com `tools/life_shots.tscn` (sentar, beber, comer, levantar, deitar, levantar da cama,
+com o mesmo código do jogo) e testes automáticos de ponta a ponta (garçom, pedido, quarto).
+- **Animações novas** (geradas por código em `tools/character/life_anims.py`, mesma geometria do
+  jogo): puxar a cadeira, dar o passo e sentar; chegar para a frente; sentado parado, recostado,
+  conversando, jogando cartas, dormindo debruçado; beber (a mão PEGA a caneca da mesa, bebe e
+  devolve no lugar) e comer de colher (mastigando); limpar a boca; levantar empurrando a cadeira
+  de volta; sentar na beira da cama, subir as pernas e deitar; dormindo; levantar da cama;
+  garçom anotando o pedido, servindo da jarra, carregando bandeja, pondo os pratos na mesa,
+  passando pano; varrer, mexer panela, esquentar as mãos no fogo, esfregar as mãos de frio,
+  limpar o suor/chuva da testa, sacudir a água, mãos nos joelhos depois de correr, acenar,
+  gesticular conversando, brindar, rir, susto, tristeza, tocar alaúde, pendurar roupa, carregar
+  caixa, proteger a cabeça da chuva. Nenhuma interação teletransporta: a animação começa e
+  termina exatamente onde o personagem está em pé.
+- **Taverna e hospedaria** (dois andares): salão com 3 mesas e 12 cadeiras de verdade, balcão,
+  prateleiras, barris com torneira, cozinha com caldeirão fumegando, lareira, tapetes,
+  tapeçarias, velas que queimam; escada para o andar de cima com corredor e 3 quartos.
+  **Garçom** (`TavernService`): percebe quem senta, vai até a mesa, anota, mostra o cardápio
+  (cerveja, hidromel, ensopado, torta, pão, queijo, água), cobra, vai ao fogão/balcão, enche a
+  caneca, traz na bandeja e põe na mesa; depois recolhe a louça e limpa a mesa; varre de manhã e
+  conversa com o taverneiro. **Fregueses** chegam no horário deles, puxam a cadeira, conversam,
+  jogam cartas, bebem o que foi servido, riem, brindam, alguns dormem debruçados de madrugada e
+  vão embora. Mais gente à noite. Menestrel com alaúde.
+  **Hospedaria** (`InnService`): o hospedeiro aluga quarto simples (6), comum (12) ou suíte (25);
+  dá a chave, a porta do quarto destranca, sobe a escada, deita na cama, escolhe quanto dormir
+  (1, 3, 6 horas ou até de manhã) e levanta. Qualidade da cama muda a recuperação. Vale até o
+  meio-dia. Quartos com móveis diferentes por nível (palha e banquinho; cama, mesa, cadeira, baú;
+  dossel, lareira, armário, escrivaninha).
+- **Casas de família com interior**: porta que abre, lareira com panela, mesa com 2 cadeiras,
+  2 camas, prateleiras, baú. A família volta para casa às 19h, um cozinha, os dois jantam sentados
+  à mesa (comida de verdade), às 21h vão dormir nas camas (roncam) e às 6h levantam e saem.
+- **Corpo e clima** (`BodyCondition`): suor correndo no calor (manchas nas costas, peito e
+  axilas, brilho na pele, gotinhas na testa), roupa encharcando de cima para baixo na chuva
+  (gotas escorrendo, cabelo molhado), linha d'água no rio, seca devagar no abrigo e rápido perto
+  do fogo; poeira nas pernas no deserto; neve nos ombros; respiração visível no frio; esfrega as
+  mãos, esquenta as mãos perto do fogo, sacode a água ao sair da chuva, passa a mão na testa;
+  cansado depois de correr: mãos nos joelhos. Temperatura por hora, altitude, deserto e clima;
+  roupas aquecem (gibão, couro, cota, **capa de lã** nova). Frio recupera menos fôlego e machuca
+  no extremo; calor dá mais sede.
+- **Tecido e movimento secundário**: capa de lã com física de verdade (malha com molas, presa nos
+  ombros, colide com costas, quadril e pernas, vento com rajadas, mais pesada molhada); bolsinha
+  no cinto balançando com mola; cabelo comprido dos moradores balança com o vento; roupa no varal
+  ondula com o vento.
+- **Moradores**: nome, casa (porta) fixa, amigos (se cumprimentam com aceno e param para
+  conversar, às vezes riem), compras na feira (conversa, paga, sai com a sacola), vendedor fecha
+  a banca com lona no fim da tarde e abre de manhã, chuva forte: vão para casa com o pano na
+  cabeça e saem pelas portas quando para; frio: vão para a fogueira esquentar as mãos; calor:
+  limpam a testa; carregador anda com a caixa nos braços e mais devagar; quem varre a frente de
+  casa de manhã, lavadeira no varal, carpinteiro consertando uma casa; reputação por vila
+  (contratos cumpridos = mais simpatia; machucar morador = hostilidade e susto em quem viu).
+- **Detalhes**: fumaça nas chaminés (um emissor por vila), cachorros na vila (farejam, descansam,
+  seguem o jogador, latem para quem corre e à noite), vaga-lumes ao anoitecer e mosquitinhos de
+  dia, velas diminuindo ao longo da noite e trocadas de manhã, vapor das panelas, cadeira
+  arrastando, moedas, servir bebida, caneca e prato na mesa, ronco, risadas e brindes (sons
+  novos, gerados por síntese em `tools/audio/make_life_sounds.py`).
+- **Desempenho**: moradores com 3 níveis de detalhe (perto tudo; médio sem IK e sem olhar; longe
+  animação a meia taxa; mais longe dormindo), capa sem física longe da câmera, velas só atualizam
+  perto, fumaça/insetos em um emissor só, interiores com distância de visibilidade, malhas de
+  objetos compartilhadas.
+- **Ainda não feito**: gatos (não há modelo de felino), castelo/igreja/lojas/armazém com interior
+  (só a taverna-hospedaria e as casas de família), animação facial além do queixo (não há ossos
+  de sobrancelha), mancar de ferido, guarda-chuva (anacrônico; usam o pano na cabeça).
+
 ## Ajustes de 02/12 — pernas, braços, caminhada e luz ao olhar para baixo
 Conferido com renders de lado/de frente de cada fase do passo (`tools/anim_shots.tscn`, com e sem
 IK) e medindo o brilho com a câmera real do jogo (`tools/light_probe.tscn`).

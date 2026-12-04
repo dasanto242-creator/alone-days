@@ -39,6 +39,13 @@ var stamina := MAX
 var is_exhausted := false
 var is_dead := false
 
+## Ambiente e corpo (BodyCondition): frio recupera menos fôlego, calor/suor dá mais sede.
+var env_stamina_mult := 1.0
+var env_water_mult := 1.0
+var env_harm_per_sec := 0.0
+## Sentado ou deitado descansando: fôlego volta mais rápido e a vida também.
+var resting := false
+
 var _since_stamina_use := 99.0
 var _emit_timer := 0.0
 
@@ -50,19 +57,19 @@ func tick(delta: float, exertion: int) -> void:
 		return
 	var mult: float = EXERTION_MULT.get(exertion, 1.0)
 	food = maxf(food - MAX / (food_minutes * 60.0) * mult * delta, 0.0)
-	water = maxf(water - MAX / (water_minutes * 60.0) * mult * delta, 0.0)
+	water = maxf(water - MAX / (water_minutes * 60.0) * mult * env_water_mult * delta, 0.0)
 
 	# Stamina
 	_since_stamina_use += delta
 	if exertion == Exertion.SPRINT:
 		spend_stamina(sprint_cost_per_sec * delta)
 	elif _since_stamina_use >= regen_delay and stamina < MAX:
-		stamina = minf(stamina + regen_per_sec * stamina_regen_factor() * delta, MAX)
+		stamina = minf(stamina + regen_per_sec * stamina_regen_factor() * env_stamina_mult * (1.8 if resting else 1.0) * delta, MAX)
 	if is_exhausted and stamina >= exhausted_recover_at:
 		is_exhausted = false
 
 	# Vida
-	var harm := 0.0
+	var harm := env_harm_per_sec * delta
 	if food <= 0.0:
 		harm += starving_damage_per_sec * delta
 	if water <= 0.0:
@@ -70,7 +77,7 @@ func tick(delta: float, exertion: int) -> void:
 	if harm > 0.0:
 		apply_damage(harm, false)
 	elif health < MAX:
-		health = minf(health + regen_health_per_sec * health_regen_factor() * delta, MAX)
+		health = minf(health + regen_health_per_sec * maxf(health_regen_factor(), 0.35 if resting else 0.0) * (2.0 if resting else 1.0) * delta, MAX)
 
 	# Avisa a HUD 4x por segundo (evita trabalho desnecessário todo quadro)
 	_emit_timer += delta
@@ -116,6 +123,25 @@ func apply_damage(amount: float, notify := true) -> void:
 		is_dead = true
 		stats_changed.emit()
 		died.emit()
+
+
+## Parte de um item (um gole de um copo de 3 goles, uma colherada).
+func consume_part(item: ItemData, fraction: float) -> void:
+	health = minf(health + item.restore_health * fraction, MAX)
+	food = minf(food + item.restore_food * fraction, MAX)
+	water = minf(water + item.restore_water * fraction, MAX)
+	stamina = minf(stamina + item.restore_stamina * fraction, MAX)
+	stats_changed.emit()
+
+
+## Horas de sono: fôlego cheio, vida conforme a qualidade da cama; fome e sede caem.
+func sleep_hours(hours: float, quality: float) -> void:
+	stamina = MAX
+	is_exhausted = false
+	health = minf(health + hours * (4.0 + 6.0 * quality), MAX)
+	food = maxf(food - hours * 2.2, 5.0)
+	water = maxf(water - hours * 3.0, 5.0)
+	stats_changed.emit()
 
 
 ## Aplica o efeito de comer/beber/usar um item.

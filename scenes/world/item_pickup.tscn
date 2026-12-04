@@ -2,5 +2,5 @@
 
 [ext_resource type="Script" path="res://scripts/world/item_pickup.gd" id="1_ofb8q"]
 
-[node name="ItemPickup" type="RigidBody3D" unique_id=903683637]
+[node name="ItemPickup" type="RigidBody3D" unique_id=594667531]
 script = ExtResource("1_ofb8q")

@@ -31,7 +31,10 @@
 [ext_resource type="Resource" path="res://data/items/bread.tres" id="15_ttdcb"]
 [ext_resource type="Resource" path="res://data/items/wheat.tres" id="16_fys7l"]
 [ext_resource type="Resource" path="res://data/items/stolen_goods.tres" id="17_uutni"]
+[ext_resource type="Resource" path="res://data/items/cloak.tres" id="25_xyigr"]
+[ext_resource type="Resource" path="res://data/items/ale.tres" id="26_lo4un"]
+[ext_resource type="Resource" path="res://data/items/room_key.tres" id="27_5ctb0"]
 
 [resource]
 script = ExtResource("9_i8i6x")
-items = Array[ExtResource("1_bkwa7")]([ExtResource("2_r17ad"), ExtResource("3_6tph3"), ExtResource("4_pmq3d"), ExtResource("5_ttyvi"), ExtResource("6_lvo0k"), ExtResource("7_va3tm"), ExtResource("8_ax1al"), ExtResource("9_qe8bi"), ExtResource("10_26dxx"), ExtResource("11_7evwh"), ExtResource("12_lfxil"), ExtResource("13_ttdcb"), ExtResource("14_fys7l"), ExtResource("15_ttdcb"), ExtResource("16_fys7l"), ExtResource("17_uutni"), ExtResource("10_cyypw"), ExtResource("11_jnova"), ExtResource("12_83oxo"), ExtResource("13_26dxx"), ExtResource("14_7evwh"), ExtResource("15_lfxil"), ExtResource("8_f0gi7"), ExtResource("9_ttyvi"), ExtResource("10_lvo0k"), ExtResource("11_va3tm"), ExtResource("12_f0gi7"), ExtResource("11_lvo0k"), ExtResource("12_va3tm")])
+items = Array[ExtResource("1_bkwa7")]([ExtResource("2_r17ad"), ExtResource("3_6tph3"), ExtResource("4_pmq3d"), ExtResource("5_ttyvi"), ExtResource("6_lvo0k"), ExtResource("7_va3tm"), ExtResource("8_ax1al"), ExtResource("9_qe8bi"), ExtResource("10_26dxx"), ExtResource("11_7evwh"), ExtResource("12_lfxil"), ExtResource("13_ttdcb"), ExtResource("14_fys7l"), ExtResource("15_ttdcb"), ExtResource("16_fys7l"), ExtResource("17_uutni"), ExtResource("10_cyypw"), ExtResource("11_jnova"), ExtResource("12_83oxo"), ExtResource("13_26dxx"), ExtResource("14_7evwh"), ExtResource("15_lfxil"), ExtResource("8_f0gi7"), ExtResource("25_xyigr"), ExtResource("26_lo4un"), ExtResource("27_5ctb0"), ExtResource("9_ttyvi"), ExtResource("10_lvo0k"), ExtResource("11_va3tm"), ExtResource("12_f0gi7"), ExtResource("11_lvo0k"), ExtResource("12_va3tm")])

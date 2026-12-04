@@ -47,6 +47,7 @@ static var _cache := {}
 
 
 func _ready() -> void:
+	add_to_group("warm_spots")
 	add_to_group("campfires")
 	collision_layer = 1 | 4   # mundo + interativo (aparece no botão de interação)
 	collision_mask = 0

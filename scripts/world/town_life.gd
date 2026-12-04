@@ -34,6 +34,7 @@ func _process(delta: float) -> void:
 		return
 	_tick = 2.0
 	_town = _nearest_town()
+	_update_dogs()
 	var wt := WorldTime.instance
 	var h := wt.hour if wt else 12.0
 	var day := wt.day if wt else 1
@@ -84,6 +85,32 @@ func _still_on(kind: String, h: float, ev: Dictionary) -> bool:
 			return float(ev.get("fire", 0.0)) > 0.0 and Time.get_ticks_msec() < int(ev.until)
 		_:
 			return Time.get_ticks_msec() < int(ev.until)
+
+
+## Cachorros da vila (2 na vila, 3 na cidade): aparecem quando o jogador chega, somem quando sai.
+var _dogs: Array = []
+var _dogs_town: Settlement
+
+
+func _update_dogs() -> void:
+	if _town != _dogs_town:
+		for dg in _dogs:
+			if is_instance_valid(dg):
+				dg.queue_free()
+		_dogs.clear()
+		_dogs_town = _town
+		if _town == null or _town.kind == "hamlet" and randf() < 0.5:
+			return
+		var n := 3 if _town.kind == "city" else 2
+		for k in n:
+			var dg := TownDog.new()
+			dg.name = "Dog%d" % k
+			dg.coat = hash(_town.place_name) + k
+			var at := _town.global_position + Vector3.FORWARD.rotated(Vector3.UP, k * 2.1 + 0.5) * (6.0 + k * 3.0)
+			dg.home = _ground(at)
+			add_child(dg)
+			dg.global_position = dg.home + Vector3.UP * 0.1
+			_dogs.append(dg)
 
 
 func _nearest_town() -> Settlement:
@@ -162,6 +189,7 @@ func _festa() -> void:
 func _bonfire(at: Vector3, size: float) -> Node3D:
 	var l := Node3D.new()
 	l.name = "Bonfire"
+	l.add_to_group("warm_spots")
 	add_child(l)
 	l.global_position = at
 	var logs := MeshInstance3D.new()

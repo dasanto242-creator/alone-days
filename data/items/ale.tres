@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/ale.svg" id="1_krjtx"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_ixr56"]
+
+[resource]
+script = ExtResource("2_ixr56")
+id = &"ale"
+display_name = "Cerveja"
+description = "Caneca de cerveja escura da taverna, com espuma. Refresca e anima."
+icon = ExtResource("1_krjtx")
+category = 1
+weight = 0.6
+max_stack = 3
+price = 3
+use_verb = "Beber"
+restore_food = 4.0
+restore_water = 28.0
+restore_stamina = 20.0
+world_shape = 1
+world_size = Vector3(0.09, 0.12, 0.09)
+world_color = Color(0.55, 0.34, 0.1, 1)

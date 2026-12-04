@@ -3,20 +3,20 @@
 [ext_resource type="Script" path="res://scripts/ai/animal.gd" id="1_7xr0l"]
 [ext_resource type="PackedScene" path="res://assets/models/deer/deer.glb" id="2_hqeim"]
 
-[sub_resource type="BoxShape3D" id="BoxShape3D_7xr0l"]
+[sub_resource type="BoxShape3D" id="BoxShape3D_relq7"]
 size = Vector3(0.45, 1.3, 1.4)
 
-[node name="Deer" type="CharacterBody3D" unique_id=422749902]
+[node name="Deer" type="CharacterBody3D" unique_id=251134866]
 collision_layer = 16
 floor_snap_length = 0.4
 script = ExtResource("1_7xr0l")
 max_health = 55.0
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=414993725]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=425761027]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.65, 0)
-shape = SubResource("BoxShape3D_7xr0l")
+shape = SubResource("BoxShape3D_relq7")
 
-[node name="Visual" type="Node3D" parent="." unique_id=1804160173]
+[node name="Visual" type="Node3D" parent="." unique_id=884844939]
 
 [node name="Model" parent="Visual" unique_id=2046338770 instance=ExtResource("2_hqeim")]
 transform = Transform3D(0.5, 0, 0, 0, 0.64, 0, 0, 0, 0.62, 0, 0, 0)

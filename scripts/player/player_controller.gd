@@ -106,6 +106,14 @@ func _ready() -> void:
 	_animator.show_equipment(inventory)
 	stats.died.connect(_on_died)
 	combat = get_node_or_null("Combat") as MeleeCombat
+	collision_mask |= 128   # esbarra em cadeiras e móveis soltos
+	body = BodyCondition.new()
+	body.name = "BodyCondition"
+	add_child(body)
+	# bolsinha no cinto, balançando com o movimento (mola)
+	var sk := _animator.find_children("*", "Skeleton3D", true, false)
+	if not sk.is_empty():
+		SpringProp.attach(_animator, sk[0] as Skeleton3D, "pelvis.R", Vector3(0.17, -0.06, -0.03), Props.make("pouch"))
 	if not camera_rig_path.is_empty():
 		_camera_rig = get_node(camera_rig_path) as CameraRig
 		_camera_rig.set_target(self)
@@ -145,6 +153,12 @@ func _physics_process(delta: float) -> void:
 
 func _physics_process_impl(delta: float) -> void:
 	_update_combat_ready(delta)
+	if _rest_stage != "":
+		_rest_process(delta)
+		return
+	if _restore_mask_from != Vector3.INF and global_position.distance_to(_restore_mask_from) > 0.6:
+		_restore_mask_from = Vector3.INF
+		collision_mask |= 128
 	if horse != null:
 		_horse_process(delta)
 		return
@@ -1089,6 +1103,8 @@ func _update_interaction_focus() -> void:
 
 
 func _on_died() -> void:
+	if _rest_stage != "":
+		_end_rest()
 	_set_sprinting(false)
 	set_physics_process(false)
 	velocity = Vector3.ZERO
@@ -1219,3 +1235,262 @@ func _spawn_dropped(stack: ItemStack) -> void:
 	var d := stack.data()
 	if d:
 		Events.notify.emit("Largou %s" % d.display_name)
+
+
+# ---------------------------------------------------------------- sentar à mesa e deitar na cama
+## O personagem ANDA até o lado da cadeira/cama, vira e só então começa a animação (que puxa a
+## cadeira, senta e chega para a frente; ou senta na beirada da cama e deita). Nada de
+## teletransporte: a animação começa e termina exatamente onde ele está em pé.
+
+var body: BodyCondition
+var seat: Seat = null
+var bed: Bed = null
+var _rest_stage := ""
+var _rest_t := 0.0
+var _rest_target := Transform3D()
+var _rest_timeout := 0.0
+var _rest_push := 0.0
+var _tavern: TavernService
+var _resting_pose := false
+var _restore_mask_from := Vector3.INF
+var _panel_sig := ""
+
+
+func is_resting() -> bool:
+	return _rest_stage != ""
+
+
+func sit_at(s: Seat) -> void:
+	if _rest_stage != "" or _busy > 0.0 or horse != null or dragon != null or stats.is_dead:
+		return
+	seat = s
+	s.reserved_by = self
+	_begin_rest(s.anchor_transform(), "approach_seat")
+	_tavern = TavernService.nearest(get_tree(), s.global_position, 25.0)
+
+
+func lie_in_bed(b: Bed) -> void:
+	if _rest_stage != "" or _busy > 0.0 or horse != null or dragon != null or stats.is_dead:
+		return
+	bed = b
+	b.occupant = self
+	_begin_rest(b.anchor_transform(), "approach_bed")
+
+
+func _begin_rest(target: Transform3D, stage: String) -> void:
+	_lower_weapon()
+	_set_sprinting(false)
+	if is_crouching:
+		_set_crouching(false)
+	if held != null:
+		store_held()
+	_rest_target = target
+	_rest_stage = stage
+	_rest_timeout = 7.0
+	collision_mask &= ~128   # cadeiras soltas não travam o caminho até o lugar
+	Events.interaction_target_changed.emit("", "")
+	Events.interaction_alt_changed.emit("")
+
+
+func _rest_process(delta: float) -> void:
+	var yaw_target := atan2(-(-_rest_target.basis.z).x, -(-_rest_target.basis.z).z)
+	match _rest_stage:
+		"approach_seat", "approach_bed":
+			var to := _rest_target.origin - global_position
+			to.y = 0.0
+			var dist := to.length()
+			_rest_timeout -= delta
+			if _rest_timeout <= 0.0 or Input.get_vector("move_left", "move_right", "move_forward", "move_back").length() > 0.6:
+				if _rest_timeout <= 0.0:
+					Events.notify.emit("Não deu para chegar")
+				_end_rest()
+				return
+			var face := yaw_target
+			if dist > 0.05:
+				var spd := clampf(dist / 0.45, 0.25, 1.0) * walk_speed * 1.1
+				var hv := to.normalized() * minf(spd, dist / maxf(delta, 0.001))
+				velocity.x = hv.x
+				velocity.z = hv.z
+				velocity.y = -1.0 if is_on_floor() else velocity.y - _gravity * delta
+				move_and_slide()
+				# longe: olha para onde anda; perto: já vai virando para a mesa/cama
+				var k := clampf((dist - 0.25) / 0.6, 0.0, 1.0)
+				face = lerp_angle(yaw_target, atan2(-to.x, -to.z), k)
+			else:
+				velocity = Vector3.ZERO
+			_visual.rotation.y = lerp_angle(_visual.rotation.y, face, 1.0 - exp(-9.0 * delta))
+			_animator.update_pose(Vector2(velocity.x, velocity.z).length(), sprint_speed, true, false, delta)
+			if dist <= 0.05 and absf(wrapf(_visual.rotation.y - yaw_target, -PI, PI)) < 0.06:
+				global_position = Vector3(_rest_target.origin.x, global_position.y, _rest_target.origin.z)
+				_visual.rotation.y = yaw_target
+				velocity = Vector3.ZERO
+				if _rest_stage == "approach_seat":
+					_rest_stage = "sit"
+					_rest_t = _animator.play_use(&"sit_down")
+					_animator.set_pose(&"sit_idle")
+					seat.begin_sit(self)
+				else:
+					_rest_stage = "lie"
+					_rest_t = _animator.play_use(&"lie_down")
+					_animator.set_pose(&"lie_idle")
+				stats.resting = true
+		"sit", "lie":
+			_rest_t -= delta
+			_animator.update_pose(0.0, sprint_speed, true, false, delta)
+			if _rest_t <= 0.0:
+				_rest_stage = "seated" if _rest_stage == "sit" else "lying"
+				if _rest_stage == "seated" and _tavern and not seat.has_drink() and not seat.has_food():
+					_tavern.customer_seated(seat, self)
+				_show_rest_panel()
+		"seated", "lying":
+			_animator.update_pose(0.0, sprint_speed, true, false, delta)
+			stats.tick(delta, SurvivalStats.Exertion.IDLE)
+			# chegou comida/bebida (ou acabou): atualiza os botões (sem mexer no cardápio aberto)
+			if _rest_stage == "seated" and seat:
+				var sig := "%s|%s|%s|%s" % [seat.has_drink(), seat.has_food(),
+					seat.cup.get_meta("portions", 0) if seat.cup else 0, _tavern.busy_with(seat) if _tavern else false]
+				if sig != _panel_sig and not _animator.is_using() and not ChoicePanel.is_modal():
+					_panel_sig = sig
+					_show_rest_panel()
+			var mv := Input.get_vector("move_left", "move_right", "move_forward", "move_back").length()
+			_rest_push = _rest_push + delta if mv > 0.6 else 0.0
+			if _rest_push > 0.35 and not _animator.is_using():
+				_stand()
+			elif Input.is_action_just_pressed("interact_alt") and not _animator.is_using():
+				_stand()
+			elif Input.is_action_just_pressed("interact") and not _animator.is_using() and _rest_stage == "seated":
+				if seat.has_drink():
+					_rest_drink()
+				elif seat.has_food():
+					_rest_eat()
+		"stand", "getup":
+			_rest_t -= delta
+			_animator.update_pose(0.0, sprint_speed, true, false, delta)
+			if _rest_t <= 0.0:
+				_end_rest()
+	RenderingServer.global_shader_parameter_set(&"player_pos", global_position)
+
+
+func _stand() -> void:
+	ChoicePanel.close()
+	if _rest_stage == "seated":
+		_rest_stage = "stand"
+		_rest_t = _animator.play_use(&"stand_up")
+		_animator.set_pose(&"")
+		seat.begin_stand()
+	elif _rest_stage == "lying":
+		_rest_stage = "getup"
+		_rest_t = _animator.play_use(&"get_up")
+		_animator.set_pose(&"")
+	stats.resting = false
+
+
+func _end_rest() -> void:
+	ChoicePanel.close()
+	if seat and is_instance_valid(seat):
+		if seat.occupant == self and _rest_stage in ["sit", "seated"]:
+			seat.begin_stand()
+		if seat.reserved_by == self and seat.occupant != self:
+			seat.reserved_by = null
+	if bed and is_instance_valid(bed) and bed.occupant == self:
+		bed.occupant = null
+	_animator.set_pose(&"")
+	_animator.set_tool(&"")
+	seat = null
+	bed = null
+	_rest_stage = ""
+	stats.resting = false
+	_restore_mask_from = global_position   # volta a esbarrar nos móveis depois de se afastar
+	_last_prompt = ""
+
+
+func _show_rest_panel() -> void:
+	var opts: Array = []
+	if _rest_stage == "seated":
+		if seat.has_drink():
+			var d := Items.get_item(seat.cup.get_meta("item_id"))
+			opts.append({"text": "Beber %s (%d/%d)" % [d.display_name.to_lower() if d else "", int(seat.cup.get_meta("portions")),
+				seat.portions_total(true)], "cb": _rest_drink})
+		if seat.has_food():
+			var f := Items.get_item(seat.plate.get_meta("item_id"))
+			opts.append({"text": "Comer %s (%d/%d)" % [f.display_name.to_lower() if f else "", int(seat.plate.get_meta("portions")),
+				seat.portions_total(false)], "cb": _rest_eat})
+		if _tavern and not _tavern.busy_with(seat):
+			opts.append({"text": "Chamar o garçom", "cb": func() -> void:
+				if _tavern.call_waiter(seat, self):
+					Events.notify.emit("Você acena para o garçom.")
+					_animator.play_action(&"wave")
+				_show_rest_panel()})
+		opts.append({"text": "Sentar direito" if _resting_pose else "Recostar e descansar", "cb": func() -> void:
+			_resting_pose = not _resting_pose
+			_animator.set_pose(&"sit_rest" if _resting_pose else &"sit_idle")
+			_show_rest_panel()})
+		opts.append({"text": "Limpar a boca", "cb": func() -> void:
+			if not _animator.is_using():
+				_animator.set_pose(&"sit_idle")
+				_resting_pose = false
+				_animator.play_use(&"sit_wipe_mouth")
+			_show_rest_panel()})
+		opts.append({"text": "Levantar", "cb": _stand})
+		ChoicePanel.show_choices("", opts, false)
+	elif _rest_stage == "lying":
+		var wt := WorldTime.instance
+		for hrs in [1, 3, 6]:
+			opts.append({"text": "Dormir %d hora%s" % [hrs, "" if hrs == 1 else "s"], "cb": _sleep.bind(float(hrs))})
+		if wt:
+			var to_morning := fmod(7.0 - wt.hour + 24.0, 24.0)
+			if to_morning > 1.5:
+				opts.append({"text": "Dormir até de manhã", "cb": _sleep.bind(to_morning)})
+		opts.append({"text": "Levantar", "cb": _stand})
+		ChoicePanel.show_choices("", opts, false)
+
+
+func _rest_drink() -> void:
+	if _animator.is_using() or not seat.has_drink():
+		_show_rest_panel()
+		return
+	_animator.set_pose(&"sit_idle")
+	_resting_pose = false
+	seat.drink_sequence(_animator, func(item: ItemData) -> void:
+		stats.consume_part(item, 1.0 / seat.portions_total(true))
+		Events.notify.emit("Um gole de %s" % item.display_name.to_lower())
+		if body:
+			body.on_drink(item)
+		_show_rest_panel())
+	ChoicePanel.close()
+
+
+func _rest_eat() -> void:
+	if _animator.is_using() or not seat.has_food():
+		_show_rest_panel()
+		return
+	_animator.set_pose(&"sit_idle")
+	_resting_pose = false
+	seat.eat_sequence(_animator, func(item: ItemData) -> void:
+		stats.consume_part(item, 0.5 / seat.portions_total(false))
+		Events.notify.emit("Comendo %s" % item.display_name.to_lower())
+		_show_rest_panel())
+	ChoicePanel.close()
+	get_tree().create_timer(3.4, false).timeout.connect(func() -> void:
+		if _rest_stage == "seated":
+			_show_rest_panel())
+
+
+## Dorme N horas: a tela escurece, o relógio anda, o corpo descansa conforme a cama.
+func _sleep(hours: float) -> void:
+	if _rest_stage != "lying":
+		return
+	var q := bed.quality() if bed else 0.5
+	ChoicePanel.fade_through(func() -> void:
+		var wt := WorldTime.instance
+		if wt:
+			wt.hour += hours
+			while wt.hour >= 24.0:
+				wt.hour -= 24.0
+				wt.day += 1
+		stats.sleep_hours(hours, q)
+		if body:
+			body.after_sleep()
+		Events.notify.emit("Você dormiu %d hora%s. %s" % [int(round(hours)), "" if int(round(hours)) == 1 else "s",
+			["Acordou com as costas doendo.", "Descansou bem.", "Que noite! Acordou renovado."][clampi(int(q * 2.99), 0, 2)]])
+		_show_rest_panel(), 1.0)

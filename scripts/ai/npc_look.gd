@@ -120,11 +120,31 @@ static func apply(model: Node, look_seed: int, region: String, child := false, g
 				mi.visible = on
 				if on:
 					_tint(mi, hair_c if String(mi.name) in ["HairShort", "HairLong"] else hair_c.darkened(0.08))
+					if String(mi.name) == "HairLong":
+						_sway_hair(mi, rng.randf() * TAU)
 			"Scar":
 				mi.visible = scar
 			"Beanie":
 				mi.visible = cap
 	return me
+
+
+## Cabelo comprido com balanço (vento e movimento): troca o material por um que mexe os fios
+## abaixo das orelhas, mantendo a cor/textura do original.
+static func _sway_hair(mi: MeshInstance3D, phase: float) -> void:
+	for s in mi.mesh.get_surface_count():
+		var m := mi.get_active_material(s) as StandardMaterial3D
+		if m == null:
+			continue
+		var sm := ShaderMaterial.new()
+		sm.shader = preload("res://shaders/hair_sway.gdshader")
+		sm.set_shader_parameter(&"albedo_color", m.albedo_color)
+		if m.albedo_texture:
+			sm.set_shader_parameter(&"albedo_tex", m.albedo_texture)
+			sm.set_shader_parameter(&"use_tex", true)
+		sm.set_shader_parameter(&"roughness", m.roughness)
+		sm.set_shader_parameter(&"phase", phase)
+		mi.set_surface_override_material(s, sm)
 
 
 static func _pick(rng: RandomNumberGenerator, table: Dictionary) -> String:

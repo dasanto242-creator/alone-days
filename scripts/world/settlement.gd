@@ -27,6 +27,7 @@ var _pending := {}           # índice -> true (na fila do Spawner)
 var _pts := PackedVector3Array()
 var _near := false
 var _came_out := false       # amanheceu com o jogador perto: moradores saem pelas portas
+var _rain_was := false
 
 
 func _ready() -> void:
@@ -82,6 +83,11 @@ func _process_impl(delta: float) -> void:
 		_spawned_idx.clear()
 		_came_out = false
 	_was_day = day
+	# a chuva passou: quem se abrigou em casa sai de novo pelas portas
+	var raining := WorldTime.instance != null and WorldTime.instance.rain > 0.35 and Biomes.desert(global_position) < 0.4
+	if _rain_was and not raining:
+		_came_out = true
+	_rain_was = raining
 	var market_on := near and day and kind != "hamlet" and d < radius + 40.0
 	if market_on and not _market.playing:
 		_market.play()
@@ -104,14 +110,28 @@ func spawn_residents_x() -> void:
 		if _pending.has(i) or (_spawned_idx.has(i) and is_instance_valid(_spawned_idx[i])):
 			continue
 		var role: int = r.get("role", 0)
-		var night_ok: bool = role == 2 or bool(r.get("indoor", false))
+		var night_ok: bool = role == 2 or bool(r.get("indoor", false)) or r.has("home_life")
 		if not day and not night_ok:
+			continue
+		if not _in_hours(r):
+			continue
+		# chovendo: quem fica na rua (não guarda, não vendedor, não da taverna) fica em casa
+		if _rain_was and not r.get("indoor", false) and role in [0, 3, 4] and String(r.get("job", "")) not in ["smith", "cook"]:
 			continue
 		# cada morador nasce num quadro (fila com orçamento de tempo), os mais perto primeiro
 		var at := to_global(r["pos"] as Vector3)
 		var prio := player.global_position.distance_to(at) if player else 0.0
 		_pending[i] = true
 		Spawner.enqueue(_spawn_one.bind(i), prio)
+
+
+## Horário de quem não fica o dia todo (fregueses da taverna): [início, fim) em horas (fim > 24 = madrugada).
+func _in_hours(r: Dictionary) -> bool:
+	if not r.has("hours") or WorldTime.instance == null:
+		return true
+	var hr: Vector2 = r["hours"]
+	var h := WorldTime.instance.hour
+	return (h >= hr.x and h < hr.y) or (h + 24.0 >= hr.x and h + 24.0 < hr.y)
 
 
 func _spawn_one(i: int) -> void:
@@ -136,6 +156,11 @@ func _spawn_one(i: int) -> void:
 	v.set("settlement", self)
 	v.set("look_seed", hash(place_name) + i * 7919)
 	v.set("region_style", style)
+	v.set("resident_index", i)
+	if homes.size() > 0 and r.get("home", -1) is int and int(r.get("home", -1)) >= 0:
+		v.set("home_door", to_global(homes[int(r["home"]) % homes.size()]))
+	# amigos: vizinhos de casa e colegas de rua (índices fixos, os mesmos todo dia)
+	v.set("friends", [posmod(i + 1, residents.size()), posmod(i - 1, residents.size()), posmod(i * 7 + 3, residents.size())])
 	if r.get("stay", false):
 		v.set("wander_radius", 2.0)   # guarda de portão: fica no posto
 	else:
@@ -144,6 +169,11 @@ func _spawn_one(i: int) -> void:
 		v.set_meta("shop", get_node_or_null(r["shop"]))
 	if r.has("to"):
 		v.set_meta("route_b", to_global(r["to"] as Vector3))
+	if r.has("hours"):
+		v.set_meta("hours", r["hours"])
+	var hl: Node = get_node_or_null(r["home_life"]) if r.has("home_life") else null
+	if hl:
+		v.set_meta("home_life", hl)
 	add_child(v)
 	var pos: Vector3 = r["pos"]
 	# de manhã sai de casa: nasce na porta mais perto e anda até o posto
@@ -157,6 +187,9 @@ func _spawn_one(i: int) -> void:
 				spawn_at = h
 	(v as Node3D).position = spawn_at + Vector3.UP * 0.05
 	v.set("_home", to_global(pos))
+	# família que mora numa casa com interior: de noite já está lá dentro, dormindo
+	if hl and not _day_now():
+		hl.call_deferred("place_sleeping", v)
 	_spawned.append(v)
 	_spawned_idx[i] = v
 

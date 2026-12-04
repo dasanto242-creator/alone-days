@@ -5,7 +5,7 @@ extends Resource
 ## arquivo — nenhum código novo é necessário.
 
 enum Category { FOOD, DRINK, MEDICAL, BACKPACK, CLOTHING, TOOL, WEAPON, AMMO, MISC }
-enum Slot { NONE, BACK, BODY, MELEE, SIDEARM, SHIELD, RANGED }
+enum Slot { NONE, BACK, BODY, MELEE, SIDEARM, SHIELD, RANGED, CLOAK }
 enum WeaponKind { NONE, MELEE, PISTOL, BOW }
 enum WorldShape { BOX, CYLINDER, BAG }
 
@@ -42,6 +42,8 @@ const CATEGORY_NAMES := {
 @export var equip_slot: Slot = Slot.NONE
 ## Capacidade extra de carga (kg) enquanto equipado.
 @export var capacity_bonus := 0.0
+## Quanto esquenta no frio (0 a 1): gibão, couro, capa de lã...
+@export var warmth := 0.0
 
 @export_group("Arma")
 @export var weapon_kind: WeaponKind = WeaponKind.NONE

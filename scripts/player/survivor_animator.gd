@@ -33,20 +33,29 @@ const LOOPING: Array[StringName] = [&"idle", &"walk", &"run", &"sprint", &"crouc
 	&"run_right", &"crouch_walk_back", &"crouch_walk_left", &"crouch_walk_right", &"walk_aim", &"walk_aim_back",
 	&"walk_aim_left", &"walk_aim_right", &"fall", &"aim_pistol", &"drive", &"drive_left", &"drive_right",
 	&"ride", &"ride_left", &"ride_right", &"hold_sword", &"block", &"horse_ride", &"horse_trot", &"horse_canter",
-	&"horse_gallop", &"horse_ride_left", &"horse_ride_right", &"hold_bow", &"aim_bow", &"carry_sword"]
+	&"horse_gallop", &"horse_ride_left", &"horse_ride_right", &"hold_bow", &"aim_bow", &"carry_sword",
+	&"hold_tray", &"carry_crate", &"shield_head"]
+## Poses de corpo inteiro que ficam em laço (sentado, deitado, ofícios): camada "pose".
+const POSES: Array[StringName] = [&"sit_idle", &"sit_rest", &"sit_talk", &"sit_cards", &"sit_sleep", &"lie_idle",
+	&"wipe_table", &"sweep", &"stir_pot", &"warm_hands", &"sad_idle", &"play_lute", &"hang_laundry"]
+## Usos que acontecem sentado/deitado (o IK dos pés fica desligado: os pés não estão no chão firme)
+const POSE_USES: Array[StringName] = [&"sit_down", &"stand_up", &"sit_drink", &"sit_eat", &"sit_wipe_mouth",
+	&"lie_down", &"get_up"]
 const LANDS: Array[StringName] = [&"land", &"land_hard"]
 const AIR: Array[StringName] = [&"jump", &"jump_run", &"fall"]
 const HOLDS: Array[StringName] = [&"hold_melee", &"hold_pistol", &"hold_item", &"aim_pistol", &"hold_sword", &"block",
-	&"hold_bow", &"aim_bow"]
+	&"hold_bow", &"aim_bow", &"hold_tray", &"carry_crate", &"shield_head"]
 const ACTIONS: Array[StringName] = [&"attack_melee", &"fire_pistol", &"reload_pistol", &"fire_pistol_aim",
-	&"draw_sword", &"sheathe_sword", &"bow_draw", &"bow_fire", &"bow_lower"]
+	&"draw_sword", &"sheathe_sword", &"bow_draw", &"bow_fire", &"bow_lower", &"wave", &"talk_gesture", &"cheer"]
 ## Usos que começam/terminam com o corpo teletransportado (assento da montaria): sem mistura.
 const SNAP_USES: Array[StringName] = [&"mount_dragon", &"dismount_dragon", &"horse_mount", &"horse_dismount"]
 ## Corpo inteiro, rápidos (entram em 0,05 s): golpes, defesa, esquiva e reações.
 const COMBAT: Array[StringName] = [&"sw_atk1", &"sw_atk2", &"sw_atk3", &"sw_atk4", &"sw_heavy", &"sw_riposte",
 	&"sw_parry", &"sw_block_hit", &"sw_stagger", &"hit_light", &"hit_heavy", &"dodge_roll", &"dodge_back"]
 const USES: Array[StringName] = [&"drink", &"eat", &"pickup", &"vault", &"climb", &"mantle_low", &"climb_high",
-	&"build_fire", &"mount_dragon", &"dismount_dragon", &"horse_mount", &"horse_dismount", &"drink_river"]
+	&"build_fire", &"mount_dragon", &"dismount_dragon", &"horse_mount", &"horse_dismount", &"drink_river",
+	&"sit_down", &"stand_up", &"sit_drink", &"sit_eat", &"sit_wipe_mouth", &"lie_down", &"get_up", &"waiter_order",
+	&"place_on_table", &"pour_drink", &"rub_hands", &"wipe_face", &"shake_off", &"catch_breath", &"laugh", &"startle"]
 const UPPER_BONES := ["spine02", "spine01", "neck", "head", "jaw", "clavicle", "shoulder", "upperarm",
 	"lowerarm", "wrist", "finger"]
 const ACTION_BONES := ["spine04", "spine03"]
@@ -114,7 +123,7 @@ func _ready() -> void:
 	for socket in ["Socket_Hand_R", "Socket_Back", "Socket_Back_Pack", "Socket_Holster", "Socket_Shield",
 			"Socket_Back_Shield", "Socket_Hip_L", "Socket_Hand_L", "Socket_Back_Bow", "Socket_Quiver"]:
 		_sockets[socket] = _model.find_child(socket, true, false)
-	for anim_name in LOOPING:
+	for anim_name in LOOPING + POSES:
 		if _anim.has_animation(anim_name):
 			_anim.get_animation(anim_name).loop_mode = Animation.LOOP_LINEAR
 	_build_tree()
@@ -213,6 +222,15 @@ func _process_impl(delta: float) -> void:
 	_tree.set("parameters/hold/blend_amount", _hold_amount)
 	_carry_amount = move_toward(_carry_amount, _carry_target, delta * 4.0)
 	_tree.set("parameters/carry/blend_amount", _carry_amount)
+	if _detail_level >= 2 and _tree:
+		_half_t += delta
+		if Engine.get_process_frames() % 2 == 0:
+			_tree.advance(_half_t)
+			_half_t = 0.0
+	_pose_amount = move_toward(_pose_amount, 1.0 if _pose != &"" else 0.0, delta * _pose_rate)
+	_tree.set("parameters/pose/blend_amount", _pose_amount)
+	if _tool:
+		_update_tool()
 
 
 ## move_dir: direção do movimento em relação ao corpo (x = direita, y = frente).
@@ -271,7 +289,8 @@ func update_pose(ground_speed: float, _max_speed: float, grounded: bool, crouchi
 	if _feet:
 		var seated := float(_tree.get("parameters/seat/blend_amount")) > 0.01
 		var busy := bool(_tree.get("parameters/use/active")) or bool(_tree.get("parameters/combat/active"))
-		var ok := grounded and _airborne_time < 0.1 and _jump_anim == &"" and not seated and not busy
+		var ok := grounded and _airborne_time < 0.1 and _jump_anim == &"" and not seated and not busy \
+			and _pose_amount < 0.01 and _detail_level == 0
 		# só parado ou andando: correndo o pé fica pouco no chão e a animação já está certa
 		_feet.weight_target = (1.0 if ground_speed < 1.9 else clampf((2.6 - ground_speed) / 0.7, 0.0, 1.0)) if ok else 0.0
 	_update_look(delta)
@@ -353,6 +372,13 @@ func show_equipment(inventory: Inventory) -> void:
 					tint_jacket(Color.WHITE)
 	if _shirt:
 		_shirt.visible = not (_jacket and _jacket.visible)  # coberta pela jaqueta: não desenha
+	# capa de tecido (simulada) quando equipada
+	var cloak := inventory.equipped(ItemData.Slot.CLOAK)
+	var cape := get_node_or_null("ClothCape") as ClothCape
+	if cloak and cape == null and _skel:
+		ClothCape.attach(self, _skel, cape_color)
+	elif cloak == null and cape:
+		cape.queue_free()
 	_refresh_weapons(inventory)
 
 
@@ -511,10 +537,14 @@ func play_use(anim_name: StringName, item: ItemData = null, show_from := 0.0, sh
 	# subir/descer de montaria: o corpo é posto direto no assento, então a animação entra sem
 	# mistura (senão aparece um instante "em pé em cima da sela")
 	var use_node := (_tree.tree_root as AnimationNodeBlendTree).get_node("use") as AnimationNodeOneShot
-	use_node.fadein_time = 0.0 if anim_name in SNAP_USES else 0.2
+	# começando de uma pose sentada/deitada (o 1º quadro é a própria pose): entra sem mistura,
+	# senão aparece meio corpo em pé por um instante
+	var from_pose := anim_name in [&"stand_up", &"get_up", &"sit_drink", &"sit_eat", &"sit_wipe_mouth"]
+	use_node.fadein_time = 0.0 if (anim_name in SNAP_USES or from_pose) else 0.2
 	use_node.fadeout_time = 0.08 if anim_name in SNAP_USES else 0.3
 	_tree.set("parameters/use_kind/transition_request", String(anim_name))
 	_tree.set("parameters/use/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FIRE)
+	_use_name = anim_name
 	if _prop:
 		_prop.queue_free()
 		_prop = null
@@ -586,6 +616,170 @@ func is_driving() -> bool:
 
 func is_using() -> bool:
 	return bool(_tree.get("parameters/use/active"))
+
+
+var _use_name := &""
+
+
+func current_use() -> StringName:
+	return _use_name if is_using() else &""
+
+
+## Interrompe um gesto (o jogador começou a andar): sai suavemente.
+func cancel_use() -> void:
+	_tree.set("parameters/use/request", AnimationNodeOneShot.ONE_SHOT_REQUEST_FADE_OUT)
+
+
+# ---------------------------------------------------------------- poses, objetos nas mãos e ferramentas
+
+## Cor da capa (o jogo pode tingir para guardas, viajantes...).
+var cape_color := Color(0.24, 0.3, 0.22)
+var _pose: StringName = &""
+var _pose_amount := 0.0
+var _pose_rate := 5.0
+var _tool: Node3D
+var _tool_kind := &""
+
+
+## Pose de corpo inteiro em laço (sitting, lying, sweeping...). "" volta para a locomoção.
+## instant: entra/sai sem mistura (quando um uso de corpo inteiro está tocando por cima).
+func set_pose(pose_name: StringName, instant := false) -> void:
+	if pose_name != &"" and not _anim.has_animation(pose_name):
+		return
+	if pose_name != &"":
+		_tree.set("parameters/pose_kind/transition_request", String(pose_name))
+	_pose = pose_name
+	_pose_rate = 60.0 if instant else 4.0
+	if pose_name != &"" and _look and pose_name == &"lie_idle":
+		_look_want = 0.0
+
+
+## 0: tudo; 1: sem IK dos pés e sem olhar (longe); 2: animação a meia taxa (bem longe).
+var _detail_level := 0
+var _half_t := 0.0
+
+
+func set_detail(level: int) -> void:
+	_detail_level = level
+	if _look:
+		_look.active = level == 0
+	if _tree:
+		_tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL if level >= 2 \
+			else AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
+
+
+func current_pose() -> StringName:
+	return _pose
+
+
+func pose_amount() -> float:
+	return _pose_amount
+
+
+## Carregando algo com o tronco (bandeja, caixa, pano na cabeça). "" solta.
+func set_carry_pose(hold_name: StringName) -> void:
+	if hold_name == &"":
+		if _wielded < 0 and _held_prop == null:
+			_hold_target = 0.0
+		return
+	if not _anim.has_animation(hold_name):
+		return
+	_tree.set("parameters/hold_kind/transition_request", String(hold_name))
+	_hold_target = 1.0
+
+
+## Duração de uma animação (0 se não existir).
+func anim_length(anim_name: StringName) -> float:
+	return _anim.get_animation(anim_name).length if _anim and _anim.has_animation(anim_name) else 0.0
+
+
+## Prende um objeto do mundo na mão mantendo a posição atual (sem pular): quem chama garante que a
+## mão está no objeto naquele instante (eventos das animações).
+func grab(node: Node3D, side := "R") -> void:
+	var hand := hand_socket(side)
+	if hand and node:
+		node.reparent(hand, true)
+
+
+## Solta o objeto da mão em outro pai; se `to` for dado, ele assenta ali suavemente.
+func release(node: Node3D, parent: Node, to := Transform3D(), settle := 0.18) -> void:
+	if node == null or not is_instance_valid(node):
+		return
+	node.reparent(parent, true)
+	if to != Transform3D() and settle > 0.0:
+		var tw := node.create_tween().set_trans(Tween.TRANS_SINE)
+		tw.tween_property(node, "global_transform", to, settle)
+	elif to != Transform3D():
+		node.global_transform = to
+
+
+## Ferramenta nas mãos acompanhando a animação: vassoura (entre as duas mãos, até o chão), pano,
+## concha, tabuinha, alaúde e bandeja (sempre nivelada sobre a mão esquerda).
+func set_tool(kind: StringName) -> void:
+	if kind == _tool_kind:
+		return
+	if _tool:
+		_tool.queue_free()
+		_tool = null
+	_tool_kind = kind
+	if kind == &"":
+		return
+	_tool = Props.tool_mesh(kind)
+	add_child(_tool)
+	_update_tool()
+
+
+func tool_node() -> Node3D:
+	return _tool
+
+
+## Para onde os dedos da mão apontam (do punho ao dedo médio), no mundo.
+func _finger_dir(side: String) -> Vector3:
+	if _skel == null:
+		return -global_basis.z
+	var w := _skel.find_bone("wrist." + side)
+	var f := _skel.find_bone("finger3-1." + side)
+	if w < 0 or f < 0:
+		return -global_basis.z
+	var a := _skel.global_transform * _skel.get_bone_global_pose(w).origin
+	var b := _skel.global_transform * _skel.get_bone_global_pose(f).origin
+	return (b - a).normalized() if a.distance_to(b) > 0.001 else -global_basis.z
+
+
+func _update_tool() -> void:
+	var r := hand_socket("R")
+	var l := hand_socket("L")
+	if r == null or l == null:
+		return
+	var rp := r.global_position
+	var lp := l.global_position
+	var fwd := -global_basis.z
+	match _tool_kind:
+		&"broom":
+			# cabo passa pelas duas mãos e vai até o chão
+			var axis := (lp - rp).normalized()
+			_tool.global_transform = Transform3D(Basis.looking_at(axis, fwd), rp - axis * 1.0)
+		&"lute":
+			var axis := (lp - rp).normalized()
+			_tool.global_transform = Transform3D(Basis.looking_at(axis, -fwd), rp + (lp - rp) * 0.18)
+		&"tray":
+			_tool.global_transform = Transform3D(global_basis, lp + Vector3.UP * 0.035 + (rp - lp) * 0.35 * Vector3(1, 0, 1))
+		&"slate":
+			_tool.global_transform = Transform3D(Basis.looking_at(-fwd + Vector3.UP * 1.2, Vector3.UP), lp + Vector3.UP * 0.02)
+		&"ladle":
+			# concha em pé dentro do caldeirão
+			_tool.global_transform = Transform3D(Basis(Vector3.UP, global_rotation.y), rp)
+		_:
+			# na mão direita: colher/jarra apontam para onde os dedos apontam; martelo atravessa a palma
+			var fingers := _finger_dir("R")
+			var thumb := r.global_basis.y.normalized()
+			if absf(fingers.dot(thumb)) > 0.95:
+				thumb = Vector3.UP
+			var b := Basis.looking_at(thumb, fingers) if _tool_kind in [&"hammer", &"crate"] else Basis.looking_at(fingers, thumb)
+			if _tool_kind == &"crate":
+				b = Basis(Vector3.UP, global_rotation.y)
+				rp = (rp + lp) * 0.5 + Vector3.DOWN * 0.02 + fwd * 0.02
+			_tool.global_transform = Transform3D(b, rp)
 
 
 ## Modelo do item segurado na mão (o eixo +Y da mão é o do polegar: o item fica "em pé").
@@ -829,12 +1023,19 @@ func _build_tree() -> void:
 	bt.add_node("seat", seat)
 	bt.connect_node("seat", 0, "combat")
 	bt.connect_node("seat", 1, "seat_kind")
+	# poses em laço (sentado, deitado, varrendo...) por cima de tudo, menos dos usos
+	var pose_kind := _transition(bt, "pose_kind", POSES, 0.35)
+	var _unused_pk := pose_kind
+	var pose := AnimationNodeBlend2.new()
+	bt.add_node("pose", pose)
+	bt.connect_node("pose", 0, "seat")
+	bt.connect_node("pose", 1, "pose_kind")
 	_transition(bt, "use_kind", USES, 0.0)
 	var use := AnimationNodeOneShot.new()
 	use.fadein_time = 0.2
 	use.fadeout_time = 0.3
 	bt.add_node("use", use)
-	bt.connect_node("use", 0, "seat")
+	bt.connect_node("use", 0, "pose")
 	bt.connect_node("use", 1, "use_kind")
 	bt.connect_node("output", 0, "use")
 	_tree = AnimationTree.new()
@@ -847,6 +1048,7 @@ func _build_tree() -> void:
 	_tree.set("parameters/carry/blend_amount", 0.0)
 	_tree.set("parameters/loco_speed/scale", 1.0)
 	_tree.set("parameters/seat/blend_amount", 0.0)
+	_tree.set("parameters/pose/blend_amount", 0.0)
 	var _unused := loco
 	_tree.set("parameters/combat_speed/scale", 1.0)
 

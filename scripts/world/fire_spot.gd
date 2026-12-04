@@ -5,6 +5,7 @@ var life: Node
 
 
 func _ready() -> void:
+	add_to_group("warm_spots")
 	collision_layer = 4
 	var cs := CollisionShape3D.new()
 	var bs := BoxShape3D.new()

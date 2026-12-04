@@ -104,6 +104,30 @@ func weather_name() -> String:
 	return NAMES[weather]
 
 
+## Direção do vento (gira devagar ao longo do dia): capas, cabelos, varais e roupas no varal.
+func wind_dir() -> Vector3:
+	var a := day * 1.7 + hour * 0.12
+	return Vector3(cos(a), 0.0, sin(a))
+
+
+## Força do vento de 0 a 1 (brisa leve sempre; ventania, tempestade e areia bem mais).
+func wind_strength() -> float:
+	return clampf(0.15 + wind * 0.6 + storm * 0.45 + sand * 0.5, 0.0, 1.0)
+
+
+## Temperatura do ar (°C) num ponto: hora do dia, altitude, deserto (quente de dia, frio de
+## noite), chuva, tempestade, vento, neve e nuvens.
+func temperature_at(p: Vector3) -> float:
+	var daylight := 0.5 - 0.5 * cos((hour - 3.0) / 24.0 * TAU)   # 0 às 3h, 1 às 15h
+	var t := 9.0 + 15.0 * daylight
+	var des := Biomes.desert(p)
+	t += des * (12.0 * daylight - 6.0 * (1.0 - daylight))
+	t -= clampf((p.y - 45.0) * 0.22, 0.0, 30.0)
+	t -= rain * 4.0 + storm * 3.0 + wind * 2.0 + snow * 6.0
+	t -= cloud * 2.0 * daylight
+	return t
+
+
 ## Muda o clima já (testes, eventos). kind = índice de W.
 func set_weather(kind: int, instant := false) -> void:
 	weather = kind
@@ -195,6 +219,8 @@ func _process_impl(delta: float) -> void:
 	RenderingServer.global_shader_parameter_set("wetness", wetness)
 	RenderingServer.global_shader_parameter_set("snow_cover", maxf(snow, 0.0) * 0.8)
 	RenderingServer.global_shader_parameter_set("weather_wind", wind)
+	RenderingServer.global_shader_parameter_set("wind_dir", wind_dir())
+	RenderingServer.global_shader_parameter_set("wind_strength", wind_strength())
 	RenderingServer.global_shader_parameter_set("night", night)
 	_update_fx(delta, in_desert, high, sand_k)
 	_lightning(delta)

@@ -5,7 +5,7 @@ extends Control
 
 const SLOT_SIZE := Vector2(100, 100)
 const SLOT_NAMES := {ItemData.Slot.BACK: "Costas", ItemData.Slot.BODY: "Corpo",
-	ItemData.Slot.MELEE: "Arma", ItemData.Slot.RANGED: "Arco", ItemData.Slot.SHIELD: "Escudo"}
+	ItemData.Slot.MELEE: "Arma", ItemData.Slot.RANGED: "Arco", ItemData.Slot.SHIELD: "Escudo", ItemData.Slot.CLOAK: "Capa"}
 
 var _player: PlayerController
 var _selected_index := -1

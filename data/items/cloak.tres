@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/cloak.svg" id="1_fcd15"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_1vg3v"]
+
+[resource]
+script = ExtResource("2_1vg3v")
+id = &"cloak"
+display_name = "Capa de lã"
+description = "Capa comprida de lã grossa presa nos ombros. Esquenta muito no frio e na neve, e balança com o vento."
+icon = ExtResource("1_fcd15")
+category = 4
+weight = 1.4
+max_durability = 200.0
+price = 45
+equip_slot = 7
+warmth = 0.55
+world_size = Vector3(0.5, 0.06, 0.4)
+world_color = Color(0.24, 0.3, 0.22, 1)

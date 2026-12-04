@@ -397,6 +397,7 @@ func _run_stage2() -> void:
 	await _run_living_world()
 	await _run_round4()
 	await _run_round5()
+	await _run_round6()
 
 	# --- Morte
 	stats.apply_damage(500.0)
@@ -404,6 +405,216 @@ func _run_stage2() -> void:
 	var death := _hud.get_node("DeathScreen") as Control
 	_check("Vida zerada mostra a tela de morte", stats.is_dead and death.visible)
 
+
+
+# ================================================================ RODADA 6: TAVERNA, HOSPEDARIA, CORPO E CLIMA, ROTINAS
+
+func _run_inn(city: Settlement, wt: WorldTime) -> void:
+	var inn := city.find_child("Inn", true, false) as InnService
+	_check("Hospedaria em cima da taverna com 3 quartos (portas e camas)", inn != null and inn.rooms.size() == 3
+		and inn.bed(0) != null and inn.door(2) != null)
+	if inn == null:
+		return
+	var inv := _player.inventory
+	var coins := inv.count_of(&"coin")
+	var door1 := inn.door(1) as Door
+	_check("Quarto trancado antes de alugar", door1.is_locked_for(_player) and not inn.bed(1).can_use(_player))
+	# fala com o hospedeiro: a lista de quartos aparece (botões que fazem coisas de verdade)
+	inn.open_desk(_player)
+	var opts := ChoicePanel.current_options()
+	_check("Hospedeiro mostra os quartos com preço (%d opções)" % opts.size(), opts.size() == 4
+		and String(opts[1].text).begins_with("Quarto comum"))
+	var day0 := wt.day
+	wt.hour = 21.0
+	inv.add_item(&"coin", 50)
+	coins = inv.count_of(&"coin")
+	var picked := ChoicePanel.pick("Quarto comum")
+	_check("Alugou o quarto comum: -12 moedas e chave", picked and inv.count_of(&"coin") == coins - 12
+		and inv.count_of(&"room_key") == 1 and not door1.is_locked_for(_player) and inn.door(0).is_locked_for(_player))
+	# deita na cama (anda até o lado dela, senta, deita) e dorme
+	var bed := inn.bed(1)
+	var anchor := bed.anchor_transform()
+	_teleport(anchor.origin + anchor.basis.z * -1.2 + Vector3.UP * 0.05, 0.0)
+	await _frames(4)
+	_player.lie_in_bed(bed)
+	var t0 := Time.get_ticks_msec()
+	while _player.get("_rest_stage") != "lying" and Time.get_ticks_msec() - t0 < 12000:
+		await _frames(2)
+	_check("Deitou na cama (andou até ela e deitou: %s, pose %s)" % [_player.get("_rest_stage"),
+		_player.animator().current_pose()], _player.get("_rest_stage") == "lying" and _player.animator().current_pose() == &"lie_idle"
+		and _player.global_position.distance_to(anchor.origin) < 0.2)
+	_player.stats.health = 40.0
+	_player.stats.stamina = 10.0
+	var ok := ChoicePanel.pick("Dormir até de manhã")
+	await get_tree().create_timer(2.6).timeout
+	_check("Dormiu até de manhã: relógio andou, fôlego cheio, vida subiu", ok and wt.day == day0 + 1 and wt.hour >= 6.9
+		and wt.hour < 7.2 and _player.stats.stamina >= 99.0 and _player.stats.health > 70.0)
+	ChoicePanel.pick("Levantar")
+	t0 = Time.get_ticks_msec()
+	while _player.get("_rest_stage") != "" and Time.get_ticks_msec() - t0 < 6000:
+		await _frames(2)
+	_check("Levantou da cama", _player.get("_rest_stage") == "" and bed.occupant == null)
+	wt.hour = 12.5
+	_check("Meio-dia: a estadia acaba e a chave é devolvida", not inn.has_access(1) and inv.count_of(&"room_key") == 0)
+
+
+func _run_round6() -> void:
+	var world := _player.get_parent()
+	var wt := world.get_node("WorldTime") as WorldTime
+	wt.frozen = true
+	wt.hour = 20.0
+	wt.set_weather(WorldTime.W.CLEAR, true)
+	var anim := _player.animator()
+	# --- animações novas no modelo
+	var need := [&"sit_down", &"stand_up", &"sit_drink", &"sit_eat", &"lie_down", &"get_up", &"lie_idle", &"waiter_order",
+		&"place_on_table", &"pour_drink", &"hold_tray", &"wipe_table", &"sweep", &"warm_hands", &"rub_hands",
+		&"wipe_face", &"shake_off", &"catch_breath", &"wave", &"laugh", &"shield_head", &"carry_crate", &"play_lute"]
+	var ap := _player.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	var missing := need.filter(func(n: StringName) -> bool: return not ap.has_animation(n))
+	_check("Animações de interação no modelo (faltam: %s)" % str(missing), missing.is_empty())
+	# --- taverna: cadeiras de verdade, garçom, pedido, entrega, beber, levantar
+	var city := world.find_child("Valdoria", true, false) as Settlement
+	var svc := city.find_child("TavernService", true, false) as TavernService
+	_check("Taverna com atendimento e 12 cadeiras", svc != null and svc.all_seats().size() == 12)
+	city.set("_near", true)
+	_teleport(svc.global_transform * Vector3(0, 0.3, 3.0), 0.0)
+	await _frames(4)
+	city.spawn_residents()
+	Spawner.flush()
+	await get_tree().create_timer(1.0).timeout
+	var waiter: Villager = null
+	for v in get_tree().get_nodes_in_group("villagers"):
+		if v.get("job") == "waiter" and v.get("settlement") == city:
+			waiter = v
+	_check("Garçom trabalhando na taverna", waiter != null and svc.has_waiter())
+	var seat: Seat = null
+	for st in svc.all_seats():
+		if st.is_free(_player) and st.cup == null:
+			seat = st
+			break
+	var rest := seat.rest_transform()
+	_teleport(seat.anchor_transform().origin + seat.anchor_transform().basis.z * 1.0 + Vector3.UP * 0.05, 0.0)
+	await _frames(3)
+	var coins := _player.inventory.count_of(&"coin")
+	_player.sit_at(seat)
+	var t0 := Time.get_ticks_msec()
+	var moved := 0.0
+	while _player.get("_rest_stage") != "seated" and Time.get_ticks_msec() - t0 < 12000:
+		moved = maxf(moved, seat.global_position.distance_to(rest.origin))
+		await _frames(2)
+	_check("Sentou: andou até a cadeira, puxou (%.2f m) e sentou" % moved, _player.get("_rest_stage") == "seated"
+		and moved > 0.2 and seat.occupant == _player and anim.current_pose() == &"sit_idle")
+	_check("Cadeira chegou para a frente com o corpo", absf(seat.global_position.distance_to(rest.origin) - Seat.SEATED) < 0.03)
+	# o garçom percebe, vem até a mesa e mostra o cardápio
+	t0 = Time.get_ticks_msec()
+	while not ChoicePanel.is_showing() or not String(ChoicePanel.current_options()[0].text).contains("moedas"):
+		await _frames(3)
+		if Time.get_ticks_msec() - t0 > 70000:
+			break
+	var near_w := waiter.global_position.distance_to(seat.serve_point())
+	_check("Garçom veio até a mesa (%.1f m) e mostrou o cardápio" % near_w, near_w < 0.6
+		and ChoicePanel.is_showing() and anim.current_pose() == &"sit_idle")
+	var ordered := ChoicePanel.pick("Cerveja")
+	_check("Pedido feito e pago (-3 moedas)", ordered and _player.inventory.count_of(&"coin") == coins - 3)
+	# vai ao balcão, enche a caneca, traz na bandeja e põe na mesa
+	var saw_tray := false
+	var saw_pour := false
+	t0 = Time.get_ticks_msec()
+	while not seat.has_drink() and Time.get_ticks_msec() - t0 < 90000:
+		saw_tray = saw_tray or (waiter.anim().tool_node() != null and waiter.anim().get("_tool_kind") == &"tray")
+		saw_pour = saw_pour or waiter.anim().current_use() == &"pour_drink"
+		await _frames(3)
+	_check("Garçom encheu a caneca no balcão e trouxe na bandeja (%s, %s)" % [saw_pour, saw_tray], saw_pour and saw_tray)
+	await get_tree().create_timer(0.5).timeout
+	var cup_ok := seat.has_drink() and seat.cup.global_position.distance_to(seat.cup_transform().origin) < 0.05
+	_check("Caneca de cerveja na mesa, no lugar certo", cup_ok and seat.cup.get_meta("item_id") == &"ale")
+	# bebe: a mão pega a caneca (ela vai para a mão), bebe e devolve
+	var water := _player.stats.water
+	_player.stats.water = 20.0
+	water = 20.0
+	_player.call("_rest_drink")
+	await get_tree().create_timer(1.0).timeout
+	var in_hand := seat.cup.get_parent() == anim.hand_socket("R")
+	await get_tree().create_timer(2.2).timeout
+	_check("Bebeu: caneca na mão durante o gole e de volta à mesa", in_hand and seat.cup.get_parent() != anim.hand_socket("R")
+		and int(seat.cup.get_meta("portions")) == 2 and _player.stats.water > water + 5.0
+		and seat.cup.global_position.distance_to(seat.cup_transform().origin) < 0.05)
+	# levanta: empurra a mesa, passo para o lado, empurra a cadeira de volta
+	_player.call("_stand")
+	t0 = Time.get_ticks_msec()
+	while _player.get("_rest_stage") != "" and Time.get_ticks_msec() - t0 < 6000:
+		await _frames(2)
+	await get_tree().create_timer(0.4).timeout
+	_check("Levantou e a cadeira voltou para baixo da mesa", _player.get("_rest_stage") == "" and seat.occupant == null
+		and seat.global_position.distance_to(rest.origin) < 0.03
+		and _player.global_position.distance_to(seat.anchor_transform().origin) < 0.25)
+	# fregueses sentados de verdade
+	var patrons := get_tree().get_nodes_in_group("villagers").filter(func(v: Node) -> bool:
+		return v.get("job") == "patron" and v.get("settlement") == city)
+	await get_tree().create_timer(6.0).timeout
+	var seated := 0
+	for p in patrons:
+		if (p as Villager).anim().current_pose() in [&"sit_idle", &"sit_talk", &"sit_cards", &"sit_rest", &"sit_sleep"]:
+			seated += 1
+	_check("Fregueses entram e sentam nas cadeiras (%d de %d)" % [seated, patrons.size()], patrons.size() >= 3 and seated >= 2)
+	# --- corpo e clima: chuva molha, abrigo seca, roupa escurece (camada por cima)
+	var body := _player.get("body") as BodyCondition
+	_teleport(_on_ground(city.global_position.x + 8.0, city.global_position.z + 8.0), 0.0)
+	wt.set_weather(WorldTime.W.RAIN, true)
+	wt.rain = 1.0
+	await get_tree().create_timer(4.0).timeout
+	var mesh := _player.find_child("Jacket", true, false) as MeshInstance3D
+	if mesh == null or not mesh.visible:
+		mesh = _player.find_child("Shirt", true, false) as MeshInstance3D
+	_check("Na chuva a roupa molha (%.2f) e escurece" % body.wet, body.wet > 0.1 and not body.sheltered
+		and mesh != null and mesh.material_overlay != null)
+	var wet_before := body.wet
+	_teleport(svc.global_transform * Vector3(0, 0.3, 2.0), 0.0)
+	await get_tree().create_timer(2.0).timeout
+	_check("Dentro da taverna: abrigado, para de molhar e começa a secar", body.sheltered and body.wet <= wet_before + 0.01)
+	wt.set_weather(WorldTime.W.CLEAR, true)
+	wt.rain = 0.0
+	body.after_sleep()
+	# frio: respiração visível e menos fôlego; roupa quente ajuda
+	_check("Temperatura: montanha de madrugada é fria, deserto ao meio-dia é quente",
+		_temp_at(wt, Vector3(0, 130, 0), 3.0) < 2.0 and _temp_at(wt, Vector3(0, 10, 0), 14.0) > 18.0)
+	# --- capa de tecido (física)
+	_player.inventory.add_item(&"cloak")
+	_player.equip_item(_index_of(&"cloak"))
+	await get_tree().create_timer(1.0).timeout
+	var cape := anim.get_node_or_null("ClothCape") as ClothCape
+	var ok_cape := cape != null
+	var low := 0.0
+	if cape:
+		var pts: PackedVector3Array = cape.get("_pos")
+		low = pts[pts.size() - 1].y - _player.global_position.y
+		ok_cape = pts.size() == ClothCape.COLS * ClothCape.ROWS and low > 0.15 and low < 1.0
+	_check("Capa de lã com física: pendurada nas costas (barra a %.2f m do chão)" % low, ok_cape)
+	_player.unequip_item(ItemData.Slot.CLOAK)
+	await _frames(2)
+	_check("Tirou a capa: some", anim.get_node_or_null("ClothCape") == null or anim.get_node("ClothCape").is_queued_for_deletion())
+	# --- detalhes das vilas
+	_check("Fumaça nas chaminés, varal e casa de família com interior",
+		city.find_child("ChimneySmoke", true, false) != null and get_tree().get_nodes_in_group("home_lives").size() >= 3
+		and world.find_child("Laundry", true, false) != null)
+	var fam: Villager = null
+	for v in get_tree().get_nodes_in_group("villagers"):
+		if v.has_meta("home_life") and v.get("settlement") == city:
+			fam = v
+	wt.hour = 22.5
+	if fam:
+		(fam.get_meta("home_life") as HomeLife).place_sleeping(fam)
+	await _frames(4)
+	_check("De noite a família dorme na cama de casa", fam != null and fam.anim().current_pose() == &"lie_idle")
+	wt.hour = 12.0
+
+
+func _temp_at(wt: WorldTime, p: Vector3, h: float) -> float:
+	var old := wt.hour
+	wt.hour = h
+	var t := wt.temperature_at(p)
+	wt.hour = old
+	return t
 
 
 # ================================================================ RODADA 5: PERNAS, BRAÇOS E LUZ
@@ -522,19 +733,12 @@ func _run_round4() -> void:
 		jobs.has("baker") and jobs.has("groom") and jobs.has("porter"))
 	_check("Quadros de avisos nas vilas (%d)" % get_tree().get_nodes_in_group("quest_boards").size(),
 		get_tree().get_nodes_in_group("quest_boards").size() >= 5)
-	# --- hospedaria: dormir
-	var bed := city.find_child("InnBed", true, false) as ServicePoint
+	# --- hospedaria: alugar quarto com o hospedeiro e dormir na cama de verdade
 	var inv := _player.inventory
 	inv.add_item(&"coin", 200)
-	var coins := inv.count_of(&"coin")
-	wt.hour = 21.0
-	var d0 := wt.day
-	_player.stats.health = 40.0
-	bed.interact(_player)
-	await get_tree().create_timer(2.0).timeout
-	_check("Dormir na hospedaria: manhã seguinte, vida cheia, -8 moedas", is_equal_approx(wt.hour, 7.0) and wt.day == d0 + 1
-		and _player.stats.health >= 99.0 and inv.count_of(&"coin") == coins - 8)
+	await _run_inn(city, wt)
 	wt.hour = 10.0
+	var coins := inv.count_of(&"coin")
 	# --- ferreiro conserta
 	inv.add_item(&"sword", 1, 35.0)
 	var anvil: ServicePoint = null
@@ -1708,7 +1912,9 @@ func _run_horse() -> void:
 	_check("Desmontar aparece parado", interact_btn.visible and interact_btn.label == "Desmontar")
 	await _tap_action("interact")
 	await get_tree().create_timer(1.8).timeout
-	_check("Desmonta pelo lado esquerdo", not _player.riding_horse() and _player.collision_layer == 2
+	_check("Desmonta pelo lado esquerdo (montado %s, camada %d, %.2f m do estribo)" % [_player.riding_horse(), _player.collision_layer,
+		Vector2(_player.global_position.x - h.mount_position().x, _player.global_position.z - h.mount_position().z).length()],
+		not _player.riding_horse() and _player.collision_layer == 2
 		and Vector2(_player.global_position.x - h.mount_position().x, _player.global_position.z - h.mount_position().z).length() < 0.6)
 	_check("Controles a pé voltam", (_hud.get_node("%CrouchButton") as ActionButton).visible and sprint_btn.label == "Correr")
 	# --- assobio: o cavalo vem

@@ -15,5 +15,6 @@ max_durability = 100.0
 price = 25
 equip_slot = 2
 capacity_bonus = 4.0
+warmth = 0.35
 world_size = Vector3(0.45, 0.08, 0.35)
 world_color = Color(0.36, 0.29, 0.2, 1)

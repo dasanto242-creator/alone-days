@@ -192,6 +192,7 @@ pointing/emulate_touch_from_mouse=true
 3d_physics/layer_4="trigger"
 3d_physics/layer_5="enemy"
 3d_physics/layer_6="mount"
+3d_physics/layer_8="furniture"
 
 [physics]
 
@@ -238,4 +239,12 @@ weather_wind={
 night={
 "type": "float",
 "value": 0.0
+}
+wind_dir={
+"type": "vec3",
+"value": Vector3(1, 0, 0)
+}
+wind_strength={
+"type": "float",
+"value": 0.15
 }

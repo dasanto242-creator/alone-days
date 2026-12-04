@@ -59,6 +59,9 @@ func _init() -> void:
 	s.set_setting("shader_globals/snow_cover", {"type": "float", "value": 0.0})
 	s.set_setting("shader_globals/weather_wind", {"type": "float", "value": 0.0})
 	s.set_setting("shader_globals/night", {"type": "float", "value": 0.0})
+	# direção e força do vento (capas, cabelos, roupa no varal, bandeiras)
+	s.set_setting("shader_globals/wind_dir", {"type": "vec3", "value": Vector3(1, 0, 0)})
+	s.set_setting("shader_globals/wind_strength", {"type": "float", "value": 0.15})
 
 	# Física
 	s.set_setting("physics/3d/physics_engine", "Jolt Physics")
@@ -68,6 +71,7 @@ func _init() -> void:
 	# Camadas de física
 	s.set_setting("layer_names/3d_physics/layer_1", "world")
 	s.set_setting("layer_names/3d_physics/layer_2", "player")
+	s.set_setting("layer_names/3d_physics/layer_8", "furniture")
 	s.set_setting("layer_names/3d_physics/layer_3", "interactable")
 	s.set_setting("layer_names/3d_physics/layer_4", "trigger")
 	s.set_setting("layer_names/3d_physics/layer_5", "enemy")

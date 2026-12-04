@@ -16,6 +16,8 @@ var lit := false:
 
 func _ready() -> void:
 	add_to_group("night_lamps")
+	if always:
+		add_to_group("warm_spots")   # fogo de cozinhar: os moradores esquentam as mãos ali
 	lit = false
 	var l := get_node_or_null("Light") as Node3D
 	if l:

@@ -18,6 +18,8 @@ const NAMES := ["Caolho", "Mão-Rubra", "Velho Brás", "Dente-de-Lobo", "Marta R
 const LOST := ["o filho do moleiro", "a pastora Inês", "o velho Tomé", "o aprendiz do ferreiro"]
 
 var active := {}          # contrato aceito (vazio = nenhum)
+## Reputação por vila: sobe a cada contrato entregue, cai se o jogador machuca moradores.
+var reputation := {}
 var _nodes: Array = []    # coisas criadas para o contrato (lobos, bandidos, baú, feixes...)
 var _hud: Label
 var _check := 0.0
@@ -254,6 +256,7 @@ func turn_in(board: Node3D) -> String:
 			inv.consume(&"wheat", 5)
 			inv.add_item(&"bread", 2)
 	inv.add_item(&"coin", int(active.reward))
+	change_reputation(String(active.town), 1)
 	var msg := "%s concluído! +%d moedas" % [active.title, int(active.reward)]
 	for n in _nodes:
 		if is_instance_valid(n) and n.is_in_group("quest_markers"):
@@ -262,6 +265,16 @@ func turn_in(board: Node3D) -> String:
 	active = {}
 	changed.emit()
 	return msg
+
+
+func reputation_in(town: String) -> int:
+	return int(reputation.get(town, 0))
+
+
+func change_reputation(town: String, d: int) -> void:
+	if town.is_empty():
+		return
+	reputation[town] = clampi(reputation_in(town) + d, -5, 10)
 
 
 func _player_count(id: StringName) -> int:

@@ -67,6 +67,69 @@ func _ready() -> void:
 		_fly_vel.append(Vector3.ZERO)
 
 
+## Insetos perto do chão: mosquitinhos em nuvem de dia e vaga-lumes ao anoitecer (não na chuva,
+## no deserto nem na neve). Um emissor só, que acompanha o jogador.
+var _bugs: CPUParticles3D
+var _bug_mat: StandardMaterial3D
+
+
+func _make_bugs() -> void:
+	_bugs = CPUParticles3D.new()
+	_bugs.name = "Insects"
+	_bugs.amount = 46
+	_bugs.lifetime = 5.0
+	_bugs.local_coords = false
+	_bugs.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	_bugs.emission_box_extents = Vector3(9.0, 0.6, 9.0)
+	_bugs.direction = Vector3(0, 1, 0)
+	_bugs.spread = 180.0
+	_bugs.initial_velocity_min = 0.05
+	_bugs.initial_velocity_max = 0.25
+	_bugs.gravity = Vector3.ZERO
+	_bugs.angular_velocity_min = -60.0
+	_bugs.angular_velocity_max = 60.0
+	_bugs.orbit_velocity_min = -0.3
+	_bugs.orbit_velocity_max = 0.3
+	var g := Gradient.new()
+	g.set_color(0, Color(1, 1, 1, 0))
+	g.add_point(0.2, Color(1, 1, 1, 1))
+	g.add_point(0.8, Color(1, 1, 1, 1))
+	g.set_color(g.get_point_count() - 1, Color(1, 1, 1, 0))
+	_bugs.color_ramp = g
+	var q := QuadMesh.new()
+	q.size = Vector2(0.025, 0.025)
+	_bug_mat = StandardMaterial3D.new()
+	_bug_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_bug_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_bug_mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	_bug_mat.vertex_color_use_as_albedo = true
+	q.material = _bug_mat
+	_bugs.mesh = q
+	_bugs.emitting = false
+	add_child(_bugs)
+
+
+func _update_bugs() -> void:
+	if _bugs == null:
+		_make_bugs()
+	var wt := WorldTime.instance
+	var p := _player.global_position
+	var ok := wt != null and wt.rain < 0.1 and wt.snow < 0.1 and wt.wind < 0.6 and Biomes.desert(p) < 0.3 \
+		and wt.temperature_at(p) > 9.0
+	var dusk := wt != null and (wt.hour >= 19.0 or wt.hour < 4.5)
+	var bc := _player.get_node_or_null("BodyCondition")
+	if bc and bool(bc.get("sheltered")):
+		ok = false   # dentro de casa/taverna não tem vaga-lume
+	_bugs.emitting = ok
+	_bugs.global_position = p + Vector3.UP * 0.9
+	if dusk:
+		_bug_mat.albedo_color = Color(0.85, 1.0, 0.35)
+		_bugs.initial_velocity_max = 0.15
+	else:
+		_bug_mat.albedo_color = Color(0.08, 0.08, 0.07)
+		_bugs.initial_velocity_max = 0.35
+
+
 func _make_mmi(mesh: Mesh, count: int, colors: bool) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -95,6 +158,7 @@ func _process_impl(delta: float) -> void:
 			return
 	_update_birds()
 	_update_butterflies(delta)
+	_update_bugs()
 	_call_timer -= delta
 	if _call_timer <= 0.0:
 		_call_timer = randf_range(3.5, 10.0)

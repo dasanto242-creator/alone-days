@@ -13,10 +13,10 @@ const KINDS := {
 const STOCKS := {
 	"food": [["bread", 1], ["can_beans", 1], ["cereal_bar", 1], ["soda_can", 1], ["cheese", 1], ["meat_pie", 1],
 		["water_bottle", 1], ["bandage", 1]],
-	"clothes": [["jacket", 1], ["leather_armor", 1], ["chainmail", 1], ["backpack", 1]],
+	"clothes": [["jacket", 1], ["cloak", 1], ["leather_armor", 1], ["chainmail", 1], ["backpack", 1]],
 	"weapons": [["sword", 1], ["steel_sword", 1], ["axe", 1], ["shield", 1], ["iron_shield", 1], ["bow", 1],
 		["war_bow", 1], ["arrow", 10]],
-	"tavern": [["bread", 1], ["stew", 1], ["mead", 1], ["meat_pie", 1], ["can_beans", 1], ["cheese", 1], ["water_bottle", 1]],
+	"tavern": [["bread", 1], ["stew", 1], ["mead", 1], ["ale", 1], ["meat_pie", 1], ["can_beans", 1], ["cheese", 1], ["water_bottle", 1]],
 	"general": [["arrow", 10], ["bandage", 1], ["cereal_bar", 1], ["water_bottle", 1], ["leather_armor", 1], ["bow", 1],
 		["mead", 1], ["firewood", 1]],
 }
@@ -99,7 +99,27 @@ func get_interaction_name() -> String:
 	return shop_title()
 
 
+## Banca fechada pelo vendedor (lona por cima da mercadoria) / aberta de novo de manhã.
+var closed_by_keeper := false
+
+
+func set_closed(on: bool) -> void:
+	closed_by_keeper = on
+	var cover := get_node_or_null("Cover") as Node3D
+	if cover:
+		cover.visible = true
+		var tw := create_tween().set_trans(Tween.TRANS_SINE)
+		if on:
+			cover.scale = Vector3(1, 0.05, 1)
+			tw.tween_property(cover, "scale", Vector3.ONE, 0.8)
+		else:
+			tw.tween_property(cover, "scale", Vector3(1, 0.05, 1), 0.8)
+			tw.tween_callback(func() -> void: cover.visible = false)
+
+
 func is_open() -> bool:
+	if closed_by_keeper:
+		return false
 	if kind in ["tavern", "general"] or WorldTime.instance == null:
 		return true
 	var h := WorldTime.instance.hour

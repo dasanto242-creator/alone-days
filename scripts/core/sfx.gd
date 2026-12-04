@@ -18,13 +18,16 @@ const NAMES := ["step_grass_0", "step_grass_1", "step_grass_2", "step_grass_3",
 	"bird_1", "bird_2", "dragon_gust", "tree_creak", "arrow_water", "splash_big",
 	"step_sand_0", "step_sand_1", "step_sand_2", "step_sand_3", "step_snow_0", "step_snow_1", "step_snow_2",
 	"step_snow_3", "step_wood_0", "step_wood_1", "step_wood_2", "step_wood_3", "step_mud_0", "step_mud_1",
-	"step_mud_2", "step_mud_3", "church_bell"]
+	"step_mud_2", "step_mud_3", "church_bell", "coin", "pour", "chair", "mug_down", "plate_down", "sweep",
+	"dog_bark_0", "dog_bark_1", "cat_meow", "snore", "breath_cold", "cloth_flap", "crowd_laugh", "cheers",
+	"hammer_nail", "door_creak"]
 ## Distância máxima em que cada som ainda é ouvido (m). Padrão: 30.
 const RANGE := {&"tree_fall": 70.0, &"tree_crack": 50.0, &"hoof": 45.0,
 	&"step_grass": 14.0, &"step_hard": 16.0, &"axe_chop": 40.0, &"sword_hit": 40.0, &"shield_block": 40.0,
 	&"dragon_roar": 160.0, &"dragon_flap": 70.0, &"dragon_step": 35.0, &"horse_neigh": 90.0, &"whistle": 120.0,
 	&"step_sand": 13.0, &"step_snow": 14.0, &"step_wood": 16.0, &"step_mud": 13.0, &"church_bell": 260.0,
-	&"parry": 40.0, &"bird": 45.0, &"dragon_gust": 90.0, &"tree_creak": 40.0, &"river_loop": 22.0}
+	&"parry": 40.0, &"bird": 45.0, &"dog_bark": 45.0, &"crowd_laugh": 28.0, &"cheers": 24.0, &"snore": 9.0,
+	&"breath_cold": 6.0, &"coin": 12.0, &"pour": 12.0, &"chair": 14.0, &"cat_meow": 20.0, &"dragon_gust": 90.0, &"tree_creak": 40.0, &"river_loop": 22.0}
 const POOL_SIZE := 16
 
 var _streams := {}       # nome -> AudioStream

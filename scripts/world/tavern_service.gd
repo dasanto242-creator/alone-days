@@ -180,7 +180,19 @@ func _walk(v: Villager, st: Dictionary, target: Vector3) -> Vector3:
 			(st.path as Array).pop_front()
 		else:
 			v.set_furniture_collision(false)   # último recurso: passa rente às cadeiras
+			if int(st.tries) >= 3:
+				# alguém parado no caminho (freguês em pé): pede licença e passa por ele
+				v.collision_mask &= ~64
+				v.set_meta("squeezing", true)
 	var path: Array = st.path
+	var off := target - v.global_position
+	off.y = 0.0
+	if path.is_empty() and off.length() > 0.35:
+		path = _plan(v.global_position, target, v, int(st.get("tries", 0)) > 0)   # foi empurrado: refaz
+		st.path = path
+	if path.is_empty() and v.has_meta("squeezing"):
+		v.remove_meta("squeezing")
+		v.collision_mask |= 64
 	while not path.is_empty():
 		var nxt: Vector3 = path[0]
 		var tt := nxt - v.global_position

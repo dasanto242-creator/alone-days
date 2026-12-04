@@ -37,7 +37,8 @@ const LOOPING: Array[StringName] = [&"idle", &"walk", &"run", &"sprint", &"crouc
 	&"hold_tray", &"carry_crate", &"shield_head"]
 ## Poses de corpo inteiro que ficam em laço (sentado, deitado, ofícios): camada "pose".
 const POSES: Array[StringName] = [&"sit_idle", &"sit_rest", &"sit_talk", &"sit_cards", &"sit_sleep", &"lie_idle",
-	&"wipe_table", &"sweep", &"stir_pot", &"warm_hands", &"sad_idle", &"play_lute", &"hang_laundry"]
+	&"wipe_table", &"sweep", &"stir_pot", &"warm_hands", &"sad_idle", &"play_lute", &"hang_laundry",
+	&"idle_cold", &"idle_rain", &"idle_hot"]
 ## Usos que acontecem sentado/deitado (o IK dos pés fica desligado: os pés não estão no chão firme)
 const POSE_USES: Array[StringName] = [&"sit_down", &"stand_up", &"sit_drink", &"sit_eat", &"sit_wipe_mouth",
 	&"lie_down", &"get_up"]
@@ -441,6 +442,11 @@ func set_aim(on: bool) -> void:
 		_tree.set("parameters/hold_kind/transition_request", "aim_pistol" if on else "hold_pistol")
 	elif _wielded == ItemData.Slot.RANGED:
 		_tree.set("parameters/hold_kind/transition_request", "aim_bow" if on else "hold_bow")
+
+
+## Arma na mão (espada, arco, pistola...): as posturas de clima não entram.
+func is_wielding() -> bool:
+	return _wielded >= 0
 
 
 func is_aiming() -> bool:

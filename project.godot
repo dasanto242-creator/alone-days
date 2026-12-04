@@ -248,3 +248,7 @@ wind_strength={
 "type": "float",
 "value": 0.15
 }
+snowland={
+"type": "vec4",
+"value": Vector4(-170, -985, 260, 0)
+}

@@ -7,7 +7,7 @@ extends RefCounted
 ## - pedras; grama que balança (em pedaços com distância máxima de desenho);
 ## - materiais com as texturas de assets/textures/world.
 
-const SIZE := 2048.0
+const SIZE := 2304.0                  # 04/12: mapa maior (era 2048) — a faixa nova no norte é a terra da neve
 const CHUNK := 128.0
 const RES := 20                       # quadrados por pedaço (6,4 m)
 const FLAT := 88.0                    # meia-largura da área plana
@@ -43,6 +43,7 @@ const PLACES := [
 	["Altar de Pedra", "ruin", 300.0, 680.0, 12.0],
 	["Porto Sal", "village", 812.0, -250.0, 46.0, "coast"],
 	["Oásis de Kharun", "village", 560.0, 790.0, 50.0, "desert"],
+	["Alvaneve", "village", -170.0, -985.0, 74.0, "snow"],
 	# lugares escondidos (não aparecem no mapa até serem descobertos)
 	["Brejo Velho", "abandoned", -770.0, 290.0, 36.0, "swamp"],
 	["Templo Afundado", "temple", -430.0, 660.0, 20.0],
@@ -52,6 +53,10 @@ const PLACES := [
 ]
 ## Biomas: [x, z, raio]
 const DESERT := Vector3(560.0, 770.0, 310.0)
+## Terra da neve (norte): planalto frio cercado de picos, onde fica Alvaneve. A mesma conta está
+## em Biomes.snowland() (clima, frio) e nos shaders (chão e pinheiros com neve, global "snowland").
+const SNOW := Vector3(-170.0, -985.0, 260.0)
+const SNOW_H := 46.0
 const SWAMP := Vector3(-700.0, 160.0, 235.0)
 const LAKE := Vector3(40.0, -625.0, 68.0)
 const SEA_LEVEL := -2.85
@@ -68,6 +73,9 @@ const ROADS := [
 	[Vector2(-160, -150), Vector2(-150, -235)],
 	[Vector2(530, 262), Vector2(640, 150), Vector2(700, 40), Vector2(760, -100), Vector2(800, -212)],
 	[Vector2(420, 330), Vector2(450, 440), Vector2(500, 580), Vector2(545, 742)],
+	# estrada da neve: da Torre Velha para o norte, subindo até Alvaneve
+	[Vector2(-150, -262), Vector2(-182, -420), Vector2(-214, -590), Vector2(-206, -760), Vector2(-182, -880),
+		Vector2(-172, -905)],
 ]
 
 var place_h := []          # altura do platô de cada lugar
@@ -170,7 +178,7 @@ static func _smooth(a: float, b: float, x: float) -> float:
 # Um rio atravessa o mapa de oeste para leste, serpenteando ao sul da área inicial (passa sob a
 # ponte da estrada) e alargando num remanso a leste. O leito é escavado no terreno; a água fica
 # 0,55 m abaixo da margem e tem ~1 m de fundo no meio (dá para atravessar a pé ou a cavalo).
-const RIVER_X0 := -1000.0
+const RIVER_X0 := -1130.0
 const RIVER_X1 := 1000.0
 const RIVER_DROP := 0.55       # da margem até a água
 const RIVER_DEPTH := 1.0       # da água até o fundo, no meio
@@ -269,9 +277,16 @@ func _raw_height(x: float, z: float, with_lake := true) -> float:
 		if k < 1.0:
 			mount += float(m[3]) * pow(_smooth(1.0, 0.15, k), 1.3) * (0.35 + 0.65 * ridge)
 	var sw := swamp_w(x, z)
-	var edge := _smooth(760.0, 990.0, maxf(absf(x), absf(z))) * (1.0 - _smooth(650.0, 800.0, x)) * (1.0 - sw * 0.9)
+	var edge := _smooth(880.0, 1110.0, maxf(absf(x), absf(z))) * (1.0 - _smooth(650.0, 800.0, x)) * (1.0 - sw * 0.9)
 	mount += 250.0 * edge * (0.4 + 0.6 * ridge)
 	var h := (hills + mount) * _smooth(0.0, 30.0, d)
+	# terra da neve: planalto ondulado (vales e morrotes) no meio, picos em volta
+	var snw := snow_w(x, z)
+	if snw > 0.0:
+		var core := _smooth(0.55, 0.85, snw)
+		var roll := n_hills.get_noise_2d(x * 1.6 + 40.0, z * 1.6) * 7.0 + n_hills.get_noise_2d(x * 4.0, z * 4.0) * 1.6
+		var plateau := SNOW_H + roll + ridge * 26.0 * (1.0 - core)
+		h = lerpf(h, plateau, snw) + mount * 0.35 * (1.0 - core) * snw
 	# pântano: quase no nível da água, metade alagado (poças, canais)
 	if sw > 0.0:
 		var swamp_h := water_level(x) - 0.3 + n_swamp.get_noise_2d(x, z) * 0.95
@@ -322,6 +337,11 @@ func _raw_height(x: float, z: float, with_lake := true) -> float:
 func desert_w(x: float, z: float) -> float:
 	var dd := Vector2(x - DESERT.x, z - DESERT.y).length() + n_hills.get_noise_2d(x * 0.7, z * 0.7) * 55.0
 	return _smooth(DESERT.z, DESERT.z * 0.62, dd)
+
+
+func snow_w(x: float, z: float) -> float:
+	var dd := Vector2(x - SNOW.x, z - SNOW.y).length() + n_hills.get_noise_2d(x * 0.6 - 51.0, z * 0.6) * 40.0
+	return _smooth(SNOW.z, SNOW.z * 0.32, dd)   # borda larga: a subida até o planalto é suave
 
 
 func swamp_w(x: float, z: float) -> float:
@@ -770,7 +790,7 @@ func build_forest() -> Node3D:
 			else:
 				if f < -0.12 + (0.25 if d < 0 else 0.0) or h > 112.0 + f * 30.0 or nrm.y < 0.8:
 					continue
-				if h < 48.0 and n_oak.get_noise_2d(px, pz) > -0.08:
+				if h < 48.0 and n_oak.get_noise_2d(px, pz) > -0.08 and snow_w(px, pz) < 0.15:
 					kind = 2 + rng.randi() % 2   # mata de folhas largas nas terras baixas
 			var key := Vector2i(int(floor((px + half) / CHUNK)), int(floor((pz + half) / CHUNK)))
 			if not chunks.has(key):
@@ -998,7 +1018,7 @@ func build_grass() -> Node3D:
 	var seen := {}
 	var areas := [[0.0, 0.0, extent]]
 	for pl in places:
-		if pl[1] in ["village", "city", "hamlet"]:
+		if pl[1] in ["village", "city", "hamlet"] and snow_w(pl[2], pl[3]) < 0.2:   # na neve não tem grama
 			areas.append([pl[2], pl[3], float(pl[4]) + 36.0])
 	for a in areas:
 		var gz := floorf((a[1] - a[2]) / size) * size
@@ -1480,7 +1500,7 @@ func build_bushes() -> Node3D:
 		var edge := absf(n_forest.get_noise_2d(px, pz) + 0.12) < 0.12
 		if not (near_river or edge) and rng.randf() > 0.15:
 			continue
-		if height(px, pz) > 108.0 or desert_w(px, pz) > 0.3:
+		if height(px, pz) > 108.0 or desert_w(px, pz) > 0.3 or snow_w(px, pz) > 0.3:
 			continue
 		var lv := still_water_level(px, pz)
 		if not is_nan(lv) and height(px, pz) < lv + 0.2:
@@ -1585,15 +1605,15 @@ func build_still_water() -> Node3D:
 	var swamp := _water_mat("swamp_water", Color(0.05, 0.07, 0.03), Color(0.12, 0.13, 0.06), Color(0.3, 0.3, 0.18), 0.12, 0.0, 0.0)
 	var lake := _water_mat("lake_water", Color(0.02, 0.1, 0.12), Color(0.06, 0.2, 0.2), Color(0.3, 0.42, 0.36), 0.25, 0.5, 0.0)
 	# mar: faixa da costa em grade fina, mar aberto em quadrados grandes (até o horizonte)
-	root.add_child(_water_grid("SeaShore", 760.0, -1024.0, 1030.0, 1024.0, 4.0,
+	root.add_child(_water_grid("SeaShore", 760.0, -SIZE * 0.5, SIZE * 0.5 + 6.0, SIZE * 0.5, 4.0,
 		func(x: float, z: float) -> float: return SEA_LEVEL, sea, 700.0))
 	var open_sea := Node3D.new()
 	open_sea.name = "OpenSea"
 	root.add_child(open_sea)
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	var sx := 1030.0
-	while sx < 3000.0:
+	var sx := SIZE * 0.5 + 6.0
+	while sx < 3200.0:
 		var sz := -2600.0
 		while sz < 2600.0:
 			for c in [[0, 0], [1, 1], [1, 0], [0, 0], [0, 1], [1, 1]]:
@@ -1728,9 +1748,29 @@ func build_biome_props() -> Node3D:
 	drift.rings = 1
 	drift.material = surface_mat("driftwood", "bark", 1.0, 0.95, Color(0.78, 0.74, 0.68))
 	var bone_mesh := _bones_mesh()
+	# neve: pedras geladas (claras), troncos caídos escuros e montes de neve
+	var frost := surface_mat("frost_rock", "rock", 2.5, 0.8, Color(1.22, 1.26, 1.32))
+	var frost_rocks := [_mesh_from(NATURE + "rock_a.glb", [frost]), _mesh_from(NATURE + "rock_b.glb", [frost])]
+	var snow_mat := StandardMaterial3D.new()
+	snow_mat.albedo_color = Color(0.9, 0.93, 0.98)
+	snow_mat.roughness = 0.7
+	var mound := SphereMesh.new()
+	mound.radius = 1.0
+	mound.height = 1.0
+	mound.radial_segments = 10
+	mound.rings = 4
+	mound.is_hemisphere = true
+	mound.material = snow_mat
+	var log_mesh := CylinderMesh.new()
+	log_mesh.top_radius = 0.22
+	log_mesh.bottom_radius = 0.26
+	log_mesh.height = 1.0
+	log_mesh.radial_segments = 8
+	log_mesh.rings = 1
+	log_mesh.material = surface_mat("snow_log", "bark", 1.0, 0.95, Color(0.55, 0.5, 0.46))
 	var cells := {}
 	var shapes: Array = []
-	var cnt := {"spires": 0, "rocks": 0, "shrubs": 0, "drift": 0, "reeds": 0, "lily": 0, "bones": 0}
+	var cnt := {"spires": 0, "rocks": 0, "shrubs": 0, "drift": 0, "reeds": 0, "lily": 0, "bones": 0, "snow": 0}
 	var add := func(key: String, p: Vector3, xf: Transform3D, color := Color.WHITE) -> void:
 		var k := Vector2i(int(floor(p.x / 96.0)), int(floor(p.z / 96.0)))
 		if not cells.has(k):
@@ -1739,13 +1779,14 @@ func build_biome_props() -> Node3D:
 			cells[k][key] = [[], []]
 		cells[k][key][0].append(xf)
 		cells[k][key][1].append(color)
-	for i in 90000:
-		var x := rng.randf_range(-1000.0, 1000.0)
-		var z := rng.randf_range(-1000.0, 1000.0)
+	for i in 120000:
+		var x := rng.randf_range(-SIZE * 0.5 + 24.0, SIZE * 0.5 - 24.0)
+		var z := rng.randf_range(-SIZE * 0.5 + 24.0, SIZE * 0.5 - 24.0)
 		var dw := desert_w(x, z)
 		var sw := swamp_w(x, z)
 		var co := coast_w(x, z)
-		if dw < 0.05 and sw < 0.05 and co < 0.3:
+		var snw := snow_w(x, z)
+		if dw < 0.05 and sw < 0.05 and co < 0.3 and snw < 0.25:
 			continue
 		if _cleared(x, z, 3.0):
 			continue
@@ -1753,7 +1794,27 @@ func build_biome_props() -> Node3D:
 		var nrm := normal(x, z)
 		var lv := still_water_level(x, z)
 		var under := not is_nan(lv) and h < lv
-		if dw > 0.35:
+		if snw > 0.25:
+			var r := rng.randf()
+			if r < 0.05:
+				var sc := rng.randf_range(1.2, 4.5) if rng.randf() < 0.3 else rng.randf_range(0.5, 1.4)
+				var b := Basis(Quaternion(Vector3.UP, nrm)) * Basis(Vector3.UP, rng.randf() * TAU)
+				add.call("frost%d" % (rng.randi() % 2), Vector3(x, h, z), Transform3D(b.scaled(Vector3.ONE * sc), Vector3(x, h - 0.2 * sc, z)))
+				if sc > 1.2:
+					shapes.append(Vector4(x, h + 0.3 * sc, z, 0.75 * sc))
+				cnt["rocks"] += 1
+			elif r < 0.12 and nrm.y > 0.85:
+				# montes de neve que o vento juntou (baixos, alongados)
+				var sc := rng.randf_range(1.2, 3.6)
+				add.call("mound", Vector3(x, h, z), Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(
+					Vector3(sc * rng.randf_range(1.2, 2.2), sc * rng.randf_range(0.18, 0.32), sc)), Vector3(x, h - 0.12, z)))
+				cnt["snow"] += 1
+			elif r < 0.135 and nrm.y > 0.85:
+				var ln := rng.randf_range(3.0, 6.5)
+				var b := Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.BACK, PI * 0.5)
+				add.call("log", Vector3(x, h, z), Transform3D(b.scaled(Vector3(1.3, ln, 1.3)), Vector3(x, h + 0.18, z)))
+				cnt["drift"] += 1
+		elif dw > 0.35:
 			var r := rng.randf()
 			if r < 0.016 and nrm.y > 0.8:
 				var sc := rng.randf_range(0.7, 1.4)
@@ -1814,9 +1875,11 @@ func build_biome_props() -> Node3D:
 				cnt["rocks"] += 1
 	var meshes := {"spire0": spires[0], "spire1": spires[1], "rock0": rocks[0], "rock1": rocks[1], "grey0": grey_rocks[0],
 		"grey1": grey_rocks[1], "dry0": dry[0], "dry1": dry[1], "reed0": reeds[0], "reed1": reeds[1], "lily": lily,
-		"drift": drift, "bones": bone_mesh}
+		"drift": drift, "bones": bone_mesh, "frost0": frost_rocks[0], "frost1": frost_rocks[1], "mound": mound,
+		"log": log_mesh}
 	var vis := {"spire0": 900.0, "spire1": 900.0, "rock0": 300.0, "rock1": 300.0, "grey0": 300.0, "grey1": 300.0,
-		"dry0": 90.0, "dry1": 90.0, "reed0": 60.0, "reed1": 60.0, "lily": 90.0, "drift": 120.0, "bones": 80.0}
+		"dry0": 90.0, "dry1": 90.0, "reed0": 60.0, "reed1": 60.0, "lily": 90.0, "drift": 120.0, "bones": 80.0,
+		"frost0": 300.0, "frost1": 300.0, "mound": 160.0, "log": 120.0}
 	for k in cells:
 		var node := Node3D.new()
 		node.name = "P_%d_%d" % [k.x, k.y]
@@ -1827,7 +1890,8 @@ func build_biome_props() -> Node3D:
 			if key.begins_with("reed") or key == "lily" or key.begins_with("dry"):
 				mmi = _colored_mmi(key, meshes[key], data[0], data[1], vis[key])
 			else:
-				mmi = _mmi(key, meshes[key], data[0], 0.0, vis[key], key.begins_with("spire") or key.begins_with("rock"))
+				mmi = _mmi(key, meshes[key], data[0], 0.0, vis[key], key.begins_with("spire") or key.begins_with("rock")
+					or key.begins_with("frost"))
 			node.add_child(mmi)
 	var body := StaticBody3D.new()
 	body.name = "Collision"
@@ -1915,7 +1979,8 @@ func bake_runtime_maps() -> void:
 			var nrm := normal(x, z)
 			if h < 90.0 and nrm.y > 0.86 and not _cleared(x, z, 1.0) and (is_nan(lv) or h > lv + 0.3) \
 					and maxf(absf(x), absf(z)) > FLAT + 25.0:
-				meadow = clampf(0.25 - f * 1.6, 0.0, 1.0) * (1.0 - desert_w(x, z)) * (1.0 - coast_w(x, z) * 0.6)
+				meadow = clampf(0.25 - f * 1.6, 0.0, 1.0) * (1.0 - desert_w(x, z)) * (1.0 - coast_w(x, z) * 0.6) \
+					* (1.0 - _smooth(0.05, 0.3, snow_w(x, z)))
 				if road_dist(x, z) < 5.0:
 					meadow = 0.0
 				for pl in places:

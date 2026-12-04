@@ -19,6 +19,10 @@ global uniform float wind_gust_radius;
 
 varying float vshade;
 varying vec3 vcol;
+// neve nas árvores: terra da neve (global snowland = x, z, raio) e acima da linha de neve
+global uniform vec4 snowland;
+global uniform float snow_cover;
+varying float vsnow;
 
 // vento do clima (WorldTime): tempestade/ventania sacode mais
 global uniform float weather_wind;
@@ -53,6 +57,12 @@ void vertex() {
 	}
 	VERTEX += (inverse(MODEL_MATRIX) * vec4(gust, 0.0)).xyz;
 	vcol = COLOR.rgb;
+	float sd = length(origin.xz - snowland.xy);
+	float region = snowland.z > 0.0 ? smoothstep(snowland.z, snowland.z * 0.6, sd) : 0.0;
+	float high = smoothstep(112.0, 132.0, wp.y);
+	// neve assenta no que está virado para cima (galhos de cima mais brancos)
+	float up = smoothstep(-0.1, 0.7, NORMAL.y);
+	vsnow = clamp(max(region, high) * (0.35 + 0.5 * up) + snow_cover * 0.25 * up, 0.0, 0.85) * (mode > 0.5 ? 1.0 : 0.6);
 }
 
 void fragment() {
@@ -61,7 +71,7 @@ void fragment() {
 		NORMAL = -NORMAL;
 	}
 	vec4 c = texture(albedo_tex, UV);
-	ALBEDO = c.rgb * tint.rgb * vcol * vshade;
+	ALBEDO = mix(c.rgb * tint.rgb * vcol, vec3(0.86, 0.9, 0.96), vsnow) * vshade;
 	ALPHA = c.a;
 	ALPHA_SCISSOR_THRESHOLD = alpha_cut;
 	ROUGHNESS = 0.82;

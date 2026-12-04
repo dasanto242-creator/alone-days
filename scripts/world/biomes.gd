@@ -4,7 +4,7 @@ extends RefCounted
 ## deserto, pântano, costa e "capim alto" (campos abertos onde nasce grama alta).
 
 const MAP_PATH := "res://assets/textures/world/biome_map.res"
-const WORLD := 2048.0
+const WORLD := 2304.0
 static var _map: Image
 
 
@@ -37,8 +37,19 @@ static func coast(p: Vector3) -> float:
 	return sample(p.x, p.z).b
 
 
+## Terra da neve no norte (0..1). Mesma conta de WorldGen.snow_w (sem o ruído da borda).
+const SNOW := Vector3(-170.0, -985.0, 260.0)
+
+
+static func snowland(p: Vector3) -> float:
+	var d := Vector2(p.x - SNOW.x, p.z - SNOW.y).length()
+	return clampf((SNOW.z - d) / (SNOW.z * 0.45), 0.0, 1.0)
+
+
 ## Nome da região (para o clima e os sons).
 static func region(p: Vector3) -> String:
+	if snowland(p) > 0.45:
+		return "snow"
 	var c := sample(p.x, p.z)
 	if c.r > 0.45:
 		return "desert"

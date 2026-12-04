@@ -792,6 +792,11 @@ func _bake_world_map() -> void:
 			col = col.lerp(Color(0.48, 0.46, 0.42), clampf((slope - 0.3) / 0.18, 0.0, 1.0))
 			col = col.lerp(Color(0.92, 0.93, 0.95), clampf((h - 110.0) / 25.0, 0.0, 1.0) * clampf((0.6 - slope) / 0.3, 0.0, 1.0))
 			col = col.lerp(Color(0.8, 0.66, 0.46), bu.x)
+			# terra da neve: branco (pinheiros aparecem verde-escuro acinzentado)
+			var snw: float = wg.snow_w(x, z)
+			if snw > 0.0:
+				var forest := col.g < 0.36 and col.r < 0.25
+				col = col.lerp(Color(0.62, 0.68, 0.66) if forest else Color(0.9, 0.92, 0.95), snw * 0.9)
 			col = col.lerp(Color(0.3, 0.34, 0.2), bu.y * 0.6)
 			var slv: float = wg.still_water_level(x, z)
 			if not is_nan(slv) and h < slv:

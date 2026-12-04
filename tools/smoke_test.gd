@@ -398,6 +398,7 @@ func _run_stage2() -> void:
 	await _run_round4()
 	await _run_round5()
 	await _run_round6()
+	await _run_snow()
 
 	# --- Morte
 	stats.apply_damage(500.0)
@@ -456,6 +457,76 @@ func _run_inn(city: Settlement, wt: WorldTime) -> void:
 	_check("Levantou da cama", _player.get("_rest_stage") == "" and bed.occupant == null)
 	wt.hour = 12.5
 	_check("Meio-dia: a estadia acaba e a chave é devolvida", not inn.has_access(1) and inv.count_of(&"room_key") == 0)
+
+
+# ================================================================ NEVE: ALVANEVE, BAFO, POSTURAS DE CLIMA
+
+func _run_snow() -> void:
+	print("\n-- Terra da neve: Alvaneve, bafo pela boca, posturas paradas por clima --")
+	var wt := WorldTime.instance
+	var town := get_tree().root.find_child("Alvaneve", true, false) as Node3D
+	_check("Alvaneve existe no norte, na terra da neve (%s)" % (Biomes.region(town.global_position) if town else "?"),
+		town != null and Biomes.region(town.global_position) == "snow" and town.global_position.z < -900.0)
+	if town == null:
+		return
+	var snow_meshes := 0
+	for mi in town.find_children("Buildings*", "MeshInstance3D", false, false):
+		var m := (mi as MeshInstance3D).mesh
+		for k in m.get_surface_count():
+			var mat := m.surface_get_material(k)
+			if mat and mat.resource_path.ends_with("snow_cap.tres"):
+				snow_meshes += 1
+	_check("Telhados, montes e bonecos de neve (%d malhas com neve)" % snow_meshes, snow_meshes >= 1
+		and town.find_child("Brazier*", true, false) != null)
+	_check("Lá é frio de dia (%.1f °C ao meio-dia)" % _temp_at(wt, town.global_position + Vector3.UP, 13.0),
+		_temp_at(wt, town.global_position + Vector3.UP, 13.0) < 5.0)
+	# vai para lá: neva quando o tempo vira, o povo usa capa e gorro e continua na rua
+	_teleport(town.global_transform * Vector3(4.0, 0.4, 13.0), 0.0)
+	wt.hour = 11.0
+	wt.set_weather(WorldTime.W.RAIN, true)
+	town.call("spawn_residents")
+	Spawner.flush()
+	await get_tree().create_timer(4.0).timeout
+	_check("Na neve a chuva vira neve (neve %.2f)" % wt.snow, wt.snow > 0.15)
+	var cloaked := 0
+	var home := 0
+	var people := 0
+	for v in get_tree().get_nodes_in_group("villagers"):
+		if (v as Node3D).global_position.distance_to(town.global_position) < 90.0:
+			people += 1
+			if (v as Node).find_child("ClothCape", true, false) != null:
+				cloaked += 1
+			if bool(v.get("_going_home")):
+				home += 1
+	_check("Moradores agasalhados com capa (%d de %d) e não fogem da neve (%d indo para casa)" % [cloaked, people, home],
+		people > 4 and cloaked * 2 >= people and home * 3 < people)
+	# parado no frio: abraça o corpo e o bafo sai da BOCA (na frente do rosto, não da testa)
+	var body := _player.get_node("BodyCondition") as BodyCondition
+	(_player.get_node("Weapons") as WeaponHandler).set_wielded(-1, false)   # arma guardada (com arma na mão a postura não entra)
+	if _player.inventory.equipped(ItemData.Slot.CLOAK):
+		_player.inventory.unequip(ItemData.Slot.CLOAK)
+	if _player.inventory.equipped(ItemData.Slot.BODY):
+		_player.inventory.unequip(ItemData.Slot.BODY)
+	for i in 40:
+		await get_tree().create_timer(0.25).timeout
+		if body.climate_pose == &"idle_cold":
+			break
+	_check("Parado no frio: braços cruzados se abraçando (%s, frio %.2f)" % [body.climate_pose, body.cold],
+		body.climate_pose == &"idle_cold" and _player.animator().current_pose() == &"idle_cold")
+	var br := body.get_node_or_null("Breath") as BreathPuffs
+	var ok_mouth := false
+	var info := "?"
+	if br:
+		var skel := _player.animator().find_children("*", "Skeleton3D", true, false)[0] as Skeleton3D
+		var head := skel.global_transform * skel.get_bone_global_pose(skel.find_bone("head"))
+		var m := br.mouth()
+		var fwd := -_player.animator().global_basis.z
+		var rel := m - head.origin
+		info = "%.2f m à frente, %.2f m de altura em relação à base do crânio" % [rel.dot(fwd), rel.y]
+		ok_mouth = rel.dot(fwd) > 0.06 and rel.dot(fwd) < 0.2 and absf(rel.y) < 0.09 and br.active
+	_check("Bafo saindo da boca (%s)" % info, ok_mouth)
+	wt.set_weather(WorldTime.W.CLEAR, true)
+	wt.snow = 0.0
 
 
 func _run_round6() -> void:
@@ -1704,12 +1775,12 @@ func _run_places() -> void:
 	print("\n-- Mapa de 2 km, vilas, lojas, baús e cavernas --")
 	var world := _player.get_parent()
 	var hm := world.find_child("HeightMap", true, false) as CollisionShape3D
-	_check("Terreno de 2 km (%d pontos de altura por lado)" % (hm.shape as HeightMapShape3D).map_width,
-		(hm.shape as HeightMapShape3D).map_width == 1025)
+	_check("Terreno de 2,3 km (%d pontos de altura por lado)" % (hm.shape as HeightMapShape3D).map_width,
+		(hm.shape as HeightMapShape3D).map_width == 1153)
 	var tex := load(Minimap.MAP_PATH) as Texture2D
 	_check("Mapa desenhado em 1024 px", tex.get_width() == 1024)
 	var towns := get_tree().get_nodes_in_group("settlements")
-	_check("Vilas, aldeia, porto, oásis e uma cidade (%d)" % towns.size(), towns.size() == 6
+	_check("Vilas, aldeia, porto, oásis, Alvaneve na neve e uma cidade (%d)" % towns.size(), towns.size() == 7
 		and towns.any(func(t: Node) -> bool: return t.get("kind") == "city"))
 	var labels := get_tree().get_nodes_in_group("map_labels")
 	_check("Nomes no mapa: vilas, ruínas, cavernas (%d)" % labels.size(), labels.size() >= 13)

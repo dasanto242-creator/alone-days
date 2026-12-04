@@ -3,7 +3,7 @@ extends Control
 ## Mapa inteiro (abre tocando no minimapa): terreno, rio, estrada, florestas, montanhas, com
 ## o jogador e os marcadores. Tocar em qualquer lugar (ou em Fechar) volta ao jogo.
 
-const WORLD := 2048.0
+const WORLD := 2304.0
 var _player: Node3D
 var _tex: Texture2D
 

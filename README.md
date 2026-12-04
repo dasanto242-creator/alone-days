@@ -55,6 +55,8 @@ godot --path . res://tools/face_shots.tscn  # fileira de moradores para conferir
 godot --path . res://tools/anim_shots.tscn -- [ik=0] [sword=calm|guard]  # andar/correr de lado e de frente, várias fases do passo
 godot --path . res://tools/light_probe.tscn -- <qualidade> [configs]  # mede o brilho com a câmera do jogo olhando do céu ao chão
 godot --path . res://tools/life_shots.tscn  # sentar à mesa, beber, comer, levantar, deitar na cama (fotos de cada fase)
+godot --path . res://tools/snow_shots.tscn -- 1  # Alvaneve na neve e o jogador parado no frio/chuva/calor
+ANIMS=rub_hands,idle_cold ~/blender-venv/bin/python tools/character/preview_anims.py /tmp/prev  # prévia de animação
 godot --path . res://tools/interior_probe.tscn -- 0 rua_dia,taverna_dia,taverna_noite ae,lights  # luz, chuva e custo dentro da taverna
 godot --path . res://tools/tavern_shots.tscn -- 1  # taverna de Valdoria: garçom atendendo, cardápio, servir, comer, quartos, casa de família
 python3 tools/audio/make_life_sounds.py   # sons da taverna, casa e corpo (moedas, servir, cadeira, latido, ronco...)

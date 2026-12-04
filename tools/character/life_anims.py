@@ -47,7 +47,84 @@ def D(*a):
     return Vector(a).normalized()
 
 
+class At:
+    """Alvo da mão PRESO AO CORPO (resolvido depois de montar tronco e cabeça daquele quadro):
+    kind = "mouth" (frente da boca), "face" (osso da cabeça), "chest" (meio dos ombros),
+    "shL"/"shR" (ombro), "hang" (mão solta ao lado do corpo). off no referencial do osso
+    (x esquerda, y trás, z cima). Assim a mão vai à boca/testa de verdade mesmo com o tronco
+    inclinado ou a cabeça baixa, em vez de um ponto fixo no espaço que acabava dentro do peito."""
+
+    def __init__(self, kind, off=(0.0, 0.0, 0.0)):
+        self.kind = kind
+        self.off = Vector(off)
+
+    def resolve(self, rig, side, s):
+        k, o = self.kind, self.off
+        if k == "mouth":
+            return mouth_pos(rig, 0.1) + rig.world("head") @ o
+        if k == "face":
+            return rig.pos("head") + rig.world("head") @ o
+        if k == "chest":
+            return (rig.shoulder_pos("L") + rig.shoulder_pos("R")) * 0.5 + rig.chest_vec(o)
+        if k in ("shL", "shR"):
+            return rig.shoulder_pos(k[2]) + rig.chest_vec(o)
+        return hang_grip(rig, side, s) + rig.chest_vec(o)
+
+
+class Mix:
+    """Mistura de dois alvos (At, Vector ou None = mão solta), resolvida no quadro."""
+
+    def __init__(self, a, b, t):
+        self.a, self.b, self.t = a, b, t
+
+    def resolve(self, rig, side, s):
+        return _res(self.a, rig, side, s).lerp(_res(self.b, rig, side, s), self.t)
+
+
+def _res(x, rig, side, s):
+    if x is None:
+        return hang_grip(rig, side, s)
+    if isinstance(x, (At, Mix)):
+        return x.resolve(rig, side, s)
+    return x
+
+
+def hang_grip(rig, side, s):
+    """Onde a mão fica pendurada (mesma conta do arm_pendulum), para sair/voltar dela suave."""
+    a = rig.arm_rest[side]
+    sx = 1.0 if side == "L" else -1.0
+    sh = rig.shoulder_pos(side)
+    sw = s.get(side.lower() + "swing", 3.0)
+    el = s.get(side.lower() + "elbow", 14.0)
+
+    def dir_at(deg):
+        r = math.radians(deg)
+        return rig.chest_vec(Vector((0.0, -math.sin(r), -math.cos(r))))
+    lateral = rig.chest_vec(Vector((sx, 0, 0)))
+    upper = (dir_at(sw) + lateral * 0.08).normalized()
+    elbow = sh + upper * a["l1"]
+    fore = (dir_at(sw + el) + lateral * 0.04).normalized()
+    return elbow + fore * (a["l2"] + 0.07)
+
+
+def _lerp_hand(a, b, t):
+    """Alvos de mão: None (solta) <-> ponto vira mistura suave, sem estalo no meio do caminho."""
+    if (a is None) != (b is None) or isinstance(a, (At, Mix)) or isinstance(b, (At, Mix)):
+        if t <= 0.0:
+            return a
+        if t >= 1.0:
+            return b
+        return Mix(a, b, t)
+    return _lerp(a, b, t)
+
+
 def _lerp(a, b, t):
+    if isinstance(a, (At, Mix)) or isinstance(b, (At, Mix)):
+        if t <= 0.0:
+            return a
+        if t >= 1.0:
+            return b
+        return Mix(a, b, t)
     if a is None or b is None or isinstance(a, str) or isinstance(b, str):
         return b if t > 0.5 else a
     if isinstance(a, Vector):
@@ -76,7 +153,8 @@ class Keys:
         for (f0, p0), (f1, p1) in zip(ks, ks[1:]):
             if f <= f1:
                 t = smooth((f - f0) / max(f1 - f0, 1e-6))
-                return {n: _lerp(p0.get(n), p1.get(n), t) for n in set(p0) | set(p1)}
+                return {n: (_lerp_hand if n in ("lh", "rh") else _lerp)(p0.get(n), p1.get(n), t)
+                        for n in set(p0) | set(p1)}
         return dict(ks[-1][1])
 
 
@@ -129,19 +207,26 @@ def apply(rig, s, hand_dirs=None):
     rig.head(pitch=s["hp"], yaw=s["hy"], roll=s["hr"])
     rig.foot("L", s["lf"], pitch=s["lfp"], yaw=s["fyaw"] + 8.0)
     rig.foot("R", s["rf"], pitch=s["rfp"], yaw=s["fyaw"] - 10.0)
-    hd = hand_dirs or {}
+    hd = dict(hand_dirs or {})
     for side in ("L", "R"):
         target = s[side.lower() + "h"]
         fist = s[side.lower() + "fist"]
+        sx = 1.0 if side == "L" else -1.0
+        # orientação da mão no referencial do peito (opcional): s["ldir"] = (dedos, polegar)
+        cd = s.get(side.lower() + "dir")
+        if cd is not None and side not in hd:
+            hd[side] = (rig.chest_vec(Vector(cd[0])).normalized(), rig.chest_vec(Vector(cd[1])).normalized())
+        pole_v = s.get(side.lower() + "pole")
+        pole = rig.chest_vec(Vector(pole_v) if pole_v is not None else V(sx * 0.6, 0.55, -0.6))
         if target is None:
             arm_pendulum(rig, side, s[side.lower() + "swing"], s[side.lower() + "elbow"], out=0.08, fist=fist)
-        elif side in hd:
+            continue
+        target = _res(target, rig, side, s)
+        if side in hd:
             fwd, thumb = hd[side]
-            sx = 1.0 if side == "L" else -1.0
-            rig.hand(side, target, fwd=fwd, thumb=thumb, fist=fist, pole=rig.chest_vec(V(sx * 0.6, 0.55, -0.6)))
+            rig.hand(side, target, fwd=fwd, thumb=thumb, fist=fist, pole=pole)
         else:
-            sx = 1.0 if side == "L" else -1.0
-            rig.hand(side, target, fist=fist, pole=rig.chest_vec(V(sx * 0.6, 0.55, -0.6)))
+            rig.hand(side, target, fist=fist, pole=pole)
     rig.shoulders(raise_l=s["shl"], raise_r=s["shr"])
     if abs(s["jaw"]) > 0.01:
         rig.set("jaw", rig.world("head") @ q(X, s["jaw"]))
@@ -636,48 +721,161 @@ def warm_hands(rig):
 
 
 def rub_hands(rig):
-    """Frio: esfrega as mãos na frente da boca e sopra nelas, ombros encolhidos."""
+    """Frio: leva as mãos juntas à frente da boca (cotovelos para baixo), esfrega uma na outra,
+    sopra dentro delas duas vezes e baixa os braços. A fumaça do bafo sai da boca entre as mãos."""
     base = standing(rig)
-    t = Keys(base, [(0, {}), (10, {"shl": 10.0, "shr": 10.0, "hp": 10.0, "lean": 6.0}), (60, {}), (70, dict(base))])
+    up = {"shl": 9.0, "shr": 9.0, "hp": 12.0, "lean": 7.0, "lfist": 0.25, "rfist": 0.25,
+          "lpole": V(0.35, -0.1, -1.0), "rpole": V(-0.35, -0.1, -1.0),
+          # palmas uma de frente para a outra, dedos para cima
+          "ldir": (V(0.0, -0.25, 1.0), V(0.0, 1.0, 0.0)), "rdir": (V(0.0, -0.25, 1.0), V(0.0, 1.0, 0.0))}
+    at_l = At("mouth", (0.03, -0.05, -0.14))
+    at_r = At("mouth", (-0.03, -0.05, -0.14))
+    t = Keys(base, [
+        (0, {}),
+        (12, dict(up, lh=at_l, rh=at_r)),
+        (64, {}),
+        (78, {"lh": None, "rh": None, "shl": 0.0, "shr": 0.0, "hp": 1.0, "lean": 2.0,
+              "lfist": 0.22, "rfist": 0.22}),
+    ])
 
     def extra(s, f):
-        if 8 <= f <= 62:
-            k = math.sin(f * 1.4)
-            near = smooth(min((f - 8) / 6.0, 1.0)) * smooth(min((62 - f) / 6.0, 1.0))
-            m = V(0.0, -0.22, 1.42)
-            s["lh"] = V(0.04, -0.24, 1.2).lerp(m + V(0.03, 0, 0.03 * k), near)
-            s["rh"] = V(-0.04, -0.24, 1.2).lerp(m + V(-0.03, 0, -0.03 * k), near)
-            s["lfist"] = s["rfist"] = 0.3
-            s["jaw"] = 8.0 if 34 <= f <= 46 else 0.0
-    bake(rig, "rub_hands", t, step=2, extra=extra)
+        if 12 <= f <= 64:
+            k = math.sin((f - 12) * 0.95)
+            blow = 30 <= f <= 38 or 48 <= f <= 56
+            if blow:   # sopra: mãos em concha um pouco abertas, junto da boca
+                s["lh"] = At("mouth", (0.035, -0.03, -0.13))
+                s["rh"] = At("mouth", (-0.035, -0.03, -0.13))
+                s["hp"] = 16.0
+            else:      # esfrega: uma sobe enquanto a outra desce
+                s["lh"] = At("mouth", (0.028, -0.05, -0.15 + 0.03 * k))
+                s["rh"] = At("mouth", (-0.028, -0.05, -0.15 - 0.03 * k))
+    bake(rig, "rub_hands", t, step=1, extra=extra)
 
 
 def wipe_face(rig):
-    """Passa a mão na testa (suor ou chuva) e sacode a mão."""
+    """Passa a palma na testa (chuva ou suor) da esquerda para a direita e sacode a água da mão."""
     base = standing(rig)
+    palm = {"rdir": (V(1.0, 0.0, 0.15), V(0.0, -0.3, 1.0)), "rpole": V(-0.6, -0.5, -0.6), "rfist": 0.05}
     t = Keys(base, [
-        (0, {}), (8, {"rh": V(-0.10, -0.16, 1.70), "rfist": 0.1, "hp": 8.0}),
-        (16, {"rh": V(0.08, -0.15, 1.71), "hr": 6.0}), (20, {"rh": V(0.10, -0.14, 1.64)}),
-        (28, {"rh": V(-0.30, -0.18, 1.12), "hp": 4.0, "hr": 0.0}), (32, {"rh": V(-0.34, -0.20, 1.06)}),
-        (36, {"rh": V(-0.30, -0.18, 1.12)}), (44, dict(base)),
+        (0, {}),
+        (10, dict(palm, rh=At("face", (0.06, -0.125, 0.065)), hp=4.0, hy=-4.0)),
+        (22, {"rh": At("face", (-0.05, -0.12, 0.065)), "hp": -4.0, "hy": 6.0, "hr": -3.0}),
+        (26, {"rh": At("face", (-0.10, -0.09, 0.05)), "hr": 0.0}),
+        # mão desce para o lado e sacode a água (punho solto)
+        (32, {"rh": At("shR", (-0.10, -0.30, -0.48)), "rdir": (V(-0.2, -0.6, -0.8), V(0.0, -1.0, 0.0)),
+              "rpole": V(-0.5, 0.3, -1.0),
+              "rfist": 0.1, "hp": 6.0, "hy": -8.0}),
+        (44, {}),
+        (54, {"rh": None, "hp": 1.0, "hy": 0.0, "rfist": 0.22}),
     ])
-    bake(rig, "wipe_face", t)
+
+    def extra(s, f):
+        if 32 <= f <= 44:
+            k = math.sin((f - 32) * 2.4)
+            s["rh"] = At("shR", (-0.10, -0.30 + 0.02 * k, -0.48 + 0.035 * k))
+    bake(rig, "wipe_face", t, step=1, extra=extra)
 
 
 def shake_off(rig):
-    """Sacode a água das mãos e dos braços."""
+    """Saiu da chuva: sacode a água dos braços e das mãos (antebraços à frente, punhos soltos)."""
     base = standing(rig)
-    t = Keys(base, [(0, {}), (40, {})])
+    hold = {"lh": At("shL", (0.12, -0.32, -0.40)), "rh": At("shR", (-0.12, -0.32, -0.40)),
+            "ldir": (V(0.1, -1.0, -0.5), V(-0.6, 0.0, 0.8)), "rdir": (V(-0.1, -1.0, -0.5), V(0.6, 0.0, 0.8)),
+            "lfist": 0.08, "rfist": 0.08, "hp": 14.0, "lean": 6.0,
+            "lpole": V(0.6, 0.6, -0.5), "rpole": V(-0.6, 0.6, -0.5)}
+    t = Keys(base, [(0, {}), (8, hold), (38, {}), (48, {"lh": None, "rh": None, "lfist": 0.22, "rfist": 0.22,
+                                                         "hp": 1.0, "lean": 2.0})])
 
     def extra(s, f):
-        env = smooth(min(f / 6.0, 1.0)) * smooth(min((40 - f) / 8.0, 1.0))
-        k = math.sin(f * 2.6) * env
-        s["lswing"] = 10.0 + 14.0 * k
-        s["rswing"] = 10.0 - 14.0 * k
-        s["lelbow"] = s["relbow"] = 30.0
-        s["shl"] = s["shr"] = 5.0 * env
-        s["hp"] = 12.0 * env
+        if 8 <= f <= 38:
+            env = smooth(min((f - 8) / 4.0, 1.0)) * smooth(min((38 - f) / 4.0, 1.0))
+            k = math.sin(f * 2.5) * env
+            s["lh"] = At("shL", (0.12, -0.32, -0.40 + 0.05 * k))
+            s["rh"] = At("shR", (-0.12, -0.32, -0.40 - 0.05 * k))
+            s["shl"] = 4.0 + 2.0 * k
+            s["shr"] = 4.0 - 2.0 * k
     bake(rig, "shake_off", t, step=1, extra=extra)
+
+
+# ---------------------------------------------------------------- parado conforme o clima (laços)
+
+def idle_cold(rig):
+    """Parado no frio: braços cruzados se abraçando, ombros encolhidos, cabeça baixa, tremendo,
+    esfregando os braços de vez em quando e batendo um pé. Bafo pela boca (fumaça no jogo)."""
+    ga = rig.ground_ankle
+    st = rig.rest_head["root"]
+    base = standing(rig)
+    base.update({"pel": st + V(0, 0.0, -0.04), "lean": 8.0, "hp": 14.0, "shl": 12.0, "shr": 12.0,
+                 "lf": V(0.09, -0.04, ga), "rf": V(-0.09, 0.04, ga),
+                 "lfist": 0.45, "rfist": 0.45,
+                 "lpole": V(0.5, -0.5, -1.0), "rpole": V(-0.5, -0.5, -1.0),
+                 "rdir": (V(1.0, -0.3, -0.1), V(0.0, -0.2, 1.0)), "ldir": (V(-1.0, -0.3, -0.1), V(0.0, -0.2, 1.0))})
+    frames = 180
+    t = Keys(base, [(0, {}), (frames, {})])
+
+    def extra(s, f):
+        p = f / frames
+        # esfrega os braços (sobe/desce) em dois trechos do laço
+        rub = max(0.0, math.sin(2 * math.pi * p * 2 - 0.6)) ** 2
+        k = math.sin(f * 0.55) * rub
+        s["rh"] = At("shL", (0.02, -0.12, -0.16 + 0.05 * k))
+        s["lh"] = At("shR", (-0.02, -0.15, -0.24 - 0.05 * k))
+        # tremedeira fina (mais forte fora da esfregação)
+        sh = math.sin(f * 1.3) * (1.0 - 0.6 * rub)
+        s["troll"] = 0.9 * sh
+        s["shl"] = 12.0 + 1.4 * sh
+        s["shr"] = 12.0 - 1.4 * sh
+        s["lean"] = 8.0 + 1.2 * _breath(f, 60)
+        s["hy"] = 10.0 * math.sin(2 * math.pi * p + 0.8)
+        # bate o pé esquerdo no chão para esquentar (uma vez por laço)
+        tap = max(0.0, math.sin(2 * math.pi * (p - 0.62) * 4.0)) if 0.62 <= p <= 0.87 else 0.0
+        s["lf"] = V(0.09, -0.04, ga + 0.05 * tap)
+        s["lfp"] = -12.0 * tap
+    bake(rig, "idle_cold", t, cyclic=True, step=1, extra=extra)
+
+
+def idle_rain(rig):
+    """Parado na chuva: encolhido, cabeça baixa, braços dobrados junto ao corpo segurando os
+    cotovelos; de vez em quando levanta o rosto para o céu e volta."""
+    st = rig.rest_head["root"]
+    base = standing(rig)
+    base.update({"pel": st + V(0, 0.0, -0.035), "lean": 9.0, "hp": 18.0, "shl": 9.0, "shr": 9.0,
+                 "lfist": 0.4, "rfist": 0.4,
+                 "lpole": V(0.5, -0.5, -1.0), "rpole": V(-0.5, -0.5, -1.0),
+                 "rdir": (V(1.0, -0.3, -0.2), V(0.0, -0.2, 1.0)), "ldir": (V(-1.0, -0.3, -0.2), V(0.0, -0.2, 1.0)),
+                 "rh": At("shL", (0.03, -0.14, -0.23)), "lh": At("shR", (-0.03, -0.17, -0.29))})
+    frames = 210
+    t = Keys(base, [(0, {}), (110, {}), (128, {"hp": -14.0, "hy": 8.0, "shl": 6.0, "shr": 6.0}),
+                    (146, {"hp": -12.0, "hy": -4.0}), (166, {"hp": 18.0, "hy": 0.0, "shl": 9.0, "shr": 9.0}),
+                    (frames, {})])
+
+    def extra(s, f):
+        b = _breath(f, 70)
+        s["lean"] = s["lean"] + 1.0 * b
+        s["shl"] += 0.8 * b
+        s["shr"] += 0.8 * b
+        s["troll"] = 0.4 * math.sin(f * 1.1)
+    bake(rig, "idle_rain", t, cyclic=True, step=1, extra=extra)
+
+
+def idle_hot(rig):
+    """Parado no calor: ombros soltos, se abanando com a mão perto do rosto, respiração funda."""
+    base = standing(rig)
+    base.update({"lean": 1.0, "hp": -2.0, "lfist": 0.15, "rfist": 0.05})
+    frames = 180
+    fan = {"rh": At("face", (-0.07, -0.30, 0.0)), "rpole": V(-0.8, 0.2, -0.5),
+           "rdir": (V(0.2, -0.3, 1.0), V(0.0, 1.0, 0.0))}
+    t = Keys(base, [(0, {}), (40, {}), (52, fan), (120, {}), (134, {"rh": None}), (frames, {})])
+
+    def extra(s, f):
+        b = _breath(f, 90)
+        s["lean"] = s["lean"] + 2.0 * b
+        s["shl"] = s["shr"] = 1.6 * b
+        if 52 <= f <= 120:
+            k = math.sin((f - 52) * 0.9)
+            s["rh"] = At("face", (-0.07 + 0.04 * k, -0.30, 0.0))
+            s["rdir"] = (V(0.2 + 0.5 * k, -0.3, 1.0), V(0.0, 1.0, 0.0))
+    bake(rig, "idle_hot", t, cyclic=True, step=1, extra=extra)
 
 
 def catch_breath(rig):
@@ -832,7 +1030,8 @@ def shield_head(rig):
 def create_all(rig):
     for fn in (sit_down, stand_up, sit_idle, sit_rest, sit_talk, sit_cards, sit_sleep, sit_drink, sit_eat,
                sit_wipe_mouth, lie_down, get_up, lie_idle, waiter_order, place_on_table, wipe_table, sweep,
-               stir_pot, pour_drink, warm_hands, rub_hands, wipe_face, shake_off, catch_breath, wave,
+               stir_pot, pour_drink, warm_hands, rub_hands, wipe_face, shake_off, catch_breath, idle_cold,
+               idle_rain, idle_hot, wave,
                talk_gesture, cheer, laugh, startle, sad_idle, play_lute, hang_laundry, hold_tray, carry_crate,
                shield_head):
         fn(rig)

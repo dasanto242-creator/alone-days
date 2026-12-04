@@ -33,7 +33,7 @@ var _mat_add: ShaderMaterial
 var _applied := false
 var _meshes: Array[GeometryInstance3D] = []
 var _check := 0.0
-var _breath: CPUParticles3D
+var _breath: BreathPuffs
 var _breath_t := 0.0
 var _gesture_cd := 8.0
 var _idle_t := 0.0
@@ -42,6 +42,9 @@ var _shake_pending := false
 var _sprint_t := 0.0
 var _notify_cd := {}
 var _warming := false
+var _climate_pose := &""
+## Postura parada por clima que está tocando agora (para testes e para o HUD).
+var climate_pose := &""
 var _skel: Skeleton3D
 var _head := -1
 
@@ -53,43 +56,6 @@ func _ready() -> void:
 	_mat_add = ShaderMaterial.new()
 	_mat_add.shader = OVERLAY_ADD
 	_mat.next_pass = _mat_add
-	_breath = CPUParticles3D.new()
-	_breath.name = "Breath"
-	_breath.top_level = true
-	_breath.emitting = false
-	_breath.amount = 10
-	_breath.lifetime = 1.3
-	_breath.one_shot = false
-	_breath.explosiveness = 0.0
-	_breath.direction = Vector3(0, 0.1, -1)
-	_breath.spread = 18.0
-	_breath.initial_velocity_min = 0.25
-	_breath.initial_velocity_max = 0.45
-	_breath.gravity = Vector3(0, 0.12, 0)
-	_breath.damping_min = 0.4
-	_breath.damping_max = 0.8
-	_breath.scale_amount_min = 0.6
-	_breath.scale_amount_max = 1.4
-	var curve := Curve.new()
-	curve.add_point(Vector2(0, 0.3))
-	curve.add_point(Vector2(0.4, 1.0))
-	curve.add_point(Vector2(1, 1.6))
-	_breath.scale_amount_curve = curve
-	var grad := Gradient.new()
-	grad.set_color(0, Color(1, 1, 1, 0.35))
-	grad.set_color(1, Color(1, 1, 1, 0.0))
-	_breath.color_ramp = grad
-	var q := QuadMesh.new()
-	q.size = Vector2(0.07, 0.07)
-	var m := StandardMaterial3D.new()
-	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	m.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
-	m.vertex_color_use_as_albedo = true
-	m.albedo_color = Color(0.92, 0.94, 1.0)
-	q.material = m
-	_breath.mesh = q
-	add_child(_breath)
 	call_deferred("_collect_meshes")
 
 
@@ -113,6 +79,13 @@ func _collect_meshes() -> void:
 	if not sk.is_empty():
 		_skel = sk[0] as Skeleton3D
 		_head = _skel.find_bone("head")
+		if _breath == null:
+			_breath = BreathPuffs.new()
+			_breath.name = "Breath"
+			add_child(_breath)
+			if not _breath.setup(_skel):
+				_breath.queue_free()
+				_breath = null
 
 
 ## Gibão, couro, capa: quanto aquecem somados (0 a ~1).
@@ -223,41 +196,47 @@ func _apply_visuals() -> void:
 		cape.set("snow", snow)
 
 
-## Respiração visível no ar frio: baforadas no ritmo da respiração (mais rápido cansado).
-func _update_breath(delta: float, exertion: float) -> void:
-	var show := air_temp < 7.0 and not _p.stats.is_dead
-	if not show or _skel == null or _head < 0:
-		_breath.emitting = false
+## Respiração visível no ar frio: baforadas da boca no ritmo da respiração (mais rápido cansado).
+func _update_breath(_delta: float, exertion: float) -> void:
+	if _breath == null:
 		return
-	var head := _skel.global_transform * _skel.get_bone_global_pose(_head)
-	var fwd := -_p.animator().global_basis.z
-	_breath.global_position = head.origin + fwd * 0.12 + Vector3.DOWN * 0.07
-	_breath.direction = Vector3(0, 0.05, -1)
-	_breath.global_rotation.y = _p.animator().global_rotation.y
-	var period := lerpf(3.4, 1.1, clampf(exertion + (1.0 - _p.stats.stamina / 100.0) * 0.6, 0.0, 1.0))
-	_breath_t += delta
-	var phase := fmod(_breath_t, period) / period
-	_breath.emitting = phase > 0.55 and phase < 0.72
+	_breath.active = air_temp < 7.0 and not _p.stats.is_dead and not (_p.global_position.y < -50.0)
+	_breath.strength = clampf((7.0 - air_temp) / 14.0, 0.2, 1.0)
+	_breath.period = lerpf(3.6, 1.1, clampf(exertion + (1.0 - _p.stats.stamina / 100.0) * 0.6, 0.0, 1.0))
 
 
 func _gestures(delta: float, speed: float, rain: float) -> void:
 	var anim := _p.animator()
 	_gesture_cd -= delta
 	var idle := speed < 0.25 and _p.is_on_floor() and not _p.is_busy() and not _p.is_resting() \
-		and _p.held == null and not anim.is_using() and _p.horse == null
-	_idle_t = _idle_t + delta if idle else 0.0
+		and _p.held == null and not anim.is_using() and _p.horse == null and not anim.is_wielding()
+	# um gesto (esfregar as mãos, enxugar o rosto) no meio da postura não conta como "se mexeu"
+	var gesture_on := anim.is_using() and anim.current_use() in [&"rub_hands", &"wipe_face", &"shake_off", &"catch_breath"]
+	_idle_t = _idle_t + delta if (idle or gesture_on) else 0.0
 	if speed > 0.8 and anim.is_using() and anim.current_use() in [&"wipe_face", &"rub_hands", &"shake_off", &"catch_breath"]:
 		anim.cancel_use()
-	# esquentar as mãos parado perto do fogo
-	var warm := idle and near_fire and cold > 0.05 and _idle_t > 1.2
-	if warm != _warming:
-		_warming = warm
-		anim.set_pose(&"warm_hands" if warm else &"")
-	if not idle and _warming:
-		_warming = false
-		anim.set_pose(&"")
-	# saiu da chuva encharcado: sacode as mãos
+	# parado: a postura muda com o clima (perto do fogo esquenta as mãos; no frio se abraça e
+	# treme; na chuva se encolhe; no calor se abana; tempo bom = só respira)
 	var exposed := rain > 0.05 and not sheltered
+	var warm := idle and near_fire and cold > 0.05 and _idle_t > 1.2
+	var want := &""
+	if (idle or gesture_on) and _idle_t > 1.2:
+		if warm:
+			want = &"warm_hands"
+		elif cold > 0.12:
+			want = &"idle_cold"
+		elif exposed and rain > 0.25:
+			want = &"idle_rain"
+		elif feels > 29.0 and not sheltered:
+			want = &"idle_hot"
+	_warming = want == &"warm_hands"
+	if want != _climate_pose:
+		# só mexe na postura que ela mesma pôs (sentar/deitar/ofícios põem as deles)
+		var mine := anim.current_pose() in [&"", _climate_pose]
+		_climate_pose = want
+		if mine:
+			anim.set_pose(want)
+	climate_pose = _climate_pose
 	if _was_rain_exposed and not exposed and wet > 0.4:
 		_shake_pending = true
 	_was_rain_exposed = exposed
@@ -275,17 +254,16 @@ func _gestures(delta: float, speed: float, rain: float) -> void:
 	if _shake_pending and _idle_t > 0.4:
 		_shake_pending = false
 		_play(&"shake_off", 10.0)
-	elif cold > 0.3 and _idle_t > 2.5:
-		_play(&"rub_hands", 18.0)
+	elif cold > 0.3 and _idle_t > 7.0:
+		_play(&"rub_hands", 22.0)
 		Sfx.play_3d(&"breath_cold", _p.global_position + Vector3.UP * 1.6, -6.0)
-	elif (sweat > 0.5 or (wet > 0.55 and exposed)) and _idle_t > 3.0:
+	elif (sweat > 0.5 or (wet > 0.55 and exposed)) and _idle_t > 6.0:
 		_play(&"wipe_face", 26.0)
 
 
 func _play(anim_name: StringName, cooldown: float) -> void:
 	if _p.animator().play_use(anim_name) > 0.0:
 		_gesture_cd = cooldown
-		_idle_t = 0.0
 
 
 func _warn() -> void:

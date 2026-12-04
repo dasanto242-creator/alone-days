@@ -21,6 +21,16 @@ global uniform float gfx_detail;
 // clima: chão molhado de chuva e neve que desce a montanha no tempo frio
 global uniform float wetness;
 global uniform float snow_cover;
+// terra da neve (x, z, raio): chão sempre coberto de neve lá (menos nos paredões de rocha)
+global uniform vec4 snowland;
+
+float snowland_k(vec3 p, float n) {
+	if (snowland.z <= 0.0) {
+		return 0.0;
+	}
+	float d = length(p.xz - snowland.xy) + (n - 0.5) * 80.0;
+	return smoothstep(snowland.z, snowland.z * 0.62, d);
+}
 
 varying vec3 wpos;
 varying vec3 wnorm;
@@ -135,6 +145,7 @@ void fragment() {
 		float lrock = clamp(smoothstep(0.3, 0.48, lslope) + smoothstep(70.0, 110.0, wpos.y) * 0.4, 0.0, 1.0);
 		vec3 lc = mix(lg, lr, lrock);
 		float lsnow = smoothstep(snow_line - 18.0 + lm * 30.0, snow_line + lm * 30.0, wpos.y) * smoothstep(0.75, 0.45, lslope);
+		lsnow = max(lsnow, snowland_k(wpos, lm) * smoothstep(0.8, 0.5, lslope));
 		float lrough = 0.95;
 		vec3 dummy = vec3(0.5, 0.5, 1.0);
 		lc = apply_biome(mix(lc, vec3(0.92, 0.94, 0.97), lsnow), dummy, lrough, lrock, false);
@@ -171,6 +182,9 @@ void fragment() {
 		nrm = mix(nrm, texture(rock_normal, wpos.xz * rock_scale).rgb, rock_k * 0.6);
 	}
 	float snow_k = smoothstep(snow_line - 18.0 + m * 30.0, snow_line + m * 30.0, wpos.y) * smoothstep(0.75, 0.45, slope);
+	// terra da neve: neve no chão, com manchas mais finas (terra e capim seco aparecendo)
+	float sl = snowland_k(wpos, m) * smoothstep(0.8, 0.5, slope);
+	snow_k = max(snow_k, sl * mix(0.82, 1.0, smoothstep(0.35, 0.6, m2)));
 	if (snow_k > 0.001) {
 		col = mix(col, texture(snow_albedo, uv * 0.5).rgb, snow_k);
 		nrm = mix(nrm, vec3(0.5, 0.5, 1.0), snow_k * 0.8);

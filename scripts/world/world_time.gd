@@ -123,6 +123,7 @@ func temperature_at(p: Vector3) -> float:
 	var des := Biomes.desert(p)
 	t += des * (12.0 * daylight - 6.0 * (1.0 - daylight))
 	t -= clampf((p.y - 45.0) * 0.22, 0.0, 30.0)
+	t -= Biomes.snowland(p) * 22.0   # terra da neve, no norte: abaixo de zero quase o dia todo
 	t -= rain * 4.0 + storm * 3.0 + wind * 2.0 + snow * 6.0
 	t -= cloud * 2.0 * daylight
 	return t
@@ -166,6 +167,8 @@ func _pick_weather() -> void:
 		"swamp": [[W.CLEAR, 15], [W.CLOUDY, 20], [W.RAIN, 22], [W.STORM, 6], [W.FOG, 37]],
 		"coast": [[W.CLEAR, 35], [W.CLOUDY, 20], [W.RAIN, 15], [W.STORM, 12], [W.FOG, 8], [W.WINDY, 10]],
 		"desert": [[W.CLEAR, 55], [W.WINDY, 18], [W.SANDSTORM, 22], [W.CLOUDY, 5]],
+		# na neve quase sempre neva (chuva lá é neve; tempestade é nevasca)
+		"snow": [[W.RAIN, 42], [W.CLOUDY, 22], [W.STORM, 10], [W.FOG, 12], [W.CLEAR, 14]],
 	}[region]
 	var total := 0
 	for e in table:
@@ -176,7 +179,13 @@ func _pick_weather() -> void:
 		if r <= 0:
 			if int(e[0]) != weather:
 				set_weather(int(e[0]))
-				Events.notify.emit(NOTICES[int(e[0])] if not (int(e[0]) == W.RAIN and snow > 0.5) else "Começou a nevar")
+				var snowy := snow > 0.5 or region == "snow"
+				var msg: String = NOTICES[int(e[0])]
+				if snowy and int(e[0]) == W.RAIN:
+					msg = "Começou a nevar"
+				elif snowy and int(e[0]) == W.STORM:
+					msg = "Nevasca chegando!"
+				Events.notify.emit(msg)
 			break
 
 
@@ -212,10 +221,15 @@ func _process_impl(delta: float) -> void:
 	if weather == W.SANDSTORM and _player != null and Biomes.desert(_player.global_position) < 0.15:
 		set_weather(W.WINDY)
 	var sand_k := sand if in_desert else 0.0
-	var high := _player != null and _player.global_position.y > 95.0
+	var snowland := Biomes.snowland(_player.global_position) if _player != null else 0.0
+	var high := _player != null and (_player.global_position.y > 95.0 or snowland > 0.35)
 	var target_snow := 1.0 if (rain > 0.1 and high) else 0.0
-	snow = move_toward(snow, target_snow, delta * 0.05)
-	wetness = move_toward(wetness, rain * (0.0 if in_desert else 1.0), delta * (0.02 if rain > wetness else 0.006))
+	# chegou na terra da neve com o tempo virando: a troca do clima vem antes da hora
+	if snowland > 0.45 and _region_was != "snow":
+		_next_change = minf(_next_change, 0.3)
+	_region_was = "snow" if snowland > 0.45 else ""
+	snow = move_toward(snow, target_snow, delta * (0.25 if snowland > 0.35 else 0.05))
+	wetness = move_toward(wetness, rain * (0.0 if in_desert else 1.0) * (1.0 - snow * 0.8), delta * (0.02 if rain > wetness else 0.006))
 	RenderingServer.global_shader_parameter_set("wetness", wetness)
 	RenderingServer.global_shader_parameter_set("snow_cover", maxf(snow, 0.0) * 0.8)
 	RenderingServer.global_shader_parameter_set("weather_wind", wind)
@@ -479,6 +493,7 @@ func _update_fx(delta: float, in_desert: bool, _high: bool, sand_k: float) -> vo
 		_wind_snd.play()
 
 
+var _region_was := ""
 var _roof_t := 0.0
 var _indoor_k := 0.0
 var _sun_snap := true

@@ -7,7 +7,7 @@ extends Node3D
 ## - Cachoeira: som, névoa e ondas constantes no pé; o mar tem som de ondas na praia.
 
 const MAP_PATH := "res://assets/textures/world/water_map.res"
-const WORLD := 2048.0
+const WORLD := 2304.0
 
 static var _map: Image
 var _sound: AudioStreamPlayer3D

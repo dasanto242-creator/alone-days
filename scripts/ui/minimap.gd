@@ -5,7 +5,7 @@ extends Control
 ## casa e inimigos que viram você. Tocar abre o mapa inteiro.
 
 const MAP_PATH := "res://assets/textures/ui/world_map.png"
-const WORLD := 2048.0
+const WORLD := 2304.0
 const RANGE := 70.0          # metros do centro até a borda
 
 var _player: Node3D

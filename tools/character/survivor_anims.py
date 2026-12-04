@@ -458,22 +458,27 @@ def arm_cycle(rig, side, g, p, sign, imp):
 
 
 def idle(rig):
-    frames = 120
+    """Parado em clima bom: respiração natural (~14 por minuto: peito e ombros sobem, o tronco
+    acompanha), troca lenta do peso entre as pernas e olhar que passeia devagar."""
+    frames = 270   # 9 s: duas respirações completas por laço
     act = new_action(rig, "idle", frames)
-    for f in range(0, frames + 1, 4):
+    for f in range(0, frames + 1, 3):
         p = f / frames
-        b = math.sin(2 * math.pi * p)
-        breath = math.sin(4 * math.pi * p)
+        b = math.sin(2 * math.pi * p)                 # troca de peso (uma vez por laço)
+        breath = math.sin(4 * math.pi * p)            # inspira/expira
+        inhale = max(breath, 0.0)
         rig.begin()
-        rig.pelvis(Vector((0.018 * b, 0, -0.025 + 0.004 * breath)), roll=2.0 * b, yaw=2 * b)
-        rig.torso(lean=2 + 1.2 * breath, roll=-1.5 * b, yaw=-2 * b)
-        rig.head(pitch=1 + 1.5 * math.sin(4 * math.pi * p + 1), yaw=8 * math.sin(2 * math.pi * p + 0.7))
+        rig.pelvis(Vector((0.014 * b, 0, -0.025 + 0.003 * breath)), roll=1.6 * b, yaw=1.5 * b)
+        rig.torso(lean=2.2 - 1.4 * breath, roll=-1.2 * b, yaw=-1.5 * b)
+        rig.head(pitch=1.5 + 1.2 * breath + 1.0 * math.sin(2 * math.pi * p + 2.0),
+                 yaw=7 * math.sin(2 * math.pi * p + 0.7) + 3 * math.sin(6 * math.pi * p))
         rig.foot("L", Vector((0.12, -0.04, rig.ground_ankle)), yaw=8)
         rig.foot("R", Vector((-0.12, 0.05, rig.ground_ankle)), yaw=-10)
         for side in ("L", "R"):
             sx = 1.0 if side == "L" else -1.0
-            arm_pendulum(rig, side, 3 + 1.5 * breath + sx * b, 14 + sx * 3, out=0.08, fist=0.22)
-        rig.shoulders(raise_l=0.8 * breath, raise_r=0.8 * breath)
+            arm_pendulum(rig, side, 3 + 1.0 * breath + 0.8 * sx * b, 14 + sx * 3 - 1.5 * breath, out=0.08 + 0.01 * inhale,
+                         fist=0.22)
+        rig.shoulders(raise_l=1.6 * breath, raise_r=1.6 * breath)
         rig.key(f)
     finish(rig, act)
 

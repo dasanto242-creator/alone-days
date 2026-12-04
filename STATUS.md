@@ -321,6 +321,30 @@ O jogo virou fantasia medieval: sem carro, sem pistola e sem zumbis. Tudo o que 
 - Tudo leve para o celular: a água não lê a tela nem a profundidade (a profundidade vem da
   malha), até 16 ondas ao mesmo tempo (8 no gráfico Baixo), partículas curtas.
 
+## Ajustes de 04/12 (tarde) — bafo pela boca, posturas por clima, mapa maior e Alvaneve
+- **Bafo no frio**: saía da testa e às vezes aparecia um quadrado preto (partículas ligando e
+  desligando a cada respiração). Agora são nuvenzinhas macias feitas à mão (`BreathPuffs`), presas
+  ao osso da cabeça na altura dos lábios (medido no modelo: 12 cm à frente, 2,5 cm abaixo da base
+  do crânio), saindo na expiração, crescendo, subindo e indo com o vento. Moradores também (de perto).
+- **Gestos refeitos** (`life_anims.py`, alvos presos ao corpo: boca, testa, ombros — antes eram
+  pontos fixos que caíam dentro do peito): esfregar e soprar as mãos na frente da boca com os
+  cotovelos para baixo; passar a palma na testa e sacudir a água; sacudir os braços.
+- **Parado por clima** (camada de pose): tempo bom = só respiração natural (~14 por minuto, troca de
+  peso lenta); frio = braços cruzados se abraçando, ombros encolhidos, tremendo, batendo o pé, de vez
+  em quando esfrega e sopra as mãos; chuva = encolhido, cabeça baixa, olha para o céu às vezes;
+  calor = protege os olhos do sol / se abana. Com arma na mão não entra.
+- Nova prévia rápida de animação: `tools/character/preview_anims.py` (1 min, sem refazer o modelo).
+- **Mapa maior**: 2048 → 2304 m de lado (cordilheira da borda mais para fora, rio e mar esticados).
+- **Alvaneve, a vila da neve** (norte, planalto a ~46 m cercado de picos; estrada sobe da Torre
+  Velha): neva quase sempre (nevasca às vezes), abaixo de zero de dia; chão e pinheiros com neve
+  (global `snowland` nos shaders), pedras geladas, montes de neve, troncos caídos. Casas de pedra e
+  enxaimel com base de pedra, neve grossa nos telhados e pingentes de gelo, neve encostada nas
+  paredes, lenha empilhada; ruas de neve pisada com a neve tirada amontoada dos lados; poço
+  congelado, braseiros na praça (esquentam), bonecos de neve, varais de peles, trenós, pinheiros.
+  Taverna-hospedaria e casas de família como nas outras vilas. Moradores de capa de lã e gorro,
+  ficam na rua com neve (só a nevasca recolhe), parados se abraçam de frio e soltam bafo.
+- Testes: 354 ok (novos: Alvaneve, neve, moradores agasalhados, postura de frio, bafo na boca).
+
 ## Ajustes de 04/12 — chuva dentro de casa, luz do dia e FPS dentro das construções
 Medido com a nova ferramenta `tools/interior_probe.tscn` (câmera do jogo dentro da taverna de
 Valdoria, gráfico Baixo como no celular: foto, brilho médio, tempo de quadro, draw calls,

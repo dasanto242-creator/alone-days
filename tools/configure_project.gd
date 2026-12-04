@@ -62,6 +62,8 @@ func _init() -> void:
 	# direção e força do vento (capas, cabelos, roupa no varal, bandeiras)
 	s.set_setting("shader_globals/wind_dir", {"type": "vec3", "value": Vector3(1, 0, 0)})
 	s.set_setting("shader_globals/wind_strength", {"type": "float", "value": 0.15})
+	# terra da neve: centro x, z e raio (igual a WorldGen.SNOW)
+	s.set_setting("shader_globals/snowland", {"type": "vec4", "value": Vector4(-170.0, -985.0, 260.0, 0.0)})
 
 	# Física
 	s.set_setting("physics/3d/physics_engine", "Jolt Physics")

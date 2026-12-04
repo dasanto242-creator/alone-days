@@ -32,6 +32,9 @@ const REGIONS := {
 		{"black": 4, "dark": 5, "brown": 3, "ash": 1}, 0.25, 0.1],
 	"desert": [{"tan": 2, "olive": 4, "brown": 5, "dark": 3},
 		{"black": 7, "dark": 4, "brown": 1}, 0.45, 0.15],
+	# terra da neve (Alvaneve): pele clara e corada do frio, cabelos claros e ruivos
+	"snow": [{"fair": 6, "light": 4, "tan": 1},
+		{"blond": 4, "ash": 3, "auburn": 2, "brown": 3, "dark": 1}, 0.02, 0.08],
 	"city": [{"fair": 2, "light": 4, "tan": 3, "olive": 2, "brown": 2, "dark": 1},
 		{"black": 3, "dark": 4, "brown": 4, "blond": 2, "auburn": 1, "ash": 1}, 0.3, 0.2],
 }
@@ -107,6 +110,8 @@ static func apply(model: Node, look_seed: int, region: String, child := false, g
 			face_hair = "Mustache"
 	var scar := not child and rng.randf() < (0.3 if guard else 0.07)
 	var cap := not child and hair_mesh != "HairLong" and rng.randf() < 0.3
+	if region == "snow":
+		cap = true    # no frio todo mundo de gorro de lã ou de pele (crianças também)
 	var skin_c: Color = SKIN[me.skin_name] * rng.randf_range(0.96, 1.04)
 	skin_c.a = 1.0
 	var hair_c: Color = HAIR[me.hair_name].lerp(HAIR["grey"], clampf((me.age - 0.5) * 0.8, 0.0, 0.5) * rng.randf())
@@ -126,6 +131,10 @@ static func apply(model: Node, look_seed: int, region: String, child := false, g
 				mi.visible = scar
 			"Beanie":
 				mi.visible = cap
+				if cap and region == "snow":
+					var wool: Array = [Color(0.45, 0.32, 0.22), Color(0.62, 0.58, 0.52), Color(0.5, 0.16, 0.12),
+						Color(0.22, 0.26, 0.35), Color(0.8, 0.76, 0.68)]
+					_tint(mi, wool[rng.randi() % wool.size()])
 	return me
 
 

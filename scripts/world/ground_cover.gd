@@ -39,8 +39,9 @@ func _find_heightmap() -> void:
 func height_at(x: float, z: float) -> float:
 	if _hm_w == 0:
 		return 0.0
-	var fx := clampf((x + 1024.0) / 2.0, 0.0, _hm_w - 1.001)
-	var fz := clampf((z + 1024.0) / 2.0, 0.0, _hm_w - 1.001)
+	# mapa de alturas com 2 m por ponto cobrindo o mundo inteiro (metade = _hm_w - 1 metros)
+	var fx := clampf((x + (_hm_w - 1)) / 2.0, 0.0, _hm_w - 1.001)
+	var fz := clampf((z + (_hm_w - 1)) / 2.0, 0.0, _hm_w - 1.001)
 	var i := int(fx)
 	var j := int(fz)
 	var tx := fx - i

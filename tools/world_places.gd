@@ -104,6 +104,18 @@ func _init(gen: WorldGen) -> void:
 	mats["clay"] = _plain(Color(0.62, 0.38, 0.24), 0.85)
 	mats["laundry_a"] = _plain(Color(0.88, 0.85, 0.78), 0.95, 0.0, true)
 	mats["glass_in"] = _plain(Color(0.12, 0.16, 0.22), 0.12, 0.3)
+	# neve (Alvaneve): neve nos telhados, rua de neve pisada, gelo, peles, boneco de neve
+	mats["snow_cap"] = wg.surface_mat("snow_cap", "snow", 2.5, 0.62, Color(1.03, 1.05, 1.1))
+	mats["snow_path"] = wg.surface_mat("snow_path", "snow", 1.6, 0.8, Color(0.8, 0.8, 0.82))
+	var ice := _plain(Color(0.74, 0.86, 0.95), 0.06, 0.05)
+	ice.rim_enabled = true
+	ice.rim = 0.4
+	mats["ice"] = ice
+	mats["fur"] = wg.surface_mat("fur", "bark", 0.6, 0.98, Color(0.62, 0.48, 0.34))
+	mats["fur_white"] = wg.surface_mat("fur_white", "bark", 0.6, 0.98, Color(1.25, 1.2, 1.12))
+	mats["coal"] = _plain(Color(0.05, 0.05, 0.05), 0.6)
+	mats["carrot"] = _plain(Color(0.85, 0.4, 0.1), 0.7)
+	mats["wool_red"] = _plain(Color(0.55, 0.12, 0.1), 0.98, 0.0, true)
 	for k in STALL_COLORS:
 		mats["cloth_" + k] = _plain(STALL_COLORS[k], 0.95, 0.0, true)
 	var mouth := StandardMaterial3D.new()
@@ -326,7 +338,7 @@ func house(b: Batch, origin: Transform3D, xf: Transform3D, w: float, d: float, f
 	var along_x := w > d
 	var rs := Vector3(d + 1.0, rh, w + 0.9) if along_x else Vector3(w + 1.0, rh, d + 0.9)
 	var rxf := xf * Transform3D(Basis(Vector3.UP, PI * 0.5 if along_x else 0.0), Vector3(0, H + rh * 0.5 - 0.05, 0))
-	b.add(_prismm(rs), rxf, roof_key)
+	_roof(b, rs, rxf, roof_key)
 	# chaminé
 	var cx := w * 0.25 if along_x else -w * 0.18
 	var cz := -d * 0.18 if along_x else d * 0.25
@@ -335,6 +347,37 @@ func house(b: Batch, origin: Transform3D, xf: Transform3D, w: float, d: float, f
 	b.cols.append([Vector3(w, H + rh * 0.5, d), xf * T(0, (H + rh * 0.5) * 0.5, 0)])
 	_map_rect(origin, xf, w + 1.0, d + 1.0, _roof_map_color(roof_key))
 	return xf * Vector3(door_x, 0, d * 0.5 + 0.9)
+
+
+## Telhado (prisma). Na neve ganha uma camada grossa de neve por cima e pingentes de gelo
+## pendurados nas beiradas.
+func _roof(b: Batch, size: Vector3, xf: Transform3D, key: String) -> void:
+	b.add(_prismm(size), xf, key)
+	if not _snowy:
+		return
+	b.add(_prismm(size + Vector3(0.28, 0.16, 0.12)), xf * T(0, 0.1, 0), "snow_cap")
+	for side: float in [-1.0, 1.0]:
+		var z := -size.z * 0.5 + 0.25
+		while z < size.z * 0.5 - 0.2:
+			if rng.randf() < 0.7:
+				var ln := rng.randf_range(0.08, 0.5) if rng.randf() < 0.7 else rng.randf_range(0.5, 0.8)
+				cyl(b, "ice", 0.03, 0.003, ln, xf * T(side * (size.x * 0.5 + 0.1), -size.y * 0.5 + 0.06 - ln * 0.5, z), 5)
+			z += rng.randf_range(0.22, 0.42)
+
+
+var _mound_mesh: SphereMesh
+
+
+## Monte de neve (meia esfera achatada); collide = dá para tropeçar/subir.
+func snow_mound(b: Batch, xf: Transform3D, size: Vector3) -> void:
+	if _mound_mesh == null:
+		_mound_mesh = SphereMesh.new()
+		_mound_mesh.radius = 0.5
+		_mound_mesh.height = 0.5
+		_mound_mesh.radial_segments = 12
+		_mound_mesh.rings = 4
+		_mound_mesh.is_hemisphere = true
+	b.add(_mound_mesh, xf * Transform3D(Basis().scaled(size), Vector3(0, -0.02, 0)), "snow_cap")
 
 
 func _roof_map_color(roof_key: String) -> Color:
@@ -379,7 +422,7 @@ func _plain_house_details(b: Batch, origin: Transform3D, xf: Transform3D, w: flo
 	var rh := clampf(minf(w, d) * 0.55, 1.8, 4.2)
 	var along_x := w > d
 	var rs := Vector3(d + 1.0, rh, w + 0.9) if along_x else Vector3(w + 1.0, rh, d + 0.9)
-	b.add(_prismm(rs), xf * Transform3D(Basis(Vector3.UP, PI * 0.5 if along_x else 0.0), Vector3(0, H + rh * 0.5 - 0.05, 0)), roof_key)
+	_roof(b, rs, xf * Transform3D(Basis(Vector3.UP, PI * 0.5 if along_x else 0.0), Vector3(0, H + rh * 0.5 - 0.05, 0)), roof_key)
 	box(b, "stone", Vector3(0.6, rh + 1.0, 0.6), xf * T(w * 0.3 if along_x else 0.0, H + (rh + 1.0) * 0.5 - 0.3,
 		0.0 if along_x else -d * 0.3))
 	_chimneys.append(xf * Vector3(w * 0.3 if along_x else 0.0, H + rh + 0.75, 0.0 if along_x else -d * 0.3))
@@ -515,7 +558,7 @@ func well(b: Batch, xf: Transform3D) -> void:
 	for sx: float in [-1.0, 1.0]:
 		box(b, "wood_dark", Vector3(0.16, 2.3, 0.16), xf * T(sx * 1.0, 1.15, 0))
 	box(b, "wood", Vector3(2.3, 0.12, 0.12), xf * T(0, 2.05, 0))
-	b.add(_prismm(Vector3(1.8, 0.7, 2.6)), xf * Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(0, 2.55, 0)), "roof")
+	_roof(b, Vector3(1.8, 0.7, 2.6), xf * Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(0, 2.55, 0)), "roof")
 	cyl(b, "wood", 0.16, 0.13, 0.25, xf * T(0.2, 1.4, 0), 8)
 	b.cols.append([Vector3(2.4, 1.0, 2.4), xf * T(0, 0.5, 0)])
 
@@ -535,6 +578,163 @@ func cart(b: Batch, xf: Transform3D) -> void:
 	box(b, "wood_dark", Vector3(0.08, 0.08, 1.6), xf * T(0.3, 0.75, -1.9))
 	box(b, "wood_dark", Vector3(0.08, 0.08, 1.6), xf * T(-0.3, 0.75, -1.9))
 	box(b, "thatch", Vector3(1.3, 0.4, 1.5), xf * T(0, 1.25, 0.2))
+
+
+## Trenó de carga (no lugar da carroça, na neve): esquis curvos, caixa e uma lona.
+func sled(b: Batch, xf: Transform3D) -> void:
+	for sx: float in [-1.0, 1.0]:
+		box(b, "wood_dark", Vector3(0.08, 0.08, 2.4), xf * T(sx * 0.55, 0.08, 0))
+		box(b, "wood_dark", Vector3(0.08, 0.08, 0.45), xf * Transform3D(Basis(Vector3.RIGHT, -0.9), Vector3(sx * 0.55, 0.22, -1.32)))
+		for k in 3:
+			box(b, "wood_dark", Vector3(0.07, 0.32, 0.07), xf * T(sx * 0.55, 0.26, -0.8 + k * 0.8))
+	box(b, "wood", Vector3(1.3, 0.08, 2.2), xf * T(0, 0.44, 0), true)
+	box(b, "planks", Vector3(1.2, 0.4, 1.2), xf * T(0, 0.68, 0.35))
+	box(b, "fur", Vector3(1.25, 0.12, 0.9), xf * Transform3D(Basis(Vector3.RIGHT, 0.1), Vector3(0, 0.95, 0.3)))
+	box(b, "snow_cap", Vector3(1.0, 0.06, 0.7), xf * T(0, 1.02, 0.3))
+	box(b, "wood_dark", Vector3(0.06, 0.06, 1.1), xf * Transform3D(Basis(Vector3.RIGHT, 0.25), Vector3(0.35, 0.3, -1.75)))
+	box(b, "wood_dark", Vector3(0.06, 0.06, 1.1), xf * Transform3D(Basis(Vector3.RIGHT, 0.25), Vector3(-0.35, 0.3, -1.75)))
+
+
+## Boneco de neve das crianças: três bolas, carvão, nariz de cenoura, galhos e cachecol.
+func snowman(b: Batch, xf: Transform3D) -> void:
+	cyl(b, "snow_cap", 0.42, 0.5, 0.75, xf * T(0, 0.37, 0), 12)
+	cyl(b, "snow_cap", 0.34, 0.42, 0.55, xf * T(0, 0.95, 0), 12)
+	cyl(b, "snow_cap", 0.25, 0.3, 0.42, xf * T(0, 1.42, 0), 12)
+	for k in 2:
+		box(b, "coal", Vector3(0.05, 0.05, 0.03), xf * T(-0.08 + k * 0.16, 1.5, 0.25))
+	for k in 3:
+		box(b, "coal", Vector3(0.05, 0.05, 0.03), xf * T(0, 0.85 + k * 0.17, 0.4 - k * 0.025))
+	cyl(b, "carrot", 0.035, 0.0, 0.22, xf * Transform3D(Basis(Vector3.RIGHT, -PI * 0.5), Vector3(0, 1.42, 0.36)), 6)
+	cyl(b, "wool_red", 0.33, 0.33, 0.1, xf * T(0, 1.22, 0), 12)
+	box(b, "wool_red", Vector3(0.12, 0.4, 0.04), xf * Transform3D(Basis(Vector3.BACK, 0.2), Vector3(0.18, 1.02, 0.32)))
+	for sx: float in [-1.0, 1.0]:
+		box(b, "wood_dark", Vector3(0.6, 0.035, 0.035), xf * Transform3D(Basis(Vector3.BACK, sx * 0.5), Vector3(sx * 0.6, 1.08, 0)))
+	b.cols.append([Vector3(0.9, 1.6, 0.9), xf * T(0, 0.8, 0)])
+
+
+## Varal de peles secando (caçadores): armação de madeira com couros esticados.
+func hide_rack(b: Batch, xf: Transform3D) -> void:
+	for sx: float in [-1.0, 1.0]:
+		box(b, "wood_dark", Vector3(0.1, 2.0, 0.1), xf * T(sx * 1.3, 1.0, 0))
+	box(b, "wood_dark", Vector3(2.8, 0.09, 0.09), xf * T(0, 1.95, 0))
+	for k in 3:
+		var key := "fur" if k != 1 else "fur_white"
+		box(b, key, Vector3(0.7, 1.1, 0.04), xf * Transform3D(Basis(Vector3.BACK, rng.randf_range(-0.08, 0.08)), Vector3(-0.85 + k * 0.85, 1.35, 0.02)))
+	box(b, "snow_cap", Vector3(2.8, 0.05, 0.14), xf * T(0, 2.02, 0))
+	b.cols.append([Vector3(2.8, 2.0, 0.3), xf * T(0, 1.0, 0)])
+
+
+## Braseiro de ferro na praça: fogo aceso dia e noite, os moradores se juntam para esquentar.
+func brazier(b: Batch, parent: Node3D, xf: Transform3D) -> void:
+	for k in 3:
+		var a := k * TAU / 3.0
+		box(b, "metal", Vector3(0.05, 0.9, 0.05), xf * Transform3D(Basis(Vector3(cos(a), 0, sin(a)).cross(Vector3.UP).normalized(), -0.25),
+			Vector3(cos(a) * 0.3, 0.42, sin(a) * 0.3)))
+	cyl(b, "metal", 0.45, 0.28, 0.3, xf * T(0, 0.92, 0), 12)
+	cyl(b, "coal", 0.4, 0.4, 0.04, xf * T(0, 1.05, 0), 12)
+	b.cols.append([Vector3(0.9, 1.1, 0.9), xf * T(0, 0.55, 0)])
+	var l := Node3D.new()
+	l.name = "Brazier"
+	l.set_script(load("res://scripts/world/night_lamp.gd"))
+	l.set("always", true)
+	l.transform = xf * T(0, 1.05, 0)
+	parent.add_child(l)
+	var flame := MeshInstance3D.new()
+	flame.name = "Flame"
+	var fm := PrismMesh.new()
+	fm.size = Vector3(0.55, 0.6, 0.55)
+	fm.material = mats["flame"]
+	flame.mesh = fm
+	flame.position.y = 0.3
+	flame.visibility_range_end = 150.0
+	l.add_child(flame)
+	var sparks := _embers()
+	l.add_child(sparks)
+	var light := OmniLight3D.new()
+	light.name = "Light"
+	light.light_color = Color(1.0, 0.58, 0.26)
+	light.light_energy = 1.6
+	light.omni_range = 7.5
+	light.position.y = 0.5
+	light.distance_fade_enabled = true
+	light.distance_fade_begin = 28.0
+	light.distance_fade_length = 12.0
+	l.add_child(light)
+
+
+## Fagulhas subindo do fogo (poucas, baratas).
+func _embers() -> CPUParticles3D:
+	var p := CPUParticles3D.new()
+	p.name = "Embers"
+	p.amount = 10
+	p.lifetime = 1.6
+	p.emission_shape = CPUParticles3D.EMISSION_SHAPE_SPHERE
+	p.emission_sphere_radius = 0.25
+	p.direction = Vector3.UP
+	p.spread = 25.0
+	p.initial_velocity_min = 0.6
+	p.initial_velocity_max = 1.4
+	p.gravity = Vector3(0, 0.3, 0)
+	p.scale_amount_min = 0.5
+	p.scale_amount_max = 1.0
+	var q := QuadMesh.new()
+	q.size = Vector2(0.04, 0.04)
+	q.material = mats["flame"]
+	p.mesh = q
+	p.visibility_range_end = 40.0
+	return p
+
+
+## Pinheiro dentro da vila (a neve no galho vem do shader das agulhas).
+func town_pine(parent: Node3D, pos: Vector3, sc: float) -> void:
+	var path := WorldGen.NATURE + ("pine_a_mesh.res" if rng.randf() < 0.5 else "pine_b_mesh.res")
+	if not ResourceLoader.exists(path):
+		return
+	var mi := MeshInstance3D.new()
+	mi.name = "Pine"
+	mi.mesh = load(path)
+	mi.transform = Transform3D(Basis(Vector3.UP, rng.randf() * TAU).scaled(Vector3.ONE * sc), pos + Vector3(0, -0.15, 0))
+	mi.visibility_range_end = 400.0
+	parent.add_child(mi)
+	var body := StaticBody3D.new()
+	body.name = "PineTrunk"
+	var cs := CollisionShape3D.new()
+	var cyl_s := CylinderShape3D.new()
+	cyl_s.radius = 0.3 * sc
+	cyl_s.height = 4.0
+	cs.shape = cyl_s
+	cs.position.y = 2.0
+	body.add_child(cs)
+	body.position = pos
+	parent.add_child(body)
+
+
+## Alvaneve: o que é só da vila da neve (braseiros na praça, boneco de neve, peles secando,
+## pinheiros, montes de neve, poço congelado, pilhas de lenha grandes).
+func _snow_town_details(b: Batch, s: Node3D, occ: Array, R: float, pr: float, spots: Dictionary) -> void:
+	# braseiros em volta da praça (e um perto da taverna)
+	for k in 3:
+		var a := k * TAU / 3.0 + 0.9
+		var p := Vector2(cos(a), sin(a)) * (pr - 2.2)
+		brazier(b, s, T(p.x, 0, p.y))
+	# gelo na boca do poço e neve em volta da praça
+	cyl(b, "ice", 0.95, 0.95, 0.05, T(0, 0.77, 0), 14)
+	for k in 10:
+		var a := k * TAU / 10.0 + rng.randf_range(-0.15, 0.15)
+		var p := Vector2(cos(a), sin(a)) * (pr + 0.8)
+		if _free(occ, p, 0.6):
+			snow_mound(b, T(p.x, 0, p.y, a), Vector3(rng.randf_range(1.4, 2.6), rng.randf_range(0.3, 0.6), 1.2))
+	for k in 3:
+		_place_feature(occ, R, 1.0, func(p: Vector2) -> void: snowman(b, T(p.x, 0, p.y, atan2(-p.x, -p.y))))
+	for k in 3:
+		_place_feature(occ, R, 1.8, func(p: Vector2) -> void: hide_rack(b, T(p.x, 0, p.y, rng.randf() * TAU)))
+	for k in 3:
+		_place_feature(occ, R, 2.5, func(p: Vector2) -> void: woodpile(b, T(p.x, 0, p.y, rng.randf() * TAU)))
+	for k in 14:
+		_place_feature(occ, R, 1.6, func(p: Vector2) -> void: town_pine(s, Vector3(p.x, 0, p.y), rng.randf_range(0.6, 1.05)))
+	for k in 26:
+		_place_feature(occ, R, 1.2, func(p: Vector2) -> void:
+			snow_mound(b, T(p.x, 0, p.y, rng.randf() * TAU), Vector3(rng.randf_range(1.5, 3.5), rng.randf_range(0.25, 0.7), rng.randf_range(1.2, 2.6))))
 
 
 func barrels(b: Batch, xf: Transform3D, n := 3) -> void:
@@ -730,6 +930,7 @@ var _homes: PackedVector3Array = PackedVector3Array()
 ## Topos das chaminés da vila (fumaça saindo; um emissor só por vila).
 var _chimneys: PackedVector3Array = PackedVector3Array()
 var _style := "timber"
+var _snowy := false
 
 
 func _village(parent: Node3D, i: int) -> void:
@@ -740,6 +941,7 @@ func _village(parent: Node3D, i: int) -> void:
 	var hamlet: bool = pl[1] == "hamlet"
 	var town: String = pl[0]
 	_style = pl[5] if pl.size() > 5 else "timber"
+	_snowy = _style == "snow"
 	s.set("style", _style)
 	_homes = PackedVector3Array()
 	_chimneys = PackedVector3Array()
@@ -781,7 +983,16 @@ func _village(parent: Node3D, i: int) -> void:
 	for dv: Vector2 in dirs:
 		var len := R - pr + 2.0
 		var mid := dv * (pr + len * 0.5)
-		box(b, "dirt", Vector3(4.0, 0.06, len), T(mid.x, 0.0, mid.y, atan2(dv.x, dv.y)))
+		box(b, "snow_path" if _snowy else "dirt", Vector3(4.0, 0.06, len), T(mid.x, 0.0, mid.y, atan2(dv.x, dv.y)))
+		if _snowy:
+			# neve tirada da rua com pá, amontoada dos dois lados
+			var tt := pr + 3.0
+			while tt < R - 2.0:
+				for side: float in [-1.0, 1.0]:
+					if rng.randf() < 0.6:
+						var mp: Vector2 = dv * tt + Vector2(-dv.y, dv.x) * side * 2.6
+						snow_mound(b, T(mp.x, 0, mp.y, atan2(dv.x, dv.y)), Vector3(1.0, rng.randf_range(0.35, 0.6), rng.randf_range(1.6, 2.8)))
+				tt += rng.randf_range(2.5, 4.5)
 		var t := pr
 		while t < R + 2.0:
 			occ.append([dv * t, 2.6])
@@ -844,7 +1055,7 @@ func _village(parent: Node3D, i: int) -> void:
 				var face: Vector2 = -perp * side
 				_try_house(b, origin, occ, p, atan2(face.x, face.y), R, hamlet)
 			t += rng.randf_range(9.0, 11.5)
-	for k in (8 if hamlet else 22):
+	for k in (8 if hamlet else (40 if _snowy else 22)):
 		var a := rng.randf() * TAU
 		var p := Vector2(cos(a), sin(a)) * rng.randf_range(pr + 14.0, R - 6.0)
 		_try_house(b, origin, occ, p, atan2(-p.x, -p.y) + rng.randf_range(-0.5, 0.5), R, hamlet)
@@ -852,7 +1063,9 @@ func _village(parent: Node3D, i: int) -> void:
 	var farms := []
 	if _style == "timber" and not hamlet:
 		_place_feature(occ, R, 6.0, func(p: Vector2) -> void: windmill(b, s, origin, T(p.x, 0, p.y, atan2(-p.x, -p.y))))
-	if _style != "desert":
+	if _snowy:
+		_snow_town_details(b, s, occ, R, pr, spots)
+	elif _style != "desert":
 		for k in (1 if hamlet else 2):
 			_place_feature(occ, R, 8.5, func(p: Vector2) -> void:
 				var yaw := rng.randf() * TAU
@@ -870,9 +1083,12 @@ func _village(parent: Node3D, i: int) -> void:
 			palm(s, Vector3(cos(a), 0, sin(a)) * 4.6)
 	spots["farm"] = farms
 	for k in 4:
-		_place_feature(occ, R, 2.0, func(p: Vector2) -> void: cart(b, T(p.x, 0, p.y, rng.randf() * TAU)))
+		if _snowy:
+			_place_feature(occ, R, 1.8, func(p: Vector2) -> void: sled(b, T(p.x, 0, p.y, rng.randf() * TAU)))
+		else:
+			_place_feature(occ, R, 2.0, func(p: Vector2) -> void: cart(b, T(p.x, 0, p.y, rng.randf() * TAU)))
 		_place_feature(occ, R, 1.4, func(p: Vector2) -> void: barrels(b, T(p.x, 0, p.y, rng.randf() * TAU), 2 + k % 3))
-		if _style != "desert":
+		if _style not in ["desert", "snow"]:
 			_place_feature(occ, R, 1.8, func(p: Vector2) -> void: haystack(b, T(p.x, 0, p.y)))
 	# baús: um escondido atrás das casas (comum), outro raro na vila maior
 	_place_feature(occ, R, 1.2, func(p: Vector2) -> void: chest(s, Vector3(p.x, 0, p.y), rng.randf() * TAU, 0))
@@ -904,6 +1120,7 @@ func _village(parent: Node3D, i: int) -> void:
 	s.set("residents", _residents(s, shops, spots, hamlet, false))
 	_store_spots(s, spots)
 	s.set("street_points", pts)
+	_snowy = false
 
 
 ## Guarda os lugares de trabalho/casa na vila (sem referências a nós: a cena salva limpa).
@@ -1009,9 +1226,39 @@ func _try_house(b: Batch, origin: Transform3D, occ: Array, p: Vector2, yaw: floa
 			roof = "slate"
 	elif style == "coast":
 		roof = "thatch" if rng.randf() < 0.5 else "slate"
-	var door := house(b, origin, T(p.x, 0, p.y, yaw), w, d, 2 if (not small and rng.randf() < 0.25) else 1, roof, false, style)
+	var stone_base := false
+	if style == "snow":
+		# casas do frio: base de pedra alta e enxaimel escuro, ou pedra inteira; telhado de ardósia
+		style = "timber" if rng.randf() < 0.55 else "stone"
+		stone_base = style == "timber"
+		roof = "slate" if rng.randf() < 0.65 else "roof"
+	var floors := 2 if (not small and rng.randf() < (0.4 if _snowy else 0.25)) else 1
+	var xf := T(p.x, 0, p.y, yaw)
+	var door := house(b, origin, xf, w, d, floors, roof, stone_base, style)
 	_homes.append(door)
+	if _snowy:
+		_snow_around_house(b, xf, w, d)
 	return true
+
+
+## Neve encostada nas paredes (o vento junta nos cantos) e lenha empilhada no beiral.
+func _snow_around_house(b: Batch, xf: Transform3D, w: float, d: float) -> void:
+	for k in 4:
+		var sx := -1.0 if k % 2 == 0 else 1.0
+		var sz := -1.0 if k < 2 else 1.0
+		if rng.randf() < 0.75:
+			snow_mound(b, xf * T(sx * (w * 0.5 + 0.2), 0, sz * (d * 0.5 + 0.2)),
+				Vector3(rng.randf_range(1.2, 2.4), rng.randf_range(0.4, 0.9), rng.randf_range(1.2, 2.2)))
+	# monte comprido ao longo da parede de trás
+	snow_mound(b, xf * T(rng.randf_range(-w * 0.2, w * 0.2), 0, -d * 0.5 - 0.3), Vector3(w * 0.8, rng.randf_range(0.5, 0.9), 1.1))
+	if rng.randf() < 0.55:
+		# lenha rachada empilhada na parede do lado, coberta de neve em cima
+		var sx := -1.0 if rng.randf() < 0.5 else 1.0
+		var at := xf * Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(sx * (w * 0.5 + 0.35), 0, rng.randf_range(-d * 0.25, d * 0.25)))
+		for r in 4:
+			for k in 5:
+				cyl(b, "wood", 0.1, 0.1, 0.55, at * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(-0.9 + k * 0.42 + (r % 2) * 0.1, 0.11 + r * 0.2, 0.0)), 6)
+		box(b, "snow_cap", Vector3(2.2, 0.08, 0.6), at * T(-0.1, 0.92, 0))
 
 
 # ================================================================ serviços e vida da cidade
@@ -1038,7 +1285,7 @@ func quest_board(b: Batch, parent: Node3D, xf: Transform3D, town: String) -> voi
 	for sx: float in [-0.9, 0.9]:
 		box(b, "wood_dark", Vector3(0.14, 2.3, 0.14), xf * T(sx, 1.15, 0))
 	box(b, "wood", Vector3(2.0, 1.2, 0.08), xf * T(0, 1.45, 0))
-	b.add(_prismm(Vector3(2.5, 0.45, 0.7)), xf * T(0, 2.45, 0), "roof")
+	_roof(b, Vector3(2.5, 0.45, 0.7), xf * T(0, 2.45, 0), "roof")
 	for k in 5:
 		box(b, "paper", Vector3(0.32, 0.42, 0.02), xf * T(-0.7 + k * 0.35, 1.45 + (k % 2) * 0.12 - 0.06, 0.05))
 	_interact_body(parent, xf, Vector3(2.0, 2.4, 0.5), "res://scripts/world/quest_board.gd", {"town": town, "name": "QuestBoard"})
@@ -1058,7 +1305,7 @@ func stable(b: Batch, parent: Node3D, xf: Transform3D, town: String) -> Array:
 		for sz: float in [-1.0, 1.0]:
 			box(b, "wood_dark", Vector3(0.22, 3.0, 0.22), xf * T(sx * w * 0.5, 1.5, sz * d * 0.5))
 	box(b, "planks", Vector3(w + 0.3, 2.6, 0.15), xf * T(0, 1.3, -d * 0.5))
-	b.add(_prismm(Vector3(w + 1.0, 1.4, d + 1.2)), xf * Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(0, 3.7, 0)) * Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3.ZERO), "thatch")
+	_roof(b, Vector3(w + 1.0, 1.4, d + 1.2), xf * Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(0, 3.7, 0)) * Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3.ZERO), "thatch")
 	b.cols.append([Vector3(w, 2.6, 0.3), xf * T(0, 1.3, -d * 0.5)])
 	box(b, "wood", Vector3(3.0, 0.45, 0.6), xf * T(0, 0.35, -d * 0.5 + 0.5), true)
 	box(b, "water", Vector3(2.8, 0.02, 0.45), xf * T(0, 0.55, -d * 0.5 + 0.5))
@@ -1137,7 +1384,7 @@ func watchtower(b: Batch, xf: Transform3D, h: float) -> Vector3:
 		var bb := Basis(Vector3.UP, a)
 		for m in 3:
 			box(b, "stone", Vector3(0.7, 0.8, 0.45), xf * Transform3D(bb, bb * Vector3(-1.4 + m * 1.4, h + 0.4, -1.95)))
-	b.add(_prismm(Vector3(4.6, 2.2, 4.6)), xf * T(0, h + 2.4, 0), "roof")
+	_roof(b, Vector3(4.6, 2.2, 4.6), xf * T(0, h + 2.4, 0), "roof")
 	for sx: float in [-1.0, 1.0]:
 		for sz: float in [-1.0, 1.0]:
 			box(b, "wood_dark", Vector3(0.18, 1.6, 0.18), xf * T(sx * 1.9, h + 0.8, sz * 1.9))
@@ -1335,7 +1582,7 @@ func open_home(b: Batch, parent: Node3D, xf: Transform3D, family: String) -> Nod
 	var hx := w * 0.5
 	var hz := d * 0.5
 	var t := 0.25
-	var wall := "plaster" if _style in ["timber", "stone"] else ("adobe" if _style == "desert" else "whitewash")
+	var wall := "plaster" if _style in ["timber", "stone", "snow"] else ("adobe" if _style == "desert" else "whitewash")
 	if _style == "stone":
 		wall = "stone"
 	var shell := Batch.new()   # casca própria (ver tavern)
@@ -1357,11 +1604,11 @@ func open_home(b: Batch, parent: Node3D, xf: Transform3D, family: String) -> Nod
 	box(b, "wood_dark", Vector3(w, 0.16, d), xf * T(0, H + 0.08, 0))
 	for k in 3:
 		box(b, "wood_dark", Vector3(0.18, 0.2, d - 0.3), xf * T(-2.0 + k * 2.0, H - 0.12, 0))
-	var roof := "thatch" if _style in ["timber", "planks"] else ("slate" if _style == "stone" else "roof")
+	var roof := "thatch" if _style in ["timber", "planks"] else ("slate" if _style in ["stone", "snow"] else "roof")
 	if _style == "desert":
 		box(b, "adobe", Vector3(w + 0.3, 0.4, d + 0.3), xf * T(0, H + 0.3, 0))
 	else:
-		b.add(_prismm(Vector3(w + 0.9, 2.2, d + 0.9)), xf * T(0, H + 1.1, 0), roof)
+		_roof(b, Vector3(w + 0.9, 2.2, d + 0.9), xf * T(0, H + 1.1, 0), roof)
 	box(b, "stone", Vector3(0.8, 2.6, 0.8), xf * T(2.4, H + 0.8, -2.1))
 	_chimneys.append(xf * Vector3(2.4, H + 2.2, -2.1))
 	b.cols.append([Vector3(w, 0.4, d), xf * T(0, H + 0.3, 0)])
@@ -1568,6 +1815,8 @@ func tavern(b: Batch, parent: Node3D, origin: Transform3D, xf: Transform3D, town
 	var FL := 3.45         # piso do andar de cima
 	var H := 6.3
 	var wall := "plaster" if _style == "timber" else ("adobe" if _style == "desert" else ("whitewash" if _style == "coast" else "stone"))
+	if _style == "snow":
+		wall = "stone"
 	var t := 0.35
 	var hx := w * 0.5
 	var hz := d * 0.5
@@ -1619,8 +1868,8 @@ func tavern(b: Batch, parent: Node3D, origin: Transform3D, xf: Transform3D, town
 	if _style == "desert":
 		box(b, "adobe", Vector3(w + 0.3, 0.5, d + 0.3), xf * T(0, H + 0.35, 0))
 	else:
-		b.add(_prismm(Vector3(d + 1.2, 3.2, w + 1.0)), xf * Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(0, H + 1.8, 0)),
-			"slate" if _style == "stone" else "roof")
+		_roof(b, Vector3(d + 1.2, 3.2, w + 1.0), xf * Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(0, H + 1.8, 0)),
+			"slate" if _style in ["stone", "snow"] else "roof")
 		# chaminés (lareira e fogão)
 		box(b, "stone", Vector3(0.9, 3.6, 0.9), xf * T(hx - 0.7, H + 1.5, -1.0))
 		box(b, "stone", Vector3(0.7, 3.0, 0.7), xf * T(hx - 1.2, H + 1.2, -3.6))

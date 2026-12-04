@@ -130,6 +130,15 @@ func _ready() -> void:
 	else:
 		_inv.add_item(&"jacket")
 		_inv.equip(0)
+	if region_style == "snow" and role != Role.CHILD and job not in ["waiter", "innkeeper", "cook"]:
+		# no frio: capa de lã por cima (balança com o vento) e roupa mais grossa e escura
+		_inv.add_item(&"cloak")
+		_inv.equip(_inv.index_of(&"cloak"))
+		var capes: Array = [Color(0.3, 0.22, 0.16), Color(0.22, 0.25, 0.3), Color(0.42, 0.14, 0.1), Color(0.3, 0.32, 0.26),
+			Color(0.5, 0.46, 0.4)]
+		_anim.cape_color = capes[absi(look_seed + get_instance_id()) % capes.size()]
+		if role not in [Role.GUARD, Role.ESCORT]:
+			_anim.tint_jacket(jacket_tint * Color(0.72, 0.68, 0.64), 0.0, -1.0, true)
 	_anim.show_equipment(_inv)
 	_apply_look()
 	# cada um anda no seu passo (idosos mais devagar)
@@ -287,7 +296,7 @@ func _physics_process_impl(delta: float) -> void:
 		speed = walk_speed
 		_run = desired != Vector3.ZERO
 	else:
-		if _job_pose != &"":
+		if _job_pose != &"" and _job_pose != &"idle_cold":
 			_set_job_pose(&"")
 		desired = _stroll(delta, dist, to_p)
 	if _wary_t > 0.0 and duel == null and _flee_t <= 0.0:
@@ -305,6 +314,8 @@ func _physics_process_impl(delta: float) -> void:
 		if _bag_t <= 0.0:
 			_anim.set_holding(null)
 	desired = _steer(desired, delta)
+	if _job_pose == &"idle_cold" and desired.length_squared() > 0.01:
+		_set_job_pose(&"")   # vai andar: solta os braços
 	var hv := Vector3(velocity.x, 0, velocity.z).lerp(desired * speed, 1.0 - exp(-8.0 * delta))
 	velocity.x = hv.x
 	velocity.z = hv.z
@@ -491,11 +502,16 @@ func _stroll(delta: float, dist: float, to_p: Vector3) -> Vector3:
 	tt.y = 0.0
 	if _wait > 0.0:
 		_wait -= delta
+		# parado no frio: braços cruzados, ombros encolhidos, tremendo (conversando também)
+		if _cold_here and _job_pose == &"" and role != Role.CHILD and not _going_home:
+			_set_job_pose(&"idle_cold")
 		if dist < 3.0:
 			_turn_to(to_p, delta, 3.0)
 		elif is_instance_valid(_chat):
 			_turn_to(_chat.global_position - global_position, delta, 2.0)
 		if _wait <= 0.0:
+			if _job_pose == &"idle_cold":
+				_set_job_pose(&"")
 			_pick_target()
 		return Vector3.ZERO
 	if tt.length() < 0.7:
@@ -1115,7 +1131,9 @@ func _react_to_weather() -> void:
 	_update_wet_look(wt)
 	if indoor or role in [Role.GUARD, Role.ESCORT, Role.SHOPKEEPER] or duel != null:
 		return
-	var raining := wt.rain > 0.35 and Biomes.desert(global_position) < 0.4
+	# neve fraca não espanta ninguém (na terra da neve a vida segue); só chuva ou nevasca
+	var raining := wt.rain > 0.35 and Biomes.desert(global_position) < 0.4 \
+		and not ((wt.snow > 0.5 or Biomes.snowland(global_position) > 0.4) and wt.storm < 0.6)
 	var outdoor_kid := role in [Role.WANDER, Role.CHILD, Role.WORKER]
 	if raining and outdoor_kid and job not in ["smith", "patron", "waiter", "bard", "innkeeper"] and not _going_home:
 		if _anim.current_pose() != &"":
@@ -1125,6 +1143,7 @@ func _react_to_weather() -> void:
 		return
 	if not raining and _anim.is_holding() == false and _job_pose == &"" and job != "porter":
 		_anim.set_carry_pose(&"")
+	_update_breath(wt)
 	_weather_t -= 0.5
 	if _weather_t > 0.0:
 		return
@@ -1145,10 +1164,38 @@ func _react_to_weather() -> void:
 		_anim.play_use(&"wipe_face")
 
 
+var _breath: BreathPuffs
+var _cold_here := false
+
+
+## Frio: bafo saindo da boca (só de perto do jogador; longe não vale a conta).
+func _update_breath(wt: WorldTime) -> void:
+	var temp := wt.temperature_at(global_position)
+	_cold_here = temp < 4.0 and not indoor
+	var want := temp < 7.0 and not indoor and _detail == 0 and not _dead
+	if want and _breath == null:
+		var sk := _visual.find_children("*", "Skeleton3D", true, false)
+		if sk.is_empty():
+			return
+		_breath = BreathPuffs.new()
+		_breath.name = "Breath"
+		add_child(_breath)
+		if not _breath.setup(sk[0] as Skeleton3D):
+			_breath.queue_free()
+			_breath = null
+			return
+		_breath.period = randf_range(3.0, 4.0)
+		_breath._t = randf() * 3.0
+	if _breath:
+		_breath.active = want
+		_breath.strength = clampf((7.0 - temp) / 14.0, 0.2, 1.0)
+
+
 func _rain_stop() -> bool:
 	var wt := WorldTime.instance
 	return wt != null and wt.rain > 0.35 and job not in ["smith", "bard", "waiter", "patron", "innkeeper", "cook"] \
-		and not indoor and Biomes.desert(global_position) < 0.4
+		and not indoor and Biomes.desert(global_position) < 0.4 \
+		and not ((wt.snow > 0.5 or Biomes.snowland(global_position) > 0.4) and wt.storm < 0.6)
 
 
 func _warm_up(delta: float) -> Vector3:

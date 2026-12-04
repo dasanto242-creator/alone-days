@@ -84,7 +84,10 @@ func _process_impl(delta: float) -> void:
 		_came_out = false
 	_was_day = day
 	# a chuva passou: quem se abrigou em casa sai de novo pelas portas
-	var raining := WorldTime.instance != null and WorldTime.instance.rain > 0.35 and Biomes.desert(global_position) < 0.4
+	var wt := WorldTime.instance
+	# na neve a vida segue (só a nevasca recolhe o povo)
+	var raining := wt != null and wt.rain > 0.35 and Biomes.desert(global_position) < 0.4 \
+		and not (Biomes.snowland(global_position) > 0.4 and wt.storm < 0.6)
 	if _rain_was and not raining:
 		_came_out = true
 	_rain_was = raining

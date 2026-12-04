@@ -292,7 +292,7 @@ func _run_stage2() -> void:
 	await _frames(5)
 	await _tap_action("sprint")
 	Input.action_press("move_forward")
-	await _frames(90)
+	await get_tree().create_timer(1.6).timeout   # por tempo (não por quadros: máquina rápida = pouco tempo)
 	_check("Sprint gasta stamina (%.0f)" % stats.stamina, stats.stamina < 85.0)
 	var anim := (_player.get_node("Visual") as SurvivorAnimator).current_animation()
 	_check("Animação de sprint ao correr rápido (%s)" % anim, anim == &"sprint")
@@ -314,12 +314,12 @@ func _run_stage2() -> void:
 	await _frames(10)
 	_check("Agachado parado = crouch_idle (%s)" % animator2.current_animation(), animator2.current_animation() == &"crouch_idle")
 	Input.action_press("move_forward", 0.5)
-	await _frames(40)
+	await get_tree().create_timer(0.8).timeout
 	_check("Agachado andando = crouch_walk (%s)" % animator2.current_animation(), animator2.current_animation() == &"crouch_walk")
 	Input.action_release("move_forward")
 	await _tap_action("crouch")
 	Input.action_press("move_forward", 0.4)
-	await _frames(40)
+	await get_tree().create_timer(0.8).timeout
 	_check("Joystick leve = walk (%s)" % animator2.current_animation(), animator2.current_animation() == &"walk")
 	Input.action_release("move_forward")
 	await _frames(30)
@@ -1557,7 +1557,7 @@ func _run_living_world() -> void:
 	var sun := world.get_node("Sun") as DirectionalLight3D
 	_check("De noite a luz é a lua (fraca e azulada)", sun.light_energy < 0.4 and sun.light_color.b > sun.light_color.r)
 	wt.hour = 17.6
-	await _frames(3)
+	await get_tree().create_timer(0.6).timeout
 	_check("Pôr do sol alaranjado", sun.light_color.r > sun.light_color.b + 0.3)
 	wt.hour = 10.0
 	# clima

@@ -502,6 +502,10 @@ func _run_snow() -> void:
 		people > 4 and cloaked * 2 >= people and home * 3 < people)
 	# parado no frio: abraça o corpo e o bafo sai da BOCA (na frente do rosto, não da testa)
 	var body := _player.get_node("BodyCondition") as BodyCondition
+	# se um teste anterior parou no meio (sentado/deitado), levanta antes
+	if _player.is_resting():
+		_player.call("_end_rest")
+	ChoicePanel.close()
 	(_player.get_node("Weapons") as WeaponHandler).set_wielded(-1, false)   # arma guardada (com arma na mão a postura não entra)
 	if _player.inventory.equipped(ItemData.Slot.CLOAK):
 		_player.inventory.unequip(ItemData.Slot.CLOAK)
@@ -583,6 +587,9 @@ func _run_round6() -> void:
 		if Time.get_ticks_msec() - t0 > 70000:
 			break
 	var near_w := waiter.global_position.distance_to(seat.serve_point())
+	if near_w >= 0.6:
+		print("  [diag] garçom: ", svc.debug_state(), " pos ", waiter.global_position, " serve ", seat.serve_point(),
+			" casa ", waiter.get("_going_home"), " pose ", waiter.get("_job_pose"), " vel ", waiter.velocity)
 	_check("Garçom veio até a mesa (%.1f m) e mostrou o cardápio" % near_w, near_w < 0.6
 		and ChoicePanel.is_showing() and anim.current_pose() == &"sit_idle")
 	var ordered := ChoicePanel.pick("Cerveja")

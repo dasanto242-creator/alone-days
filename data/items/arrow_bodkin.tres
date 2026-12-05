@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/arrow_bodkin.svg" id="1_wksgn"]
+[ext_resource type="PackedScene" path="res://assets/models/weapons/arrow.glb" id="2_6qbx5"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="3_jgpph"]
+
+[resource]
+script = ExtResource("3_jgpph")
+id = &"arrow_bodkin"
+display_name = "Flechas perfurantes"
+description = "Ponta fina de aço temperado: atravessa escudo e cota de malha."
+icon = ExtResource("1_wksgn")
+category = 7
+weight = 0.05
+max_stack = 30
+price = 3
+model = ExtResource("2_6qbx5")
+world_rotation = Vector3(90, 0, 0)
+world_size = Vector3(0.02, 0.02, 0.8)
+world_color = Color(0.5, 0.52, 0.55, 1)

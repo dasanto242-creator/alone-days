@@ -21,7 +21,34 @@ func _offer() -> Dictionary:
 	return offers[_pick % offers.size()]
 
 
+## Relíquias das masmorras que esta vila quer (e o que dá em troca): moedas e fama com a facção.
+const RELICS := {
+	&"relic_crown": {"towns": ["Valdoria"], "coins": 450, "honor": 25.0, "who": "O lorde de Valdoria"},
+	&"relic_seal": {"towns": ["Valdoria", "Vila do Moinho", "Pedra Funda", "Recanto", "Porto Sal"], "coins": 260, "honor": 15.0, "who": "Os monges"},
+	&"relic_tablet": {"towns": ["Valdoria"], "coins": 320, "honor": 12.0, "who": "Os sábios da cidade"},
+	&"relic_idol": {"towns": ["Oásis de Kharun"], "coins": 380, "honor": 30.0, "who": "Os anciãos das tribos"},
+	&"old_book": {"towns": ["Valdoria", "Alvaneve", "Porto Sal"], "coins": 120, "honor": 4.0, "who": "Um colecionador de livros"},
+}
+
+
+func _relic_here(actor: Node) -> StringName:
+	var inv: Inventory = actor.get("inventory") if actor else null
+	if inv == null:
+		return &""
+	for id in RELICS:
+		if inv.count_of(id) > 0 and town in RELICS[id].towns:
+			if not Quests.active.is_empty() and Quests.active.get("relic", &"") == id:
+				continue   # é a relíquia do contrato: entrega pelo contrato
+			return id
+	return &""
+
+
 func get_interaction_prompt() -> String:
+	var p := get_tree().get_first_node_in_group("player")
+	var rel := _relic_here(p)
+	if rel != &"" and (Quests.active.is_empty() or Quests.active.state != "done"):
+		var d := Items.get_item(rel)
+		return "Entregar relíquia: %s" % (d.display_name if d else String(rel))
 	var a: Dictionary = Quests.active
 	if not a.is_empty():
 		if a.state == "done" and a.town == town:
@@ -42,6 +69,18 @@ func get_alt_prompt() -> String:
 
 
 func interact(_actor: Node) -> void:
+	var rel := _relic_here(_actor)
+	if rel != &"" and (Quests.active.is_empty() or Quests.active.state != "done"):
+		var info: Dictionary = RELICS[rel]
+		var inv: Inventory = _actor.get("inventory")
+		inv.consume(rel, 1)
+		inv.add_item(&"coin", int(info.coins), 100.0)
+		Reputation.add_honor(town, float(info.honor), 0.5)
+		Reputation.deed("reliquias", global_position)
+		var d := Items.get_item(rel)
+		Events.notify.emit("%s recebem %s: +%d moedas. Seu nome corre pela região." % [info.who, d.display_name if d else "", int(info.coins)])
+		Sfx.play_3d(&"coin", global_position, 0.0)
+		return
 	var a: Dictionary = Quests.active
 	if not a.is_empty():
 		var msg := Quests.turn_in(self)

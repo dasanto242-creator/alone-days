@@ -32,6 +32,9 @@ FAST = os.environ.get("FAST") == "1"
 # Variantes (mesmo esqueleto e animações, escala aplicada no jogo):
 #  deer = cervo (sem arreio, pelagem parda com barriga/anca claras, chifres, rabinho branco)
 #  wolf = lobo (sem arreio, cinza com barriga clara, cabeça baixa, rabo peludo, orelhas pontudas)
+#  boar = javali (cabeça baixa, pelo grosso marrom-acinzentado quase preto, crina de cerdas no
+#         dorso, presas curvas saindo do focinho, rabinho fino; atarracado: a escala no jogo encurta
+#         as pernas e o pescoço)
 VARIANT = os.environ.get("VARIANT", "horse")
 TEX = os.path.join(HERE, "../../assets/textures/world")
 X, Y, Z = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
@@ -100,7 +103,9 @@ def build_armature():
 # ================================================================ malha
 
 def center_samples(step):
-    return DG.sample_keys([(V((0.0, k[0], k[1])), [k[2], k[3], k[4], k[5]]) for k in L.CENTER], step)
+    # javali: tronco de barril (mais largo e mais fundo); o resto das variantes usa o do cavalo
+    fw, fh = (1.38, 1.22) if VARIANT == "boar" else (1.0, 1.0)
+    return DG.sample_keys([(V((0.0, k[0], k[1])), [k[2] * fw, k[3] * fh, k[4], k[5]]) for k in L.CENTER], step)
 
 
 def body_top(y):
@@ -112,25 +117,26 @@ def body_top(y):
 def build_parts():
     parts = {"skin": [], "hoof": [], "eye": [], "hair": [], "leather": [], "cloth": [], "iron": []}
     parts["skin"].append(DG.loft("Trunk", center_samples(0.06), 24, Z))
+    lk = 1.55 if VARIANT == "boar" else 1.0   # pernas grossas e curtas do javali
     for side, s in ((1, "R"), (-1, "L")):
         f = [sx(p, side) for p in L.FRONT]
         mid_fore = f[2].lerp(f[3], 0.45)
         parts["skin"].append(DG.tube(f"Front{s}", [f[0] + Vector((-0.03 * side, 0.02, -0.08)), f[1], f[2], mid_fore, f[3], f[4],
                                                    f[4].lerp(f[5], 0.6)],
-                                     [0.1, 0.14, 0.11, 0.08, 0.055, 0.045, 0.042], 12, Y, step=0.05, flat=0.95))
+                                     [r * lk for r in (0.1, 0.14, 0.11, 0.08, 0.055, 0.045, 0.042)], 12, Y, step=0.05, flat=0.95))
         h = [sx(p, side) for p in L.HIND]
         top = sx((0.17, -0.55, 1.45), side)
         parts["skin"].append(DG.tube(f"Hind{s}", [top, h[0], h[1], h[1].lerp(h[2], 0.5), h[2], h[3], h[3].lerp(h[4], 0.6)],
-                                     [0.21, 0.22, 0.15, 0.1, 0.065, 0.047, 0.042], 12, Y, step=0.05, flat=0.95))
+                                     [r * lk for r in (0.21, 0.22, 0.15, 0.1, 0.065, 0.047, 0.042)], 12, Y, step=0.05, flat=0.95))
         # coxa/nádega: músculo grande unindo a perna à garupa
         parts["skin"].append(DG.tube(f"Thigh{s}", [sx((0.12, -0.78, 1.36), side), sx((0.2, -0.62, 1.14), side),
-                                                   sx((0.2, -0.5, 0.92), side)], [0.14, 0.14, 0.09], 12, Y, step=0.06))
+                                                   sx((0.2, -0.5, 0.92), side)], [r * lk for r in (0.14, 0.14, 0.09)], 12, Y, step=0.06))
         for name, (fetlock, hoof) in (("F", (f[4], f[5])), ("H", (h[3], h[4]))):
             parts["hoof"].append(DG.tube(f"Hoof{name}{s}", [hoof + Vector((0, 0.0, 0.085)), hoof + Vector((0, 0.025, 0.0))],
                                          [0.05, 0.065], 12, Z, step=1e9))
         # orelha
         e = sx(L.EAR, side)
-        ek = 1.5 if VARIANT in ("deer", "wolf") else 1.0
+        ek = 1.5 if VARIANT in ("deer", "wolf") else (1.15 if VARIANT == "boar" else 1.0)
         parts["skin"].append(DG.tube(f"Ear{s}", [e, e + Vector((0.02 * side * ek, -0.012, 0.08 * ek)),
                                                  e + Vector((0.04 * side * ek, -0.02, 0.15 * ek))],
                                      [0.035 * ek, 0.03 * ek, 0.004], 8, Y, step=1e9, flat=0.5))
@@ -149,13 +155,51 @@ def build_parts():
         parts["hair"].extend(build_variant_hair())
     if VARIANT == "deer":
         parts["hoof"].extend(build_antlers())
+    if VARIANT == "boar":
+        parts["hoof"].extend(build_tusks())
     return parts
+
+
+def build_tusks():
+    """Presas do javali: saem do canto da boca, curvam para fora, para cima e para trás."""
+    out = []
+    for side in (1, -1):
+        base = Vector((0.045 * side, 1.56, 1.6))
+        pts = [base]
+        d = Vector((0.5 * side, 0.25, 0.75)).normalized()
+        p = base
+        for i in range(4):
+            d = (d + Vector((0.05 * side, -0.25, 0.0))).normalized()
+            p = p + d * 0.045
+            pts.append(p)
+        out.append(DG.tube(f"Tusk{'R' if side > 0 else 'L'}", pts, [0.016, 0.014, 0.011, 0.007, 0.002], 6, Y, step=1e9))
+    return out
 
 
 def build_variant_hair():
     out = []
     roots, dirs, lens, wids = [], [], [], []
-    if VARIANT == "wolf":
+    if VARIANT == "boar":
+        # crina de cerdas grossas da nuca até a garupa (arrepia quando ele carrega)
+        for i in range(30):
+            t = i / 29
+            y = 1.35 - t * 2.1
+            top, w, cz = body_top(y)
+            for k in range(2):
+                roots.append(Vector((0.03 * (k - 0.5), y, top - 0.03)))
+                dirs.append(Vector((0.3 * (k - 0.5), -0.35, 0.9)))
+                lens.append(0.16 + 0.06 * math.sin(t * math.pi))
+                wids.append(0.1)
+        out.append(_cards("Mane", roots, dirs, lens, wids, Vector((1, 0, 0))))
+        roots, dirs, lens, wids = [], [], [], []
+        for k in range(5):
+            a = 2 * math.pi * k / 5
+            roots.append(Vector((math.cos(a) * 0.015, -0.92, 1.4 + math.sin(a) * 0.01)))
+            dirs.append(Vector((math.cos(a) * 0.05, -0.2, -0.9)))
+            lens.append(0.26)
+            wids.append(0.05)
+        out.append(_cards("Tail", roots, dirs, lens, wids, Vector((1, 0, 0))))
+    elif VARIANT == "wolf":
         # rabo peludo e grosso
         for k in range(22):
             a = 2 * math.pi * k / 22
@@ -427,6 +471,8 @@ def coat_material():
         base, dark, black = lin((0.46, 0.31, 0.18)), lin((0.3, 0.19, 0.1)), lin((0.2, 0.14, 0.09))
     elif VARIANT == "wolf":
         base, dark, black = lin((0.42, 0.4, 0.37)), lin((0.2, 0.19, 0.18)), lin((0.12, 0.11, 0.1))
+    elif VARIANT == "boar":
+        base, dark, black = lin((0.36, 0.29, 0.22)), lin((0.2, 0.16, 0.12)), lin((0.12, 0.1, 0.085))
     dapple = mats._noise(nt, vec, 6.0, 3.0, 0.5)
     big = mats._noise(nt, vec, 1.2, 3.0, 0.5)
     col = mats._mix(nt, mats._math(nt, "MULTIPLY", big, 0.6), dark, base)
@@ -469,7 +515,7 @@ def variant_hair_material():
     mix.inputs[0].default_value = 1.0
     nt = m.node_tree
     nt.links.new(img.outputs["Color"], mix.inputs[1])
-    tint = (2.4, 2.3, 2.1, 1) if VARIANT == "wolf" else (3.0, 2.4, 1.9, 1)
+    tint = (2.4, 2.3, 2.1, 1) if VARIANT == "wolf" else ((1.1, 0.95, 0.8, 1) if VARIANT == "boar" else (3.0, 2.4, 1.9, 1))
     mix.inputs[2].default_value = tint
     nt.links.new(mix.outputs[0], bsdf.inputs["Base Color"])
     return m
@@ -514,6 +560,9 @@ def neck_pose(p, pitch=0.0, yaw=0.0, head_pitch=0.0):
     if VARIANT == "wolf":
         pitch -= 42.0          # lobo: pescoço quase na horizontal, cabeça à frente
         head_pitch += 26.0
+    elif VARIANT == "boar":
+        pitch -= 55.0          # javali: cabeça baixa, focinho rente ao chão
+        head_pitch += 18.0
     for i, wgt in ((1, 0.45), (2, 0.33), (3, 0.22)):
         p.fk(f"neck{i}", qa(Z, yaw * wgt) @ qa(X, pitch * wgt))
     p.fk("head", qa(X, head_pitch - pitch * 0.25))

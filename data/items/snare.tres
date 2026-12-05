@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/snare.svg" id="1_uudlq"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_iutu6"]
+
+[resource]
+script = ExtResource("2_iutu6")
+id = &"snare"
+display_name = "Armadilha de laço"
+description = "Laço de couro preso numa estaca. Arme no rastro dos bichos; com carne de isca, eles vêm."
+icon = ExtResource("1_uudlq")
+category = 5
+weight = 0.6
+max_stack = 5
+price = 12
+use_verb = "Armar"
+world_size = Vector3(0.3, 0.06, 0.06)
+world_color = Color(0.45, 0.32, 0.2, 1)

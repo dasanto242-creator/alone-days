@@ -340,7 +340,9 @@ func current_spread_degrees() -> float:
 func ammo_text() -> String:
 	var d := wielded_data()
 	if d and d.weapon_kind == ItemData.WeaponKind.BOW:
-		return "%d flechas" % _player.inventory.count_of(&"arrow")
+		var aid := arrow_id()
+		var nm: String = {&"arrow": "flechas", &"arrow_broad": "de caça", &"arrow_bodkin": "perfurantes"}.get(aid, "flechas")
+		return "%d %s" % [_player.inventory.count_of(aid), nm]
 	if d == null or d.weapon_kind != ItemData.WeaponKind.PISTOL:
 		return ""
 	return "%d/%d  (+%d)" % [wielded_stack().loaded, d.magazine_size, _player.inventory.count_of(d.ammo_item)]
@@ -353,6 +355,24 @@ func _emit_state() -> void:
 
 
 # ---------------------------------------------------------------- arco
+
+## Flecha escolhida (comum, de caça, perfurante). Sem dela na bolsa, usa a que tiver.
+var arrow_kind: StringName = &"arrow"
+const ARROWS: Array[StringName] = [&"arrow", &"arrow_broad", &"arrow_bodkin"]
+
+
+func arrow_id() -> StringName:
+	if _player.inventory.count_of(arrow_kind) > 0:
+		return arrow_kind
+	for a in ARROWS:
+		if _player.inventory.count_of(a) > 0:
+			return a
+	return arrow_kind
+
+
+func choose_arrows(id: StringName) -> void:
+	arrow_kind = id
+	_emit_state()
 
 ## Arco: ao mirar a mão direita pega uma flecha na aljava, encaixa e puxa até o queixo
 ## (~0,65 s). Com a corda puxada, Atacar solta a flecha; a mão já busca a próxima (0,85 s por
@@ -384,7 +404,7 @@ func _bow_nock() -> void:
 	if v == null or not aiming:
 		return
 	v.set("pull", _player.animator().hand_socket("R"))
-	v.set("nocked", _player.inventory.count_of(&"arrow") > 0)
+	v.set("nocked", _player.inventory.count_of(arrow_id()) > 0)
 
 
 func _bow_release_string() -> void:
@@ -416,7 +436,7 @@ func _bow_tick() -> void:
 func _bow_attack() -> void:
 	if _player.is_busy() or _player.in_vehicle():
 		return
-	if _player.inventory.count_of(&"arrow") <= 0:
+	if _player.inventory.count_of(arrow_id()) <= 0:
 		Events.notify.emit("Sem flechas")
 		return
 	if not aiming:
@@ -432,7 +452,8 @@ func _bow_attack() -> void:
 func _bow_shoot() -> void:
 	var d := wielded_data()
 	var v := _bow_visual()
-	if d == null or v == null or _player.inventory.consume(&"arrow", 1) <= 0:
+	var aid := arrow_id()
+	if d == null or v == null or _player.inventory.consume(aid, 1) <= 0:
 		return
 	_player.snap_to_camera()
 	# a flecha vai do arco até o ponto que está no centro da tela
@@ -453,8 +474,9 @@ func _bow_shoot() -> void:
 	# compensa a queda (a mira aponta para onde a flecha vai chegar)
 	var t := to.length() / ARROW_SPEED
 	var aim := (to + Vector3.UP * 0.5 * ArrowProjectile.GRAVITY * t * t) / maxf(t, 0.001)
-	ArrowProjectile.fire(_player.get_parent(), start + to.normalized() * 0.2, aim.normalized() * ARROW_SPEED,
-		d.damage, _player)
+	var arrow := ArrowProjectile.fire(_player.get_parent(), start + to.normalized() * 0.2, aim.normalized() * ARROW_SPEED,
+		d.damage * (1.12 if _player.stats.has_buff("focado") else 1.0), _player)
+	arrow.kind = aid
 	v.set("pull", null)
 	v.set("nocked", false)
 	_player.animator().play_action(&"bow_fire")

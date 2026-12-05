@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/camp_kit.svg" id="1_wee33"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_6dpph"]
+
+[resource]
+script = ExtResource("2_6dpph")
+id = &"camp_kit"
+display_name = "Kit de acampamento"
+description = "Barraca de lona, estacas, marreta, panela e espeto. Monte seu acampamento onde a noite pegar."
+icon = ExtResource("1_wee33")
+category = 5
+weight = 3.0
+price = 60
+use_verb = "Montar acampamento"
+world_shape = 2
+world_size = Vector3(0.5, 0.3, 0.3)
+world_color = Color(0.5, 0.44, 0.3, 1)

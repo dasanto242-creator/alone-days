@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/tusks.svg" id="1_ywk0n"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_2gxbh"]
+
+[resource]
+script = ExtResource("2_2gxbh")
+id = &"tusks"
+display_name = "Presas de javali"
+description = "Par de presas curvas. Troféu de caçador e reforço de escudo."
+icon = ExtResource("1_ywk0n")
+weight = 0.3
+max_stack = 10
+price = 20
+world_size = Vector3(0.14, 0.04, 0.04)
+world_color = Color(0.92, 0.88, 0.78, 1)

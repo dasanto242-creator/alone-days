@@ -601,6 +601,74 @@ IK) e medindo o brilho com a câmera real do jogo (`tools/light_probe.tscn`).
   translúcida de verdade (SSS) no celular; cabelo em cartões, não fio a fio; tecido só a capa tem
   física; ainda não testado no celular.
 
+## Reputação, acampamento, caça e masmorras (04/12)
+Quatro sistemas ligados entre si, reaproveitando o que já existia (moradores, guardas, lojas, mural
+de contratos, eventos do mundo, cavernas, baús, arco, sobrevivência, cama e animações).
+
+**Reputação e consequências** (`scripts/core/reputation.gd`, autoload `Reputation`)
+- Honra por vila/região e por facção (Coroa, Ordem dos Monges, Guilda dos Mercadores, povo das
+  vilas, bandidos). Feitos contados: bandidos e chefes vencidos, caravanas defendidas, contratos,
+  caçadas, lendários, ruínas, crimes.
+- Títulos ganhos: Herói, Guerreiro, Mercenário, Aventureiro, Caçador, Protetor de vilarejos,
+  Caçador de recompensas, Criminoso, Assassino, Inimigo da Coroa/dos bandidos.
+- Moradores cumprimentam (aceno) e falam do título; com medo, fogem; lojas dão desconto ou cobram
+  mais e se recusam a vender a quem tem fama ruim; nobre manda carta convidando para missões
+  especiais (expedições às ruínas); bandidos reconhecem o caçador de recompensas e os inimigos.
+- Crimes: furto em loja ("Roubar"), agressão, ataque a guarda, assassinato e invasão de casa.
+  Testemunhas precisam ver (linha de visão, para onde olham); de noite, agachado e de longe veem
+  mas não reconhecem o rosto. Corpos achados geram investigação. Recompensa por vila.
+- Guardas procuram o procurado, vão até ele e dão voz de prisão: pagar a multa (o roubado é
+  devolvido), ir para a cadeia (dias passam, itens roubados confiscados), resistir (guardas
+  atacam) ou fugir. Com recompensa alta aparecem caçadores de recompensa na estrada.
+- Boatos dos moradores (`scripts/core/rumors.gd`) apontam ruínas e lendários; com honra alta o
+  lugar aparece no mapa.
+
+**Acampamento de viagem** (`scripts/world/travel_camp.gd`, item "Kit de acampamento")
+- Usar o kit: procura chão plano e livre e monta por etapas, com animação: abre a trouxa,
+  bate estacas, a lona sobe, monta a roda de pedras, acende o fogo (com lenha), catre,
+  trempe com panela/espeto, varal, tocos para sentar.
+- Fogueira: aquecer as mãos (bônus "aquecido"), cozinhar receitas (carne no espeto girando,
+  fumaça e vapor; ensopados na panela) com bônus (farto, forte, focado...), comer, beber, cuidar
+  dos ferimentos, consertar o equipamento, fazer flechas/laços, observar as estrelas, descansar.
+- Dormir na barraca (descansado depois de 5 h), escovar o cavalo, desmontar (o kit volta).
+- Noite: lobos rondando, viajante pedindo abrigo, sons estranhos, bandidos, tempestade,
+  mascate, patrulha. Lugares livres no fogo para companheiros (só os ganchos por enquanto).
+
+**Caça avançada** (`scripts/ai/animal.gd`, `scripts/core/hunting.gd`, `scripts/world/tracks.gd`)
+- Cervos, lobos e javalis (modelo novo, presas e crina). Pastam, bebem água, descansam, fogem do
+  barulho, mães protegem os filhotes (javali investe), procuram abrigo na tempestade; cada um no
+  seu ambiente.
+- Rastros: pegadas de casco, pata e javali, sangue de bicho ferido, tufos de pelo. "Examinar
+  rastro" (ajoelhado) diz o bicho, há quanto tempo passou, se está ferido e para onde foi.
+- Flechas: comum, de caça (sangramento, ×1,4 em bichos) e perfurante (atravessa escudos).
+  Laço com isca (armar ajoelhado batendo a estaca).
+- Esfolar ajoelhado: carne, couro, peles, presas, chifres, ossos, partes raras.
+- Três lendários em regiões escondidas: Cervo Branco, Presa-de-Ferro e Lobo Ancião
+  (maiores, mais fortes, troféus únicos).
+- Materiais viram roupas e equipamento (alfaiate e ferreiro: "Encomendar"), comida,
+  venda e contratos de caça no mural.
+
+**Masmorras e ruínas** (`scripts/dungeon/`, gerador `tools/dungeon_gen.gd`)
+- Cinco: Catacumbas da Capela, Túmulo do Rei Varn, Templo de Aurenos e, sem marca no mapa, a
+  Biblioteca Perdida e a Cidade Subterrânea (achadas por boato ou explorando).
+- Salões, corredores estreitos, escadas, salas secretas, estátuas, inscrições, livros, armadilhas
+  de pressão (examinar e desarmar), portas trancadas (chave achada lá dentro ou gazua),
+  alavancas escondidas, enigmas de pilares de símbolos.
+- Inimigos: esqueletos, guardiões antigos, rastejantes. Chefes com aparência e golpes próprios
+  (Abade Sem Descanso, Rei Varn, Guardião de Pedra, Sentinela de Bronze, Mãe das Profundezas):
+  invocam, golpe em área avisado no chão, investida; a grade fecha atrás do jogador.
+- Recompensas: relíquias (entregues no mural por moedas e honra), lâmina e cota antigas, arco de
+  Aurenos. A história é contada por livros e inscrições.
+
+**Animações novas** (`tools/character/life_anims.py`): ajoelhado trabalhando, examinar o chão,
+bater estaca, puxar alavanca, examinar objeto, escovar o cavalo, empurrar peso, sentar no chão.
+
+**Testes:** 427 verificações automáticas aprovadas (65 novas: reputação/crime/prisão, caça, acampamento e masmorras).
+
+**Limites honestos:** ainda não há salvamento (reputação, lendários e masmorras limpas valem só
+na partida aberta); companheiros só têm os lugares no fogo; o javali usa o esqueleto do cavalo;
+nada disso foi testado no celular ainda.
+
 ## Personagem 3D
 - Gerado no Blender por `tools/character/` (ver README lá). Base humana MakeHuman (CC0).
 - ~22 mil triângulos, 67 ossos, texturas próprias comprimidas para celular.

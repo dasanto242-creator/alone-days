@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/ancient_blade.svg" id="1_6p317"]
+[ext_resource type="PackedScene" path="res://assets/models/weapons/sword.glb" id="2_rwr2a"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="3_u8gkw"]
+
+[resource]
+script = ExtResource("3_u8gkw")
+id = &"ancient_blade"
+display_name = "Lâmina de Aurenos"
+description = "Espada de bronze escuro que não enferruja. Leve e afiada como no dia em que foi forjada."
+icon = ExtResource("1_6p317")
+category = 6
+weight = 1.2
+max_durability = 1400.0
+price = 260
+equip_slot = 3
+weapon_kind = 1
+damage = 40.0
+attack_range = 2.0
+attack_stamina = 9.0
+attack_cooldown = 0.45
+model = ExtResource("2_rwr2a")
+world_rotation = Vector3(90, 20, 0)
+world_size = Vector3(0.04, 0.22, 0.95)
+world_color = Color(0.55, 0.45, 0.3, 1)

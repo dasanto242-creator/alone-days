@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/leather.svg" id="1_oiojb"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_03shi"]
+
+[resource]
+script = ExtResource("2_03shi")
+id = &"leather"
+display_name = "Couro curtido"
+description = "Couro limpo, curtido na fumaça. Faz e conserta roupas, armaduras e laços."
+icon = ExtResource("1_oiojb")
+weight = 1.0
+max_stack = 10
+price = 22
+world_size = Vector3(0.36, 0.03, 0.26)
+world_color = Color(0.48, 0.3, 0.17, 1)

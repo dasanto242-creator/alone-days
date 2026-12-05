@@ -18,6 +18,8 @@ func _on_body_entered(body: Node3D) -> void:
 		body.set_meta("indoor_n", n)
 		body.set_meta("indoor", true)
 		Sfx.set_indoor(true)
+		if String(name).begins_with("HomeIndoor"):
+			_check_trespass(body)
 	var rig := _rig_for(body)
 	if rig:
 		rig.enter_indoor()
@@ -33,6 +35,18 @@ func _on_body_exited(body: Node3D) -> void:
 	var rig := _rig_for(body)
 	if rig:
 		rig.exit_indoor()
+
+
+## Casa de morador: entrar sem convite é invasão (se alguém vir). De dia, com a família em casa,
+## eles reclamam na hora; de noite qualquer um que veja chama a guarda.
+func _check_trespass(body: Node3D) -> void:
+	var me := self
+	get_tree().create_timer(1.6, false).timeout.connect(func() -> void:
+		if not is_instance_valid(me) or not is_instance_valid(body) or not me.overlaps_body(body):
+			return
+		var r := Reputation.commit_crime("invasao", body.global_position, null)
+		if r == "":
+			Events.notify.emit("Casa de um morador. Ninguém viu você entrar."))
 
 
 func _rig_for(body: Node3D) -> CameraRig:

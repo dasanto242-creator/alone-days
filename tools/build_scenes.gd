@@ -51,6 +51,7 @@ func _ready() -> void:
 	ok = _save(_build_bandit(), BANDIT_SCENE) and ok
 	ok = _save(_build_villager(), VILLAGER_SCENE) and ok
 	ok = _save(_build_animal("deer"), "res://scenes/characters/deer.tscn") and ok
+	ok = _save(_build_animal("boar"), "res://scenes/characters/boar.tscn") and ok
 	ok = _save(_build_animal("wolf"), "res://scenes/characters/wolf.tscn") and ok
 	ok = _save(_build_wagon(), "res://scenes/world/wagon.tscn") and ok
 	ok = _save(_build_horse(), HORSE_SCENE) and ok
@@ -344,19 +345,21 @@ func _build_wagon() -> Node:
 func _build_animal(species: String) -> Node:
 	var a := _node(CharacterBody3D, species.capitalize(), null, "res://scripts/ai/animal.gd") as CharacterBody3D
 	a.set("species", species)
-	a.set("max_health", 55.0 if species == "deer" else 70.0)
+	a.set("max_health", {"deer": 55.0, "wolf": 70.0, "boar": 110.0}[species])
+	if species == "boar":
+		a.set("damage", 16.0)
 	a.collision_layer = LAYER_ENEMY
 	a.collision_mask = LAYER_WORLD
 	a.floor_snap_length = 0.4
 	var col := _node(CollisionShape3D, "CollisionShape3D", a) as CollisionShape3D
 	var box := BoxShape3D.new()
-	box.size = Vector3(0.45, 1.3, 1.4) if species == "deer" else Vector3(0.4, 0.75, 1.1)
+	box.size = {"deer": Vector3(0.45, 1.3, 1.4), "wolf": Vector3(0.4, 0.75, 1.1), "boar": Vector3(0.5, 0.8, 1.15)}[species]
 	col.shape = box
 	col.position.y = box.size.y * 0.5
 	var visual := _node(Node3D, "Visual", a)
 	var model := (load("res://assets/models/%s/%s.glb" % [species, species]) as PackedScene).instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE) as Node3D
 	model.name = "Model"
-	model.scale = Vector3(0.5, 0.64, 0.62) if species == "deer" else Vector3(0.42, 0.47, 0.5)
+	model.scale = {"deer": Vector3(0.5, 0.64, 0.62), "wolf": Vector3(0.42, 0.47, 0.5), "boar": Vector3(0.6, 0.44, 0.5)}[species]
 	visual.add_child(model)
 	return a
 
@@ -1107,6 +1110,15 @@ const PRICES := {
 	"axe": 30, "firewood": 1, "coin": 1,
 	"mead": 5, "stew": 7, "venison": 6, "deer_hide": 16, "wolf_pelt": 26, "lore_note": 0,
 	"bread": 2, "wheat": 1, "stolen_goods": 0, "ale": 3, "room_key": 0, "cloak": 45,
+	# caça
+	"boar_meat": 5, "boar_hide": 18, "bones": 2, "antlers": 22, "tusks": 20, "fangs": 12, "leather": 22, "herbs": 2,
+	"white_stag_pelt": 300, "iron_tusk": 260, "elder_pelt": 280,
+	"fur_cloak": 85, "stag_mantle": 420, "elder_cloak": 440, "jacket_fur": 75, "leather_armor_plus": 125,
+	"iron_tusk_shield": 380, "horn_bow": 155, "arrow_broad": 2, "arrow_bodkin": 3, "snare": 12, "camp_kit": 60,
+	"roast_venison": 10, "roast_boar": 12, "hunter_stew": 14, "herbal_tea": 6,
+	# ruínas
+	"old_key": 0, "relic_crown": 0, "relic_seal": 500, "relic_tablet": 350, "relic_idol": 420, "ancient_blade": 260,
+	"ancient_mail": 340, "aurenos_bow": 300, "old_book": 0, "lockpick": 4,
 }
 
 
@@ -1216,6 +1228,108 @@ func _build_items() -> bool:
 		_item("firewood", "Lenha", "Madeira de árvore cortada. Três lenhas fazem uma fogueira; uma mantém o fogo aceso.",
 			C.MISC, 1.0, 10, W.BOX, Vector3(0.42, 0.13, 0.13), Color(0.5, 0.35, 0.2),
 			{"world_rotation": Vector3(0, 30, 0)}),
+		# ---- caça: carnes, couros e troféus
+		_item("boar_meat", "Carne de javali", "Carne crua, gorda e escura. Crua alimenta pouco; assada na fogueira vira um banquete.",
+			C.FOOD, 0.9, 6, W.BOX, Vector3(0.2, 0.09, 0.15), Color(0.5, 0.16, 0.14),
+			{"use_verb": "Comer crua", "restore_food": 14.0}),
+		_item("boar_hide", "Couro de javali", "Couro cru, grosso e cerdoso. Curtido vira couro de armadura.",
+			C.MISC, 1.8, 5, W.BOX, Vector3(0.42, 0.05, 0.3), Color(0.25, 0.2, 0.16)),
+		_item("bones", "Ossos", "Ossos limpos de caça. Viram ponta de flecha, cabo de faca e cola de osso.",
+			C.MISC, 0.2, 20, W.BOX, Vector3(0.2, 0.04, 0.04), Color(0.85, 0.82, 0.72)),
+		_item("antlers", "Galhada de cervo", "Chifres de um cervo macho. Arqueiros fazem arcos de chifre; vale bem na feira.",
+			C.MISC, 0.8, 6, W.BOX, Vector3(0.4, 0.3, 0.1), Color(0.72, 0.62, 0.48)),
+		_item("tusks", "Presas de javali", "Par de presas curvas. Troféu de caçador e reforço de escudo.",
+			C.MISC, 0.3, 10, W.BOX, Vector3(0.14, 0.04, 0.04), Color(0.92, 0.88, 0.78)),
+		_item("fangs", "Presas de lobo", "Dentes de lobo. Os caçadores pagam por elas como prova da caçada.",
+			C.MISC, 0.1, 20, W.BOX, Vector3(0.06, 0.02, 0.02), Color(0.92, 0.9, 0.84)),
+		_item("leather", "Couro curtido", "Couro limpo, curtido na fumaça. Faz e conserta roupas, armaduras e laços.",
+			C.MISC, 1.0, 10, W.BOX, Vector3(0.36, 0.03, 0.26), Color(0.48, 0.3, 0.17)),
+		_item("herbs", "Ervas do campo", "Tomilho, sálvia e camomila. Fazem chá e temperam a comida.",
+			C.MISC, 0.05, 12, W.BOX, Vector3(0.1, 0.06, 0.06), Color(0.4, 0.55, 0.3)),
+		_item("white_stag_pelt", "Pele do Cervo Branco", "Pele branca, macia e quente como nenhuma outra. Dizem que quem a veste anda entre os bichos sem ser notado.",
+			C.MISC, 2.0, 1, W.BOX, Vector3(0.5, 0.05, 0.36), Color(0.95, 0.95, 0.93)),
+		_item("iron_tusk", "Presa de Ferro", "A presa do javali lendário: dura como metal. Um ferreiro sabe o que fazer com ela.",
+			C.MISC, 0.8, 1, W.BOX, Vector3(0.3, 0.06, 0.06), Color(0.55, 0.55, 0.52)),
+		_item("elder_pelt", "Pelagem do Lobo Ancião", "Pelagem negra, longa e grossa. Mais quente que três capas de lã.",
+			C.MISC, 2.4, 1, W.BOX, Vector3(0.55, 0.06, 0.38), Color(0.12, 0.12, 0.13)),
+		# ---- roupas e equipamento feitos com a caça
+		_item("fur_cloak", "Capa de pele de lobo", "Capa de peles de lobo costuradas sobre couro. Esquenta muito; o vento não atravessa.",
+			C.CLOTHING, 2.2, 1, W.BOX, Vector3(0.5, 0.07, 0.4), Color(0.42, 0.4, 0.37),
+			{"equip_slot": ItemData.Slot.CLOAK, "warmth": 0.75, "max_durability": 260.0, "armor": 0.04}),
+		_item("stag_mantle", "Manto do Cervo Branco", "Manto da pele do Cervo Branco. Quente, leve — e os bichos do mato quase não percebem quem o veste.",
+			C.CLOTHING, 1.6, 1, W.BOX, Vector3(0.5, 0.06, 0.4), Color(0.92, 0.92, 0.9),
+			{"equip_slot": ItemData.Slot.CLOAK, "warmth": 0.8, "max_durability": 400.0}),
+		_item("elder_cloak", "Capa do Lobo Ancião", "Capa negra da pelagem do Lobo Ancião. A mais quente do reino; os lobos sentem o cheiro do líder e hesitam.",
+			C.CLOTHING, 2.6, 1, W.BOX, Vector3(0.55, 0.07, 0.42), Color(0.12, 0.12, 0.13),
+			{"equip_slot": ItemData.Slot.CLOAK, "warmth": 0.95, "armor": 0.08, "max_durability": 450.0}),
+		_item("jacket_fur", "Gibão forrado de pele", "Gibão acolchoado forrado de pele por dentro. Aguenta a neve de Alvaneve.",
+			C.CLOTHING, 2.2, 1, W.BOX, Vector3(0.45, 0.09, 0.35), Color(0.4, 0.33, 0.24),
+			{"equip_slot": ItemData.Slot.BODY, "capacity_bonus": 4.0, "max_durability": 140.0, "warmth": 0.6, "armor": 0.08}),
+		_item("leather_armor_plus", "Armadura de couro reforçada", "Couro de javali curtido e placas de osso sobre o couro fervido. Mais dura que a comum.",
+			C.CLOTHING, 5.0, 1, W.BOX, Vector3(0.45, 0.12, 0.35), Color(0.38, 0.25, 0.15),
+			{"equip_slot": ItemData.Slot.BODY, "armor": 0.32, "capacity_bonus": 1.0, "warmth": 0.32, "max_durability": 220.0}),
+		_item("iron_tusk_shield", "Escudo Presa-de-Ferro", "Escudo forrado com o couro e a presa do javali lendário. Quase nada atravessa.",
+			C.WEAPON, 4.5, 1, W.BOX, Vector3(0.76, 0.1, 0.76), Color(0.3, 0.26, 0.22),
+			{"equip_slot": ItemData.Slot.SHIELD, "armor": 0.5, "max_durability": 600.0, "world_rotation": Vector3(-90, 0, 0),
+			"model_from": "shield"}),
+		_item("horn_bow", "Arco de chifre", "Arco curto de chifre de cervo e tendão. Forte como o de guerra, leve como o longo.",
+			C.WEAPON, 1.0, 1, W.BOX, Vector3(0.06, 0.2, 1.3), Color(0.6, 0.5, 0.36),
+			{"equip_slot": ItemData.Slot.RANGED, "weapon_kind": ItemData.WeaponKind.BOW, "damage": 54.0,
+			"attack_range": 135.0, "attack_cooldown": 0.8, "magazine_size": 1, "ammo_item": &"arrow",
+			"max_durability": 420.0, "world_rotation": Vector3(90, 0, 0), "model_from": "bow"}),
+		_item("arrow_broad", "Flechas de caça", "Ponta larga de osso: abre ferida que sangra. O bicho ferido deixa rastro de sangue.",
+			C.AMMO, 0.05, 30, W.BOX, Vector3(0.02, 0.02, 0.8), Color(0.75, 0.66, 0.5),
+			{"world_rotation": Vector3(90, 0, 0), "model_from": "arrow"}),
+		_item("arrow_bodkin", "Flechas perfurantes", "Ponta fina de aço temperado: atravessa escudo e cota de malha.",
+			C.AMMO, 0.05, 30, W.BOX, Vector3(0.02, 0.02, 0.8), Color(0.5, 0.52, 0.55),
+			{"world_rotation": Vector3(90, 0, 0), "model_from": "arrow"}),
+		_item("snare", "Armadilha de laço", "Laço de couro preso numa estaca. Arme no rastro dos bichos; com carne de isca, eles vêm.",
+			C.TOOL, 0.6, 5, W.BOX, Vector3(0.3, 0.06, 0.06), Color(0.45, 0.32, 0.2),
+			{"use_verb": "Armar"}),
+		_item("camp_kit", "Kit de acampamento", "Barraca de lona, estacas, marreta, panela e espeto. Monte seu acampamento onde a noite pegar.",
+			C.TOOL, 3.0, 1, W.BAG, Vector3(0.5, 0.3, 0.3), Color(0.5, 0.44, 0.3),
+			{"use_verb": "Montar acampamento"}),
+		# ---- comida de fogueira (bônus que duram)
+		_item("roast_venison", "Lombo de cervo assado", "Assado no espeto, com sal e ervas. Enche e deixa a pessoa forte por um bom tempo.",
+			C.FOOD, 0.6, 4, W.BOX, Vector3(0.2, 0.08, 0.14), Color(0.45, 0.25, 0.12),
+			{"use_verb": "Comer", "restore_food": 55.0, "restore_health": 8.0, "buff": "farto", "buff_time": 900.0}),
+		_item("roast_boar", "Pernil de javali assado", "Gordo, tostado por fora e suculento. Ninguém sente fome depois dele.",
+			C.FOOD, 0.8, 4, W.BOX, Vector3(0.24, 0.1, 0.16), Color(0.5, 0.28, 0.12),
+			{"use_verb": "Comer", "restore_food": 68.0, "restore_health": 10.0, "buff": "farto", "buff_time": 1200.0}),
+		_item("hunter_stew", "Ensopado do caçador", "Carne, pão e ervas na panela. Esquenta por dentro: o frio pega bem menos.",
+			C.FOOD, 0.7, 3, W.CYLINDER, Vector3(0.18, 0.08, 0.18), Color(0.5, 0.28, 0.14),
+			{"use_verb": "Comer", "restore_food": 70.0, "restore_health": 15.0, "restore_water": 10.0, "buff": "aquecido", "buff_time": 1200.0}),
+		_item("herbal_tea", "Chá de ervas", "Ervas fervidas na panela. Acalma, firma a mão e faz as feridas fecharem mais rápido.",
+			C.DRINK, 0.4, 3, W.CYLINDER, Vector3(0.09, 0.1, 0.09), Color(0.55, 0.48, 0.2),
+			{"use_verb": "Beber", "restore_water": 35.0, "restore_stamina": 25.0, "buff": "vigor", "buff_time": 600.0}),
+		# ---- ruínas e masmorras
+		_item("old_key", "Chave antiga", "Chave de bronze esverdeado. Abre alguma porta antiga por perto.",
+			C.MISC, 0.1, 5, W.BOX, Vector3(0.1, 0.02, 0.03), Color(0.45, 0.55, 0.4)),
+		_item("lockpick", "Gazua", "Ferro torto para abrir fechaduras. Quebra fácil.",
+			C.TOOL, 0.02, 10, W.BOX, Vector3(0.08, 0.01, 0.01), Color(0.45, 0.45, 0.47)),
+		_item("old_book", "Livro antigo", "Páginas amareladas, letra de outra época.",
+			C.MISC, 0.5, 10, W.BOX, Vector3(0.18, 0.05, 0.24), Color(0.4, 0.22, 0.14)),
+		_item("relic_crown", "Coroa de Varn", "A coroa de ferro e ouro do último rei de Varn. O lorde de Valdoria daria muito por ela.",
+			C.MISC, 1.2, 1, W.CYLINDER, Vector3(0.2, 0.08, 0.2), Color(0.85, 0.7, 0.3)),
+		_item("relic_seal", "Selo dos Monges", "Selo de prata da ordem que guardava as catacumbas. Os monges de Valdoria pagam bem.",
+			C.MISC, 0.4, 1, W.CYLINDER, Vector3(0.1, 0.03, 0.1), Color(0.8, 0.8, 0.82)),
+		_item("relic_tablet", "Tábua de Aurenos", "Pedra com a escrita do povo antigo de Aurenos. Os sábios querem decifrá-la.",
+			C.MISC, 3.0, 1, W.BOX, Vector3(0.3, 0.05, 0.4), Color(0.6, 0.58, 0.5)),
+		_item("relic_idol", "Ídolo de Âmbar", "Estatueta de âmbar com um inseto preso dentro. Venerada pelas tribos de Kharun.",
+			C.MISC, 0.8, 1, W.BOX, Vector3(0.1, 0.2, 0.1), Color(0.95, 0.6, 0.2)),
+		_item("ancient_blade", "Lâmina de Aurenos", "Espada de bronze escuro que não enferruja. Leve e afiada como no dia em que foi forjada.",
+			C.WEAPON, 1.2, 1, W.BOX, Vector3(0.04, 0.22, 0.95), Color(0.55, 0.45, 0.3),
+			{"equip_slot": ItemData.Slot.MELEE, "weapon_kind": ItemData.WeaponKind.MELEE, "damage": 40.0,
+			"attack_range": 2.0, "attack_stamina": 9.0, "attack_cooldown": 0.45, "max_durability": 1400.0,
+			"world_rotation": Vector3(90, 20, 0), "model_from": "sword"}),
+		_item("ancient_mail", "Cota dos Guardiões", "Malha de anéis de bronze dos guardiões antigos. Protege como aço e pesa metade.",
+			C.CLOTHING, 5.0, 1, W.BOX, Vector3(0.45, 0.12, 0.35), Color(0.6, 0.5, 0.32),
+			{"equip_slot": ItemData.Slot.BODY, "armor": 0.45, "warmth": 0.15, "max_durability": 700.0}),
+		_item("aurenos_bow", "Arco dos Vigias", "Arco longo de madeira negra dos vigias de Aurenos. Atira longe e certeiro.",
+			C.WEAPON, 1.1, 1, W.BOX, Vector3(0.06, 0.2, 1.5), Color(0.15, 0.12, 0.1),
+			{"equip_slot": ItemData.Slot.RANGED, "weapon_kind": ItemData.WeaponKind.BOW, "damage": 66.0,
+			"attack_range": 160.0, "attack_cooldown": 0.8, "magazine_size": 1, "ammo_item": &"arrow",
+			"max_durability": 700.0, "world_rotation": Vector3(90, 0, 0), "model_from": "bow"}),
 	]
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://data/items"))
 	var catalog := ItemCatalog.new()

@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/stag_mantle.svg" id="1_sicux"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_a0jxh"]
+
+[resource]
+script = ExtResource("2_a0jxh")
+id = &"stag_mantle"
+display_name = "Manto do Cervo Branco"
+description = "Manto da pele do Cervo Branco. Quente, leve — e os bichos do mato quase não percebem quem o veste."
+icon = ExtResource("1_sicux")
+category = 4
+weight = 1.6
+max_durability = 400.0
+price = 420
+equip_slot = 7
+warmth = 0.8
+world_size = Vector3(0.5, 0.06, 0.4)
+world_color = Color(0.92, 0.92, 0.9, 1)

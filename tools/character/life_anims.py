@@ -1027,11 +1027,198 @@ def shield_head(rig):
     bake(rig, "shield_head", Keys(base, [(0, {}), (30, {}), (60, {})]), cyclic=True)
 
 
+
+# ================================================================ trabalho no chão, mecanismos, objetos
+
+def kneeling(rig):
+    """Ajoelhado na perna direita (joelho no chão, pé apoiado nos dedos atrás), pé esquerdo
+    plano à frente, tronco inclinado para o chão. Âncora = onde estava em pé."""
+    s = standing(rig)
+    ga = rig.ground_ankle
+    s.update({"pel": V(0.0, 0.08, 0.48), "ppitch": 14.0, "lean": 44.0, "hp": 22.0,
+              "lf": V(0.15, -0.30, ga), "lfp": 0.0,
+              "rf": V(-0.13, 0.42, ga + 0.05), "rfp": -50.0})
+    return s
+
+
+def kneel_work(rig):
+    """Ajoelhado trabalhando com as mãos no chão à frente: esfolar, armar laço, mexer na terra.
+    A mão esquerda segura, a direita puxa/corta em passadas curtas."""
+    base = kneeling(rig)
+    base.update({"lfist": 0.6, "rfist": 0.75})
+    frames = 72
+    t = Keys(base, [(0, {}), (frames, {})])
+
+    def extra(s, f):
+        a = 2 * math.pi * f / frames
+        s["lh"] = V(0.10 + 0.02 * math.sin(a), -0.66, 0.12 + 0.02 * math.cos(a))
+        k = (math.sin(a * 3) + 1.0) * 0.5
+        s["rh"] = V(-0.16 + 0.14 * k, -0.62 - 0.05 * k, 0.12 + 0.06 * (1.0 - k))
+        s["tyaw"] = 4.0 * math.sin(a * 3)
+        s["hp"] = 24.0 + 3.0 * math.sin(a)
+
+    def dirs(s, f):
+        return {"L": (D(0.1, -1.0, -0.8), D(-0.8, 0.0, 0.4)), "R": (D(-0.1, -1.0, -0.8), D(0.8, 0.0, 0.4))}
+    bake(rig, "kneel_work", t, cyclic=True, step=2, extra=extra, dirs=dirs)
+
+
+def kneel_inspect(rig):
+    """Rastro: ajoelha, toca a pegada com dois dedos, esfrega a terra, levanta a cabeça olhando
+    para onde o rastro segue. Termina ainda ajoelhado (o jogo levanta com a transição)."""
+    base = kneeling(rig)
+    touch = V(-0.12, -0.62, 0.06)
+    t = Keys(base, [
+        (0, {"rh": None, "hp": 12.0}),
+        (16, {"rh": touch, "rfist": 0.35, "hp": 30.0, "lh": V(0.17, -0.34, 0.42), "lfist": 0.4}),
+        (40, {"rh": touch + V(0.03, 0.02, 0.0)}),
+        (52, {"rh": V(-0.10, -0.42, 0.42), "hp": 26.0}),
+        (70, {"hp": -14.0, "lean": 30.0, "hy": -12.0, "rh": V(-0.08, -0.40, 0.40)}),
+        (96, {"hy": 14.0}),
+        (110, {"hy": 0.0, "hp": 0.0}),
+    ])
+
+    def extra(s, f):
+        if 16 <= f <= 40:
+            s["rh"] = touch + V(0.02 * math.sin(f * 0.8), 0.0, 0.0)
+
+    def dirs(s, f):
+        return {"R": (D(-0.1, -1.0, -1.2), D(0.8, 0.0, 0.3))}
+    bake(rig, "kneel_inspect", t, step=2, extra=extra, dirs=dirs)
+
+
+def hammer_stake(rig):
+    """Ajoelhado batendo a estaca da barraca: esquerda segura a estaca no chão, direita bate com a
+    marreta (sobe devagar, desce rápido)."""
+    base = kneeling(rig)
+    base.update({"lh": V(0.04, -0.62, 0.16), "lfist": 0.85, "rfist": 0.95, "lean": 42.0, "hp": 24.0})
+    frames = 40
+    t = Keys(base, [(0, {}), (frames, {})])
+
+    def extra(s, f):
+        p = f / frames
+        k = p / 0.7 if p < 0.7 else 1.0 - (p - 0.7) / 0.3
+        k = smooth(max(0.0, min(1.0, k)))
+        s["rh"] = V(-0.10, -0.60 + 0.06 * k, 0.30 + 0.45 * k)
+        s["tyaw"] = -6.0 * k
+        s["lean"] = 42.0 - 8.0 * k
+
+    def dirs(s, f):
+        return {"L": (D(0, -0.3, -1.0), D(-1, 0, 0)), "R": (D(0.3, -1.0, 0.0), D(0, 0, 1))}
+    bake(rig, "hammer_stake", t, cyclic=True, step=2, extra=extra, dirs=dirs)
+
+
+def pull_lever(rig):
+    """Em pé: estica os braços, agarra a alavanca no alto com as duas mãos e puxa para baixo
+    com o peso do corpo; solta e volta."""
+    base = standing(rig)
+    hi_l, hi_r = V(0.06, -0.52, 1.42), V(-0.06, -0.52, 1.42)
+    lo_l, lo_r = V(0.06, -0.40, 0.98), V(-0.06, -0.40, 0.98)
+    grip = {"lfist": 0.9, "rfist": 0.9}
+    t = Keys(base, [
+        (0, {}),
+        (14, dict(grip, lh=hi_l, rh=hi_r, hp=-8.0, lean=0.0)),
+        (22, {}),
+        (38, {"lh": lo_l, "rh": lo_r, "lean": 22.0, "hp": 12.0, "pel": rig.rest_head["root"] + V(0, 0.06, -0.10)}),
+        (46, {}),
+        (60, {"lh": None, "rh": None, "lean": 2.0, "hp": 1.0, "pel": rig.rest_head["root"] + V(0, 0, -0.025),
+              "lfist": 0.22, "rfist": 0.22}),
+    ])
+
+    def dirs(s, f):
+        return {"L": (D(0, -1.0, 0.3), D(-1, 0, 0)), "R": (D(0, -1.0, 0.3), D(1, 0, 0))}
+    bake(rig, "pull_lever", t, step=2, dirs=dirs)
+
+
+def examine_object(rig):
+    """Pega o objeto com as duas mãos na frente do peito, vira devagar olhando, aproxima do rosto
+    e baixa de novo (relíquia, livro, inscrição na mão)."""
+    base = standing(rig)
+    hold_l, hold_r = V(0.08, -0.34, 1.12), V(-0.08, -0.34, 1.12)
+    t = Keys(base, [
+        (0, {}),
+        (16, {"lh": hold_l, "rh": hold_r, "lfist": 0.55, "rfist": 0.55, "hp": 26.0, "lean": 6.0}),
+        (50, {"lh": hold_l + V(0.02, 0.06, 0.12), "rh": hold_r + V(0.0, 0.06, 0.12), "hp": 16.0}),
+        (80, {"lh": hold_l, "rh": hold_r, "hp": 24.0}),
+        (96, {"lh": None, "rh": None, "hp": 1.0, "lean": 2.0, "lfist": 0.22, "rfist": 0.22}),
+    ])
+
+    def extra(s, f):
+        if 16 <= f <= 80:
+            s["tyaw"] = 5.0 * math.sin((f - 16) * 0.12)
+            s["hr"] = 6.0 * math.sin((f - 16) * 0.09)
+
+    def dirs(s, f):
+        a = 0.6 * math.sin(f * 0.1)
+        return {"L": (D(-0.3, -1.0, 0.2), D(-a, 0, 1)), "R": (D(0.3, -1.0, 0.2), D(a, 0, 1))}
+    bake(rig, "examine_object", t, step=2, extra=extra, dirs=dirs)
+
+
+def brush_horse(rig):
+    """Escovando o cavalo (o flanco à frente): a direita passa a escova em passadas longas na
+    altura do ombro, a esquerda apoiada no pelo."""
+    base = standing(rig)
+    base.update({"lh": V(0.24, -0.50, 1.30), "lfist": 0.15, "rfist": 0.8, "lean": 6.0, "hp": 6.0})
+    frames = 54
+    t = Keys(base, [(0, {}), (frames, {})])
+
+    def extra(s, f):
+        p = f / frames
+        k = math.sin(2 * math.pi * p)
+        s["rh"] = V(-0.05 + 0.22 * k, -0.52 + 0.03 * abs(k), 1.20 - 0.10 * k)
+        s["tyaw"] = 6.0 * k
+        s["hy"] = 8.0 * k
+
+    def dirs(s, f):
+        return {"R": (D(0, -1.0, 0.0), D(0, 0, 1)), "L": (D(0, -0.6, 1.0), D(-1, 0, 0))}
+    bake(rig, "brush_horse", t, cyclic=True, step=2, extra=extra, dirs=dirs)
+
+
+def push_heavy(rig):
+    """Empurrando algo pesado (estátua que gira, pedra, mecanismo): mãos espalmadas na altura do
+    peito, corpo inclinado, passos curtos no lugar."""
+    base = standing(rig)
+    ga = rig.ground_ankle
+    base.update({"lh": V(0.16, -0.56, 1.22), "rh": V(-0.16, -0.56, 1.22), "lfist": 0.05, "rfist": 0.05,
+                 "lean": 24.0, "hp": -4.0, "pel": rig.rest_head["root"] + V(0, 0.12, -0.06)})
+    frames = 48
+    t = Keys(base, [(0, {}), (frames, {})])
+
+    def extra(s, f):
+        p = f / frames
+        a = 2 * math.pi * p
+        s["lf"] = V(0.12, 0.05 + 0.12 * math.sin(a), ga + 0.04 * max(0.0, math.cos(a)))
+        s["rf"] = V(-0.12, 0.25 - 0.12 * math.sin(a), ga + 0.04 * max(0.0, -math.cos(a)))
+        s["lean"] = 24.0 + 2.0 * math.sin(a * 2)
+
+    def dirs(s, f):
+        return {"L": (D(0, -0.2, 1.0), D(-1, 0, 0)), "R": (D(0, -0.2, 1.0), D(1, 0, 0))}
+    bake(rig, "push_heavy", t, cyclic=True, step=2, extra=extra, dirs=dirs)
+
+
+def sit_ground(rig):
+    """Sentado no chão perto da fogueira (pernas cruzadas à frente, braços nos joelhos),
+    respirando. Âncora = onde estava em pé."""
+    base = standing(rig)
+    ga = rig.ground_ankle
+    base.update({"pel": V(0.0, 0.18, 0.16), "ppitch": -12.0, "lean": 14.0, "hp": 6.0,
+                 "lf": V(0.12, -0.30, ga + 0.02), "rf": V(-0.16, -0.36, ga + 0.02), "lfp": 10.0, "rfp": 10.0,
+                 "lpole": V(1.0, -0.6, 0.6), "rpole": V(-1.0, -0.6, 0.6),
+                 "lh": V(0.24, -0.26, 0.40), "rh": V(-0.24, -0.28, 0.40), "lfist": 0.35, "rfist": 0.35})
+    frames = 120
+    t = Keys(base, [(0, {}), (frames, {})])
+
+    def extra(s, f):
+        s["lean"] = 14.0 + 1.5 * _breath(f, 60)
+        s["hp"] = 6.0 + 4.0 * math.sin(2 * math.pi * f / frames)
+    bake(rig, "sit_ground", t, cyclic=True, step=3, extra=extra)
+
+
 def create_all(rig):
     for fn in (sit_down, stand_up, sit_idle, sit_rest, sit_talk, sit_cards, sit_sleep, sit_drink, sit_eat,
                sit_wipe_mouth, lie_down, get_up, lie_idle, waiter_order, place_on_table, wipe_table, sweep,
                stir_pot, pour_drink, warm_hands, rub_hands, wipe_face, shake_off, catch_breath, idle_cold,
                idle_rain, idle_hot, wave,
                talk_gesture, cheer, laugh, startle, sad_idle, play_lute, hang_laundry, hold_tray, carry_crate,
-               shield_head):
+               shield_head, kneel_work, kneel_inspect, hammer_stake, pull_lever, examine_object, brush_horse,
+               push_heavy, sit_ground):
         fn(rig)

@@ -57,6 +57,10 @@ func _process_impl(delta: float) -> void:
 	if _timer > 0.0:
 		return
 	_timer = randf_range(70.0, 150.0)
+	# procurado com recompensa alta: caçadores de recompensa vão atrás dele
+	if Reputation.total_bounty() >= 120 and _cool.get("bounty_hunters", 0.0) <= 0.0 and randf() < 0.6:
+		if start("bounty_hunters"):
+			return
 	var options := EVENTS.filter(func(e: String) -> bool: return _cool.get(e, 0.0) <= 0.0)
 	if options.is_empty():
 		return
@@ -128,6 +132,8 @@ func start(kind: String) -> bool:
 
 func start_x(kind: String) -> bool:
 	var spot := _road_spot()
+	if kind == "bounty_hunters" and spot.is_empty():
+		spot = {"pos": _ground(_player.global_position + Vector3(70, 0, 0).rotated(Vector3.UP, randf() * TAU)), "dir": Vector3.FORWARD}
 	if spot.is_empty() and kind in ["ambush", "help", "patrol", "riders", "camp_merchant"]:
 		return false
 	var nodes: Array = []
@@ -161,6 +167,20 @@ func start_x(kind: String) -> bool:
 			if caravan:
 				caravan.ambush(bandits)
 			Events.notify.emit("Gritos e espadas na estrada à frente!")
+		"bounty_hunters":
+			# 2-3 caçadores de recompensa (melhores que bandidos comuns) vêm direto no jogador
+			var n := 2 if Reputation.total_bounty() < 300 else 3
+			for k in n:
+				var b := _bandit(p + side * (k * 1.6), 0.7)
+				b.max_health = 140.0
+				b.health = 140.0
+				b.damage = 19.0
+				b.set_meta("bounty_hunter", true)
+				b.sight_range = 60.0
+				b.awareness = 1.0
+				b.call_deferred("_alert")
+				nodes.append(b)
+			Events.notify.emit("Cavaleiros sem bandeira na estrada... Caçadores de recompensa atrás de você!")
 		"help":
 			var v := _villager(p + side * 3.0, Villager.Role.WANDER, Color(0.6, 0.5, 0.45))
 			v.set_meta("needs_help", true)

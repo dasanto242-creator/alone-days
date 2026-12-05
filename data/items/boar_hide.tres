@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/boar_hide.svg" id="1_0s0p8"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_qihd5"]
+
+[resource]
+script = ExtResource("2_qihd5")
+id = &"boar_hide"
+display_name = "Couro de javali"
+description = "Couro cru, grosso e cerdoso. Curtido vira couro de armadura."
+icon = ExtResource("1_0s0p8")
+weight = 1.8
+max_stack = 5
+price = 18
+world_size = Vector3(0.42, 0.05, 0.3)
+world_color = Color(0.25, 0.2, 0.16, 1)

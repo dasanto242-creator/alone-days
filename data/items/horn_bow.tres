@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/horn_bow.svg" id="1_2s7mj"]
+[ext_resource type="PackedScene" path="res://assets/models/weapons/bow.glb" id="2_he655"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="3_33sby"]
+
+[resource]
+script = ExtResource("3_33sby")
+id = &"horn_bow"
+display_name = "Arco de chifre"
+description = "Arco curto de chifre de cervo e tendão. Forte como o de guerra, leve como o longo."
+icon = ExtResource("1_2s7mj")
+category = 6
+weight = 1.0
+max_durability = 420.0
+price = 155
+equip_slot = 6
+weapon_kind = 3
+damage = 54.0
+attack_range = 135.0
+magazine_size = 1
+ammo_item = &"arrow"
+model = ExtResource("2_he655")
+world_rotation = Vector3(90, 0, 0)
+world_size = Vector3(0.06, 0.2, 1.3)
+world_color = Color(0.6, 0.5, 0.36, 1)

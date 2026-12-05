@@ -8,12 +8,20 @@ extends Node
 ##   desaparecido— alguém sumiu perto de umas ruínas: achar e trazer de volta em segurança.
 ##   colheita    — o lavrador precisa de braços: colher os feixes de trigo da lavoura.
 ##   ruinas      — o mestre-escola quer saber o que há num lugar esquecido: encontrar o lugar.
+##   caca        — o caçador da vila encomenda troféus (presas, galhadas, peles): caçar e entregar.
+##   lendario    — (vila que gosta do jogador) caçadores pagam pela cabeça de um bicho lendário.
+##   expedicao   — (fama alta) um comerciante/sábio financia a busca de uma relíquia numa
+##                 masmorra esquecida; termina com a masmorra descoberta e a relíquia entregue.
 ## Um contrato por vez. Objetivo no topo da tela e losango amarelo no mapa e no minimapa.
 ## Ao terminar, volte ao quadro para receber (moedas e, às vezes, um item).
 
 signal changed
 
-const KINDS := ["lobos", "recompensa", "mercadorias", "desaparecido", "colheita", "ruinas"]
+const KINDS := ["lobos", "recompensa", "mercadorias", "desaparecido", "colheita", "ruinas", "caca"]
+## Encomendas de caça: [item, quantidade, bicho que dá, título]
+const HUNT_ORDERS := [[&"tusks", 2, "boar", "Presas de javali"], [&"antlers", 2, "deer", "Galhadas para o arqueiro"],
+	[&"fangs", 3, "wolf", "Presas de lobo"], [&"boar_hide", 2, "boar", "Couro para o curtidor"],
+	[&"deer_hide", 3, "deer", "Peles para o alfaiate"]]
 const NAMES := ["Caolho", "Mão-Rubra", "Velho Brás", "Dente-de-Lobo", "Marta Ruiva", "Corvo"]
 const LOST := ["o filho do moleiro", "a pastora Inês", "o velho Tomé", "o aprendiz do ferreiro"]
 
@@ -44,6 +52,16 @@ func offers_for(board: Node3D) -> Array:
 		var o := _make_offer(kind, board, rng)
 		if not o.is_empty():
 			out.append(o)
+	# boa fama abre trabalhos especiais
+	var hon := Reputation.honor(String(board.get("town")))
+	if hon >= 15.0:
+		var o2 := _make_offer("lendario", board, rng)
+		if not o2.is_empty():
+			out.append(o2)
+	if hon >= 40.0 or Reputation.deed_count("convite") > 0:
+		var o3 := _make_offer("expedicao", board, rng)
+		if not o3.is_empty():
+			out.append(o3)
 	return out
 
 
@@ -73,6 +91,31 @@ func _make_offer(kind: String, board: Node3D, rng: RandomNumberGenerator) -> Dic
 			var farm := _farm_spot(board)
 			return {"kind": kind, "town": town, "title": "Braços para a colheita", "reward": 30, "at": farm,
 				"text": "O lavrador de %s está sozinho com a colheita. Junte 5 feixes de trigo na lavoura e traga ao quadro.\nRecompensa: 30 moedas e pão." % town}
+		"caca":
+			var order: Array = HUNT_ORDERS[rng.randi() % HUNT_ORDERS.size()]
+			var d0 := Items.get_item(order[0])
+			return {"kind": kind, "town": town, "title": "Encomenda: %s" % order[3], "reward": 40 + 15 * int(order[1]), "at": away,
+				"item": order[0], "qty": order[1], "species": order[2],
+				"text": "O caçador de %s precisa de %d × %s. Há bichos assim para os lados marcados no mapa.\nRecompensa: %d moedas e flechas de caça." % [
+					town, int(order[1]), d0.display_name if d0 else String(order[0]), 40 + 15 * int(order[1])]}
+		"lendario":
+			for id in Hunting.LEGEND_SPOTS:
+				if Hunting.killed.has(id):
+					continue
+				var L: Dictionary = Hunting.LEGEND_SPOTS[id]
+				var nm: String = Animal.LEGENDS[id].name
+				var when: String = {"dawn_dusk": "só aparece de manhãzinha ou ao entardecer", "night": "só sai à noite", "any": "anda por lá a qualquer hora"}[L.when]
+				return {"kind": kind, "town": town, "title": "Caça lendária: %s" % nm, "reward": 260, "at": L.at, "legend": id,
+					"text": "A guilda de caçadores de %s paga 260 moedas pela cabeça do %s. Foi visto ao %s (região marcada no mapa) e %s. Siga os rastros enormes.\nRecompensa: 260 moedas e fama." % [
+						town, nm, Rumors.direction_word(home, L.at), when]}
+			return {}
+		"expedicao":
+			var dg := Dungeons.offer_target(home)
+			if dg.is_empty():
+				return {}
+			return {"kind": kind, "town": town, "title": "Expedição: %s" % dg.relic_name, "reward": 300, "at": dg.at,
+				"relic": dg.relic, "site": dg.name,
+				"text": "%s\nRecompensa: 300 moedas, e a relíquia vale fama." % dg.pitch}
 		"ruinas":
 			var d := _undiscovered(home, rng)
 			if d == null:
@@ -155,6 +198,18 @@ func accept(offer: Dictionary) -> void:
 			v.set_meta("lost", active.who)
 			v.wander_radius = 2.0
 			_nodes.append(v)
+		"caca":
+			var wl := get_tree().get_first_node_in_group("wildlife") as Wildlife
+			if wl:
+				match String(active.species):
+					"boar":
+						_nodes.append_array(wl.spawn_boars_at(_ground(active.at), 3, 1))
+					"deer":
+						_nodes.append_array(wl.spawn_deer_at(_ground(active.at), 4))
+					"wolf":
+						_nodes.append_array(wl.spawn_wolves_at(_ground(active.at), 3))
+		"expedicao":
+			Dungeons.reveal(String(active.site))
 		"colheita":
 			for k in 5:
 				var sheaf := StaticBody3D.new()
@@ -238,6 +293,13 @@ func objective_text() -> String:
 			return "%s — encontre %s" % [active.title, active.who]
 		"colheita":
 			return "%s — feixes de trigo: %d/5" % [active.title, _player_count(&"wheat")]
+		"caca":
+			var d0 := Items.get_item(active.item)
+			return "%s — %s: %d/%d" % [active.title, d0.display_name if d0 else "", _player_count(active.item), int(active.qty)]
+		"lendario":
+			return "%s — encontre o rastro e abata o bicho" % active.title
+		"expedicao":
+			return "%s — traga a relíquia de %s" % [active.title, active.site]
 		"ruinas":
 			return "%s — encontre o lugar marcado" % active.title
 	return active.title
@@ -255,8 +317,21 @@ func turn_in(board: Node3D) -> String:
 		"colheita":
 			inv.consume(&"wheat", 5)
 			inv.add_item(&"bread", 2)
+		"caca":
+			inv.consume(active.item, int(active.qty))
+			inv.add_item(&"arrow_broad", 10)
+			Reputation.deed("encomendas_caca", (board as Node3D).global_position)
+		"lendario":
+			Reputation.add_honor(String(active.town), 10.0, 0.5)
+		"expedicao":
+			inv.consume(active.relic, 1)
+			Reputation.deed("reliquias", (board as Node3D).global_position)
+			Reputation.deed("ruinas")
 	inv.add_item(&"coin", int(active.reward))
-	change_reputation(String(active.town), 1)
+	reputation[String(active.town)] = clampi(reputation_in(String(active.town)) + 1, -5, 10)
+	Reputation.contract_done(String(active.town))
+	if String(active.kind) == "recompensa":
+		Reputation.bounty_collected((board as Node3D).global_position)
 	var msg := "%s concluído! +%d moedas" % [active.title, int(active.reward)]
 	for n in _nodes:
 		if is_instance_valid(n) and n.is_in_group("quest_markers"):
@@ -275,6 +350,7 @@ func change_reputation(town: String, d: int) -> void:
 	if town.is_empty():
 		return
 	reputation[town] = clampi(reputation_in(town) + d, -5, 10)
+	Reputation.add_honor(town, d * 6.0)
 
 
 func _player_count(id: StringName) -> int:
@@ -320,6 +396,12 @@ func _process(delta: float) -> void:
 					done = true
 		"colheita":
 			done = _player_count(&"wheat") >= 5
+		"caca":
+			done = _player_count(active.item) >= int(active.qty)
+		"lendario":
+			done = Hunting.killed.has(String(active.legend))
+		"expedicao":
+			done = _player_count(active.relic) > 0
 	if done:
 		active.state = "done"
 		Events.notify.emit("Objetivo cumprido: volte ao quadro de %s" % active.town)
@@ -328,6 +410,10 @@ func _process(delta: float) -> void:
 			if is_instance_valid(n) and n.is_in_group("quest_markers") and town:
 				(n as Node3D).global_position = town.global_position
 		changed.emit()
+
+
+func on_animal_killed(_a: Animal) -> void:
+	_check = 0.0
 
 
 func _on_discovered(place: String) -> void:

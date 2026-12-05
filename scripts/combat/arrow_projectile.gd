@@ -14,6 +14,9 @@ const STUCK_TIME := 40.0
 var velocity := Vector3.ZERO
 var damage := 40.0
 var shooter: Node3D
+## Tipo de flecha: &"arrow", &"arrow_broad" (caça: +dano em bicho e sangramento),
+## &"arrow_bodkin" (perfurante: atravessa escudo e armadura).
+var kind: StringName = &"arrow"
 var _age := 0.0
 var _stuck := false
 var _in_water := false
@@ -85,7 +88,19 @@ func _on_hit(hit: Dictionary) -> void:
 		var dmg := damage
 		if col is Node3D and point.y - (col as Node3D).global_position.y > 1.45:
 			dmg *= 2.0   # na cabeça
+		if col is Animal:
+			if kind == &"arrow_broad":
+				dmg *= 1.4
+				(col as Animal).bleed(25.0)
+			elif kind == &"arrow_bodkin":
+				dmg *= 0.85
+		elif kind == &"arrow_bodkin":
+			dmg *= 1.3
 		var result: String = col.receive_attack(shooter, dmg, false, point)
+		if kind == &"arrow_bodkin" and result == "blocked" and col.has_method("apply_damage"):
+			# a ponta fina atravessa o escudo: parte do dano passa
+			col.apply_damage(dmg * 0.6, shooter, point)
+			result = "hit"
 		if result == "blocked" or result == "parried":
 			Sfx.play_3d(&"arrow_hit_wood", point, 2.0)
 			SparkEffect.spawn(get_parent(), point, -dir, false)

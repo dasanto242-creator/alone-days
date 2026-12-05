@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/ancient_mail.svg" id="1_rg456"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_vc1ts"]
+
+[resource]
+script = ExtResource("2_vc1ts")
+id = &"ancient_mail"
+display_name = "Cota dos Guardiões"
+description = "Malha de anéis de bronze dos guardiões antigos. Protege como aço e pesa metade."
+icon = ExtResource("1_rg456")
+category = 4
+weight = 5.0
+max_durability = 700.0
+price = 340
+armor = 0.45
+equip_slot = 2
+warmth = 0.15
+world_size = Vector3(0.45, 0.12, 0.35)
+world_color = Color(0.6, 0.5, 0.32, 1)

@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/bones.svg" id="1_xrjcf"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_emciq"]
+
+[resource]
+script = ExtResource("2_emciq")
+id = &"bones"
+display_name = "Ossos"
+description = "Ossos limpos de caça. Viram ponta de flecha, cabo de faca e cola de osso."
+icon = ExtResource("1_xrjcf")
+weight = 0.2
+max_stack = 20
+price = 2
+world_size = Vector3(0.2, 0.04, 0.04)
+world_color = Color(0.85, 0.82, 0.72, 1)

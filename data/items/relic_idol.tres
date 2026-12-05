@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/relic_idol.svg" id="1_3uk76"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_n7ldh"]
+
+[resource]
+script = ExtResource("2_n7ldh")
+id = &"relic_idol"
+display_name = "Ídolo de Âmbar"
+description = "Estatueta de âmbar com um inseto preso dentro. Venerada pelas tribos de Kharun."
+icon = ExtResource("1_3uk76")
+weight = 0.8
+price = 420
+world_size = Vector3(0.1, 0.2, 0.1)
+world_color = Color(0.95, 0.6, 0.2, 1)

@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/antlers.svg" id="1_kj407"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_rk72a"]
+
+[resource]
+script = ExtResource("2_rk72a")
+id = &"antlers"
+display_name = "Galhada de cervo"
+description = "Chifres de um cervo macho. Arqueiros fazem arcos de chifre; vale bem na feira."
+icon = ExtResource("1_kj407")
+weight = 0.8
+max_stack = 6
+price = 22
+world_size = Vector3(0.4, 0.3, 0.1)
+world_color = Color(0.72, 0.62, 0.48, 1)

@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/iron_tusk_shield.svg" id="1_y184v"]
+[ext_resource type="PackedScene" path="res://assets/models/weapons/shield.glb" id="2_r4vsg"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="3_j1xwl"]
+
+[resource]
+script = ExtResource("3_j1xwl")
+id = &"iron_tusk_shield"
+display_name = "Escudo Presa-de-Ferro"
+description = "Escudo forrado com o couro e a presa do javali lendário. Quase nada atravessa."
+icon = ExtResource("1_y184v")
+category = 6
+weight = 4.5
+max_durability = 600.0
+price = 380
+armor = 0.5
+equip_slot = 5
+model = ExtResource("2_r4vsg")
+world_rotation = Vector3(-90, 0, 0)
+world_size = Vector3(0.76, 0.1, 0.76)
+world_color = Color(0.3, 0.26, 0.22, 1)

@@ -1,0 +1,174 @@
+extends Node
+## Fotos dos sistemas novos no jogo: javalis com leitões, rastros, lendário, acampamento montado
+## (de dia e de noite com o fogo), sentado no fogo, e o interior das masmorras (salão, corredor,
+## armadilha, enigma de pilares, chefe na cripta).
+## Uso: godot ... res://tools/systems_shots.tscn -- <qualidade>
+## Saída: build/screenshots/sys_<cena>.png
+
+var _world: Node
+var _player: PlayerController
+var _cam: Camera3D
+
+
+func _ready() -> void:
+	var args := OS.get_cmdline_user_args()
+	GameSettings.set_quality(int(args[0]) if args.size() > 0 else 1)
+	_world = (load("res://scenes/world/test_sandbox.tscn") as PackedScene).instantiate()
+	add_child(_world)
+	_player = _world.get_node("Player") as PlayerController
+	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://build/screenshots"))
+	await get_tree().create_timer(0.6).timeout
+	for c in get_tree().get_nodes_in_group("bandit_camps"):
+		c.process_mode = Node.PROCESS_MODE_DISABLED
+	(_world.get_node("EventDirector") as Node).set("enabled", false)
+	_cam = Camera3D.new()
+	_cam.far = 600.0
+	_cam.fov = 50.0
+	add_child(_cam)
+	var wt := WorldTime.instance
+	wt.frozen = true
+	wt.hour = 10.0
+	wt.set_weather(WorldTime.W.CLEAR, true)
+	for id in [&"jacket", &"backpack"]:
+		_player.inventory.add_item(id)
+		_player.inventory.equip(_player.inventory.index_of(id))
+	_player.animator().show_equipment(_player.inventory)
+
+	var only := OS.get_environment("ONLY")
+	if only == "" or only == "caca":
+		await _hunt()
+	if only == "" or only == "camp":
+		await _camp()
+	await _dungeons()
+	print("SYS shots: OK")
+	get_tree().quit()
+
+
+func _hunt() -> void:
+	var wt := WorldTime.instance
+	var wl := _world.find_child("Wildlife", true, false) as Wildlife
+	wl.process_mode = Node.PROCESS_MODE_INHERIT
+	var base := _ground(-150.0, 120.0)
+	_player.global_position = base + Vector3(0, 0.2, 30)
+	await get_tree().create_timer(0.6).timeout
+	var sounder := wl.spawn_boars_at(base, 2, 3)
+	await get_tree().create_timer(4.0).timeout
+	var c := Vector3.ZERO
+	for a in sounder:
+		c += (a as Node3D).global_position
+	c /= sounder.size()
+	_look(c + Vector3(6.0, 2.2, 7.0), c + Vector3.UP * 0.4)
+	await _save("javalis")
+	_look(c + Vector3(2.2, 0.9, 2.6), (sounder[0] as Node3D).global_position + Vector3.UP * 0.4)
+	await _save("javali_perto")
+	# rastros: o bando sai correndo e deixa marcas
+	Events.noise_emitted.emit(_player.global_position, 30.0, _player)
+	_player.global_position = c + Vector3(0, 0.3, 4)
+	await get_tree().create_timer(4.0).timeout
+	_look(c + Vector3(0.0, 2.4, 3.0), c + Vector3(0, 0, -2.0))
+	await _save("rastros")
+	var leg := wl.spawn_legend_at("white_stag", base + Vector3(25, 0, -10))
+	await get_tree().create_timer(1.5).timeout
+	_look(leg.global_position + Vector3(5.5, 1.8, 5.5), leg.global_position + Vector3.UP * 1.2)
+	await _save("lendario_cervo_branco")
+	for a in get_tree().get_nodes_in_group("animals"):
+		a.queue_free()
+	wl.process_mode = Node.PROCESS_MODE_DISABLED
+
+
+
+func _camp() -> void:
+	var wt := WorldTime.instance
+	wt.hour = 16.0
+	_player.global_position = _ground(-60.0, -90.0) + Vector3.UP * 0.2
+	await get_tree().create_timer(0.6).timeout
+	_player.inventory.add_item(&"camp_kit", 1)
+	_player.inventory.add_item(&"firewood", 3)
+	for yaw in [0.0, 1.6, 3.1, 4.7]:
+		_player.rotation.y = yaw
+		await get_tree().process_frame
+		if _player.use_item(_player.inventory.index_of(&"camp_kit")):
+			break
+	var camp := TravelCamp.current
+	if camp:
+		await get_tree().create_timer(4.0).timeout
+		_look(camp.global_position + Vector3(4.0, 2.0, 4.0), camp.global_position + Vector3.UP * 0.5)
+		await _save("acampamento_montando")
+		await get_tree().create_timer(12.0).timeout
+		_look(camp.global_position + Vector3(5.5, 2.4, 5.0), camp.global_position + Vector3.UP * 0.6)
+		await _save("acampamento_dia")
+		_player.set("_busy", 0.0)
+		camp.sit(_player, 0)
+		ChoicePanel.close()
+		wt.hour = 21.5
+		await get_tree().create_timer(2.0).timeout
+		_look(camp.global_position + Vector3(3.4, 1.6, 3.0), camp.global_position + Vector3.UP * 0.5)
+		await _save("acampamento_noite")
+		camp.stand(_player)
+		await get_tree().create_timer(1.5).timeout
+		_player.set("_busy", 0.0)
+		camp.pack_up(_player)
+		await get_tree().create_timer(7.5).timeout
+
+
+
+func _dungeons() -> void:
+	var wt := WorldTime.instance
+	wt.hour = 11.0
+	var caves := get_tree().get_first_node_in_group("cave_system") as CaveSystem
+	for e in Dungeons.entrances(get_tree()):
+		if String(e.get_meta("dungeon", "")) == "Catacumbas da Capela":
+			_look((e as Node3D).global_position + (e as Node3D).global_basis.z * 7.0 + Vector3.UP * 3.0,
+				(e as Node3D).global_position + Vector3.UP * 1.0)
+			await _save("entrada_catacumbas")
+			_player.global_position = (e as Node3D).global_position + Vector3(0, 0.3, 1.5)
+			await get_tree().process_frame
+			e.interact(_player)
+	await get_tree().create_timer(1.2).timeout
+	var dg := caves.find_child("Dungeon0", false, false) as Node3D
+	var n := 0
+	for room in dg.find_children("Room*", "", false, false):
+		var r := room as DungeonRoom
+		var hf: Vector2 = r.half
+		_look(r.global_position + Vector3(hf.x * 0.55, 1.9, hf.y * 0.55), r.global_position - Vector3(hf.x, -0.6, hf.y) * 0.5)
+		await _save("catacumbas_sala%d" % n)
+		n += 1
+	var trap := dg.find_child("Trap", true, false) as Node3D
+	if trap:
+		_look(trap.global_position + Vector3(0, 1.7, 3.2), trap.global_position)
+		await _save("catacumbas_armadilha")
+	var boss_room := dg.find_child("RoomB", false, false) as DungeonRoom
+	if boss_room:
+		_player.global_position = boss_room.global_position + Vector3(0, 0.4, 3.0)
+		await get_tree().create_timer(2.5).timeout
+		for b in get_tree().get_nodes_in_group("bandits"):
+			if b.has_node("BossBrain"):
+				_look((b as Node3D).global_position + Vector3(2.6, 1.8, 3.2), (b as Node3D).global_position + Vector3.UP * 1.2)
+				await _save("chefe_abade")
+				b.call("_die")
+	var tomb := caves.find_child("Dungeon1", false, false) as Node3D
+	var pillars := tomb.find_children("Pillar*", "StaticBody3D", true, false)
+	if not pillars.is_empty():
+		var pp := (pillars[1] as Node3D).global_position
+		tomb.visible = true
+		_look(pp + Vector3(0, 2.2, 5.0), pp + Vector3.UP * 0.9)
+		await _save("tumulo_enigma")
+
+
+func _ground(x: float, z: float) -> Vector3:
+	var q := PhysicsRayQueryParameters3D.create(Vector3(x, 300, z), Vector3(x, -100, z), 1)
+	var hit := _player.get_world_3d().direct_space_state.intersect_ray(q)
+	return hit.position if not hit.is_empty() else Vector3(x, 0, z)
+
+
+func _look(from: Vector3, at: Vector3) -> void:
+	_cam.global_position = from
+	_cam.look_at(at)
+	_cam.current = true
+
+
+func _save(name: String) -> void:
+	await get_tree().create_timer(0.35).timeout
+	var img := get_viewport().get_texture().get_image()
+	img.save_png("res://build/screenshots/sys_%s.png" % name)
+	print("SYS shot ", name)

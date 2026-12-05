@@ -104,6 +104,13 @@ func _build() -> void:
 	_weight_bar.add_theme_stylebox_override("background", UiTheme.box(Color(0, 0, 0, 0.5), 3, Color.TRANSPARENT, 0))
 	_weight_bar.add_theme_stylebox_override("fill", UiTheme.box(UiTheme.ACCENT, 3, Color.TRANSPARENT, 0))
 	weight_box.add_child(_weight_bar)
+	var rep_btn := Button.new()
+	rep_btn.name = "ReputationButton"
+	rep_btn.text = "Reputação"
+	rep_btn.custom_minimum_size = Vector2(150, 60)
+	rep_btn.pressed.connect(func() -> void:
+		Events.note_requested.emit("Reputação e fama", Reputation.summary_text()))
+	header.add_child(rep_btn)
 	var close_btn := Button.new()
 	close_btn.name = "CloseButton"
 	close_btn.icon = load("res://assets/icons/ui/close.svg")
@@ -295,10 +302,16 @@ func _refresh_detail() -> void:
 
 	var equipped_selected := _selected_slot >= 0
 	var is_wood := has and d.id == &"firewood" and not equipped_selected
-	_btn_primary.visible = has and (equipped_selected or d.is_usable() or d.is_equipment() or is_wood)
+	var is_arrow := has and d.category == ItemData.Category.AMMO and not equipped_selected
+	_btn_primary.visible = has and (equipped_selected or d.is_usable() or d.is_equipment() or is_wood or is_arrow)
 	if _btn_primary.visible:
 		_btn_primary.text = "Desequipar" if equipped_selected else (d.use_verb if d.is_usable() else "Equipar")
-		if is_wood:
+		if is_arrow:
+			var wh := _player.get_node_or_null("Weapons") as WeaponHandler
+			var cur := wh != null and wh.arrow_id() == d.id
+			_btn_primary.text = "Flechas em uso" if cur else "Usar no arco"
+			_btn_primary.disabled = cur
+		elif is_wood:
 			_btn_primary.text = "Fazer fogueira (3)"
 			_btn_primary.disabled = _player.inventory.count_of(&"firewood") < 3
 		else:
@@ -332,6 +345,15 @@ func _on_primary() -> void:
 	if d.id == &"firewood":
 		close()
 		_player.build_campfire()
+	elif d.category == ItemData.Category.AMMO:
+		var wh := _player.get_node_or_null("Weapons") as WeaponHandler
+		if wh:
+			wh.choose_arrows(d.id)
+			Events.notify.emit("No arco: %s" % d.display_name)
+		_refresh()
+	elif d.id in [&"snare", &"camp_kit"]:
+		close()
+		_player.use_item(_selected_index)
 	elif d.is_usable():
 		_player.use_item(_selected_index)
 	elif d.is_equipment():

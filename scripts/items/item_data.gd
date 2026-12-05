@@ -37,6 +37,9 @@ const CATEGORY_NAMES := {
 @export var restore_food := 0.0
 @export var restore_water := 0.0
 @export var restore_stamina := 0.0
+## Efeito que dura um tempo depois de comer/beber ("farto", "aquecido", "vigor", "descansado").
+@export var buff := ""
+@export var buff_time := 0.0
 
 @export_group("Equipamento")
 @export var equip_slot: Slot = Slot.NONE

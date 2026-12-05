@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/fur_cloak.svg" id="1_ay330"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_usdti"]
+
+[resource]
+script = ExtResource("2_usdti")
+id = &"fur_cloak"
+display_name = "Capa de pele de lobo"
+description = "Capa de peles de lobo costuradas sobre couro. Esquenta muito; o vento não atravessa."
+icon = ExtResource("1_ay330")
+category = 4
+weight = 2.2
+max_durability = 260.0
+price = 85
+armor = 0.04
+equip_slot = 7
+warmth = 0.75
+world_size = Vector3(0.5, 0.07, 0.4)
+world_color = Color(0.42, 0.4, 0.37, 1)

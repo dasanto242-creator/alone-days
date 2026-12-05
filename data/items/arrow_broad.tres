@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/arrow_broad.svg" id="1_o5ajs"]
+[ext_resource type="PackedScene" path="res://assets/models/weapons/arrow.glb" id="2_7gslc"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="3_vxi22"]
+
+[resource]
+script = ExtResource("3_vxi22")
+id = &"arrow_broad"
+display_name = "Flechas de caça"
+description = "Ponta larga de osso: abre ferida que sangra. O bicho ferido deixa rastro de sangue."
+icon = ExtResource("1_o5ajs")
+category = 7
+weight = 0.05
+max_stack = 30
+price = 2
+model = ExtResource("2_7gslc")
+world_rotation = Vector3(90, 0, 0)
+world_size = Vector3(0.02, 0.02, 0.8)
+world_color = Color(0.75, 0.66, 0.5, 1)

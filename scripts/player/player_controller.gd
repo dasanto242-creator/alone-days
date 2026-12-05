@@ -86,6 +86,7 @@ var _air_time := 0.0
 ## Pulo parado: o impulso sai depois da preparação (agachar antes de pular).
 var _jump_timer := -1.0
 var _air_peak_y := 0.0
+var _last_step_y := 0.0
 var _water_depth := 0.0
 var _water_tick := 0.0
 var _step_left := false
@@ -813,6 +814,10 @@ func store_held() -> bool:
 
 ## Passos: um som a cada passada, de acordo com o piso (grama ou piso duro).
 func _footsteps(delta: float, ground_speed: float) -> void:
+	# teleporte (entrar em caverna/masmorra, cadeia, viagem): não é queda
+	if absf(global_position.y - _last_step_y) > 12.0:
+		_air_peak_y = global_position.y
+	_last_step_y = global_position.y
 	if not is_on_floor():
 		if _air_time == 0.0:
 			_air_peak_y = global_position.y
@@ -1168,6 +1173,11 @@ func use_item(index: int) -> bool:
 		return false
 	if _busy > 0.0 or stats.is_dead:
 		return false
+	# ferramentas de verdade: armar laço, montar acampamento (gastam/guardam o item lá dentro)
+	if d.id == &"snare":
+		return SnareTrap.place(self)
+	if d.id == &"camp_kit":
+		return TravelCamp.pitch(self)
 	inventory.take_from(index, 1)
 	return _consume(d)
 
@@ -1486,6 +1496,13 @@ func _sleep(hours: float) -> void:
 	if _rest_stage != "lying":
 		return
 	var q := bed.quality() if bed else 0.5
+	# no acampamento a noite pode ser interrompida (lobos, viajante, bandidos, tempestade...)
+	var camp_event := ""
+	var camp := TravelCamp.current if is_instance_valid(TravelCamp.current) and bed and bed.get_parent() == TravelCamp.current else null
+	if camp:
+		var roll: Array = camp.sleep_roll(hours)
+		hours = float(roll[0])
+		camp_event = String(roll[1])
 	ChoicePanel.fade_through(func() -> void:
 		var wt := WorldTime.instance
 		if wt:
@@ -1494,8 +1511,13 @@ func _sleep(hours: float) -> void:
 				wt.hour -= 24.0
 				wt.day += 1
 		stats.sleep_hours(hours, q)
+		if hours >= 5.0:
+			stats.add_buff("descansado", 1500.0)
 		if body:
 			body.after_sleep()
+		if camp_event != "" and is_instance_valid(camp):
+			Events.notify.emit("Você acorda de repente no meio da noite!")
+			camp.start_event(camp_event)
 		Events.notify.emit("Você dormiu %d hora%s. %s" % [int(round(hours)), "" if int(round(hours)) == 1 else "s",
 			["Acordou com as costas doendo.", "Descansou bem.", "Que noite! Acordou renovado."][clampi(int(q * 2.99), 0, 2)]])
 		_show_rest_panel(), 1.0)

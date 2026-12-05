@@ -34,6 +34,12 @@ func travel(player: Node, to: Vector3, yaw: float, entering: bool, cave_name := 
 		vis.rotation.y = yaw
 	p.reset_physics_interpolation()
 	set_cave_mode(entering)
+	if entering:
+		# só o interior onde o jogador entrou aparece (masmorras e grutas ficam longe umas das outras)
+		for c in get_children():
+			if c is Node3D:
+				(c as Node3D).visible = (c as Node3D).global_position.distance_to(to) < 420.0
+		Events.dungeon_entered.emit(cave_name)
 	var rig := get_tree().get_first_node_in_group("camera_rig")
 	if rig:
 		if entering:

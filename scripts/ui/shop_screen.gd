@@ -23,12 +23,16 @@ func _ready() -> void:
 	Events.shop_requested.connect(open)
 
 
+var _craft_btn: Button
+
+
 func open(shop: Node) -> void:
 	_player = get_tree().get_first_node_in_group("player") as PlayerController
 	if _player == null or _player.stats.is_dead or not (shop is Shop):
 		return
 	_shop = shop
 	_title.text = _shop.shop_title().to_upper()
+	_craft_btn.visible = _shop.kind in ["clothes", "weapons"]
 	_info.text = "Toque num item à venda para comprar • toque num item seu para vender"
 	if not _player.inventory.changed.is_connected(_refresh):
 		_player.inventory.changed.connect(_refresh)
@@ -85,6 +89,15 @@ func _build() -> void:
 	_coins.add_theme_font_size_override("font_size", 22)
 	_coins.add_theme_color_override("font_color", Color(0.95, 0.8, 0.35))
 	header.add_child(_coins)
+	_craft_btn = Button.new()
+	_craft_btn.name = "CraftButton"
+	_craft_btn.text = "Encomendar"
+	_craft_btn.custom_minimum_size = Vector2(160, 60)
+	_craft_btn.pressed.connect(func() -> void:
+		var st := "tailor" if _shop.kind == "clothes" else "smith"
+		close()
+		Crafting.show_menu(_player, st, func() -> void: Events.shop_requested.emit(_shop)))
+	header.add_child(_craft_btn)
 	var close_btn := Button.new()
 	close_btn.name = "CloseButton"
 	close_btn.icon = load("res://assets/icons/ui/close.svg")

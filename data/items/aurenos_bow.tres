@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/aurenos_bow.svg" id="1_6wmse"]
+[ext_resource type="PackedScene" path="res://assets/models/weapons/bow.glb" id="2_p8dwy"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="3_nkoto"]
+
+[resource]
+script = ExtResource("3_nkoto")
+id = &"aurenos_bow"
+display_name = "Arco dos Vigias"
+description = "Arco longo de madeira negra dos vigias de Aurenos. Atira longe e certeiro."
+icon = ExtResource("1_6wmse")
+category = 6
+weight = 1.1
+max_durability = 700.0
+price = 300
+equip_slot = 6
+weapon_kind = 3
+damage = 66.0
+attack_range = 160.0
+magazine_size = 1
+ammo_item = &"arrow"
+model = ExtResource("2_p8dwy")
+world_rotation = Vector3(90, 0, 0)
+world_size = Vector3(0.06, 0.2, 1.5)
+world_color = Color(0.15, 0.12, 0.1, 1)

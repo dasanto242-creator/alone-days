@@ -82,6 +82,7 @@ var friends: Array = []
 var _service: TavernService
 var _inn: InnService
 var _home_life: HomeLife
+var _greet_rep_ms := 0
 var _greeted := {}            # id -> hora do jogo (não cumprimenta a mesma pessoa toda hora)
 var _weather_t := 0.0
 var _warm_spot := Vector3.INF
@@ -249,7 +250,12 @@ func _physics_process_impl(delta: float) -> void:
 	var speed := walk_speed
 	_crouch = false
 	_run = false
-	if has_meta("needs_help"):
+	var law: Variant = _law_tick(delta, dist, to_p) if role == Role.GUARD and not _dead else null
+	if law != null:
+		desired = law
+		speed = _law_speed
+		_run = speed > 2.5
+	elif has_meta("needs_help"):
 		_crouch = true
 		if dist < 8.0:
 			_turn_to(to_p, delta, 2.0)
@@ -620,8 +626,26 @@ func _scan_neighbors() -> void:
 
 ## Jogador perto: dá passagem a quem vem correndo e se afasta de arma apontada.
 func _react_to_player(dist: float, to_p: Vector3) -> void:
+	if dist < 22.0:
+		Reputation.seen_in(_town_name())
 	if role in [Role.GUARD, Role.ESCORT] or duel != null or indoor:
 		return
+	var town := _town_name()
+	if dist < 9.0 and Reputation.feared_in(town) and not _in_pose():
+		# fama de assassino: o povo se afasta (crianças correm)
+		if _flee_t <= 0.0 and randf() < 0.15:
+			Events.notify.emit("\"%s\"" % ["É ele... Corre!", "Não chega perto!", "Mãe!"].pick_random())
+		_flee_t = 4.0 if role != Role.CHILD else 7.0
+		_flee_from = _player.global_position
+		return
+	if dist < 6.0 and not _in_pose() and _flee_t <= 0.0 and Time.get_ticks_msec() > _greet_rep_ms:
+		var g := Reputation.greeting(town)
+		if g != "" and Reputation.try_greet():
+			_greet_rep_ms = Time.get_ticks_msec() + 120000
+			_wait = maxf(_wait, 2.5)
+			if Reputation.title_in(town) != "Criminoso":
+				_anim.play_action(&"wave")
+			Events.notify.emit("\"%s\"" % g)
 	var pv := Vector3.ZERO
 	if "velocity" in _player:
 		pv = _player.get("velocity")
@@ -851,12 +875,23 @@ func duel_hit(amount: float, from: Node3D) -> void:
 
 
 func apply_damage(amount: float, source: Node, _point: Vector3) -> void:
-	if source is PlayerController and role not in [Role.GUARD, Role.ESCORT]:
-		Quests.change_reputation(_town_name(), -1)
+	if source is PlayerController and not _dead:
+		if not has_meta("assaulted"):
+			set_meta("assaulted", true)
+			Reputation.commit_crime("agressao_guarda" if role in [Role.GUARD, Role.ESCORT] else "agressao",
+				global_position, self)
 		for v in _neighbors:
 			if is_instance_valid(v) and v is Villager:
 				(v as Villager).startle(global_position)
+		if role in [Role.GUARD, Role.ESCORT]:
+			_turn_hostile()
+		else:
+			_flee_t = 8.0
+			_flee_from = (source as Node3D).global_position
+	var was_alive := not _dead
 	duel_hit(amount, source as Node3D)
+	if was_alive and _dead and source is PlayerController:
+		Reputation.commit_crime("assassinato", global_position, self)
 
 
 # ---------------------------------------------------------------- conversa
@@ -895,6 +930,182 @@ func _hunt(delta: float) -> Vector3:
 		ArrowProjectile.fire(get_parent(), from, v, 45.0, self)
 		Sfx.play_3d(&"bow_release", from, -4.0)
 	return Vector3.ZERO
+
+
+# ---------------------------------------------------------------- lei: guardas, prisão, perseguição
+
+enum Law { NONE, SEARCH, ARREST, FIGHT }
+var _law := Law.NONE
+var _law_t := 0.0
+var _law_speed := 1.25
+var _law_look := 0.0
+var _law_lost := 0.0
+var _law_atk := 0.0
+var _search_at := Vector3.ZERO
+static var _arresting: Villager
+
+
+## Um grito de crime por perto: guarda vem ver, o resto se afasta.
+func hear_crime(at: Vector3) -> void:
+	if _dead:
+		return
+	if role == Role.GUARD:
+		if _law == Law.NONE:
+			_law = Law.SEARCH
+			_search_at = at
+			_law_t = 30.0
+	elif not (role == Role.SHOPKEEPER and indoor) and job not in ["waiter", "innkeeper"]:
+		_flee_t = 5.0
+		_flee_from = at
+
+
+## Atacaram um guarda (ou resistiram à prisão): os guardas por perto partem para a luta.
+func _turn_hostile() -> void:
+	for g in get_tree().get_nodes_in_group("guards"):
+		if g is Villager and not (g as Villager).is_dead() and (g as Node3D).global_position.distance_to(global_position) < 40.0:
+			(g as Villager)._law = Law.FIGHT
+			(g as Villager)._law_t = 0.0
+	if role == Role.GUARD:
+		_law = Law.FIGHT
+
+
+## A dívida acabou (multa paga, cadeia): os guardas da vila voltam à ronda.
+func law_reset(town: String) -> void:
+	if (_town_name() == town or _town_name() == "") and _law != Law.NONE:
+		_law = Law.NONE
+		duel = null
+
+
+func _sees_player() -> bool:
+	var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 1.6, _player.global_position + Vector3.UP * 1.2, 1)
+	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+
+
+## Guarda: reconhece o procurado, dá voz de prisão, persegue quem foge, luta com quem resiste.
+## Retorna a direção para andar (ou null = segue a rotina normal).
+func _law_tick(delta: float, dist: float, to_p: Vector3) -> Variant:
+	var town := _town_name()
+	if town == "":
+		# patrulha de estrada: cobra a recompensa da região (ou a maior que houver)
+		town = Reputation.wanted_town(global_position)
+	var pc := _player as PlayerController
+	if pc == null or pc.stats.is_dead:
+		_law = Law.NONE
+		return null
+	match _law:
+		Law.NONE, Law.SEARCH:
+			_law_look -= delta
+			if Reputation.wanted_in(town) and dist < (18.0 if Reputation.on_alert(town) else 13.0) and _law_look <= 0.0:
+				_law_look = 0.5
+				if _sees_player():
+					_law = Law.ARREST
+					_law_lost = 0.0
+					Events.notify.emit("Guarda: \"Alto aí! Você é procurado em %s!\"" % town)
+					return Vector3.ZERO
+			if _law == Law.SEARCH:
+				_law_t -= delta
+				if _law_t <= 0.0:
+					_law = Law.NONE
+					return null
+				var tt := _search_at - global_position
+				tt.y = 0.0
+				_law_speed = 2.8 if tt.length() > 6.0 else 1.0
+				if tt.length() < 2.0:
+					_turn_to(Vector3.FORWARD.rotated(Vector3.UP, _law_t * 0.7), delta, 2.0)
+					return Vector3.ZERO
+				return tt.normalized()
+			return null
+		Law.ARREST:
+			if not Reputation.wanted_in(town):
+				_law = Law.NONE
+				return null
+			_turn_to(to_p, delta, 6.0)
+			if dist > 45.0:
+				_law_lost += delta
+				if _law_lost > 12.0:
+					_law = Law.NONE
+					if _arresting == self:
+						_arresting = null
+					Events.notify.emit("Os guardas de %s perderam você de vista." % town)
+					return null
+			else:
+				_law_lost = 0.0
+			if dist > 2.0:
+				_law_speed = 3.6 if dist > 5.0 else 1.6
+				return Vector3(to_p.x, 0, to_p.z).normalized()
+			_flee_grace -= delta
+			if (_arresting == null or not is_instance_valid(_arresting)) and not ChoicePanel.is_showing() \
+					and not pc.is_resting() and pc.horse == null and _flee_grace <= 0.0:
+				_arrest_panel(town)
+			return Vector3.ZERO
+		Law.FIGHT:
+			if dist > 50.0 or not is_instance_valid(_player):
+				_law_lost += delta
+				if _law_lost > 10.0:
+					_law = Law.NONE if not Reputation.wanted_in(town) else Law.ARREST
+				return null if _law == Law.NONE else Vector3.ZERO
+			_law_lost = 0.0
+			_turn_to(to_p, delta, 8.0)
+			_law_atk -= delta
+			if dist > 1.9:
+				_law_speed = 3.6
+				return Vector3(to_p.x, 0, to_p.z).normalized()
+			if _law_atk <= 0.0:
+				_law_atk = randf_range(1.1, 1.8)
+				_anim.play_combat([&"sw_atk1", &"sw_atk2", &"sw_atk3"].pick_random())
+				get_tree().create_timer(0.38, false).timeout.connect(func() -> void:
+					if is_instance_valid(self) and not _dead and _law == Law.FIGHT and is_instance_valid(_player) \
+							and _player.global_position.distance_to(global_position) < 2.5:
+						var r := (_player as PlayerController).receive_attack(self, randf_range(13.0, 19.0), false)
+						if r == "hit":
+							BloodEffect.spawn(get_parent(), _player.global_position + Vector3.UP * 1.1, -global_basis.z)
+						Sfx.play_3d(&"sword_hit", _player.global_position + Vector3.UP * 1.1, -2.0))
+			return Vector3.ZERO
+	return null
+
+
+func _arrest_panel(town: String) -> void:
+	_arresting = self
+	var due := Reputation.bounty(town)
+	var crimes: Array = Reputation.towns.get(town, {}).get("crimes", [])
+	var inv: Inventory = _player.get("inventory")
+	var coins := inv.count_of(&"coin") if inv else 0
+	var me := self
+	ChoicePanel.show_choices("Guarda de %s: \"Você é procurado por %s. A recompensa é de %d moedas. Como vai ser?\"" % [
+		town, ", ".join(crimes) if not crimes.is_empty() else "crimes", due], [
+		{"text": "Pagar a multa (%d moedas)" % due, "disabled": coins < due, "hint": "devolve o que foi roubado",
+			"cb": func() -> void:
+				Reputation.pay_fine(town, _player)
+				get_tree().call_group("guards", "law_reset", town)
+				_arresting = null},
+		{"text": "Ir preso", "hint": "o tempo passa; o roubado é confiscado",
+			"cb": func() -> void:
+				get_tree().call_group("guards", "law_reset", town)
+				_arresting = null
+				Reputation.go_to_jail(town, _player)},
+		{"text": "Resistir à prisão", "hint": "os guardas vão lutar",
+			"cb": func() -> void:
+				_arresting = null
+				Reputation.resist(town)
+				if is_instance_valid(me):
+					me._turn_hostile()},
+		{"text": "Fugir", "hint": "eles vão correr atrás de você",
+			"cb": func() -> void:
+				_arresting = null
+				if is_instance_valid(me):
+					me._law_t = 0.0
+					me._law_lost = 0.0
+					me._flee_grace = 2.5},
+	], true)
+
+
+var _flee_grace := 0.0
+
+
+## Boato que o morador conta (ruínas, bichos raros, caçadores...). Gente que gosta do jogador conta
+## mais coisas (e as melhores).
+func _rumor() -> String:
+	return Rumors.pick(self, Reputation.honor(_town_name()))
 
 
 func get_interaction_prompt() -> String:
@@ -997,12 +1208,22 @@ func interact(_actor: Node) -> void:
 		line = "Já está escurecendo. Não fique na estrada depois que o sol se pôr."
 	elif job == "waiter":
 		line = "Sente-se numa mesa livre que eu já vou atender."
-	var rep := Quests.reputation_in(_town_name())
-	if rep >= 2 and randf() < 0.5:
-		line = ["Você é quem ajudou a vila! Seja bem-vindo, %s." % "amigo", "Ouvi falar de você. Obrigado pelo que fez por nós.",
-			"A taverna devia te dar bebida de graça, depois de tudo."][randi() % 3]
-	elif rep < 0:
-		line = ["Fique longe de mim.", "Depois do que você fez? Some daqui.", "Os guardas estão de olho em você."][randi() % 3]
+	var town := _town_name()
+	var title := Reputation.title_in(town)
+	if Reputation.feared_in(town):
+		line = ["Fique longe de mim!", "Por favor... eu não fiz nada.", "Os guardas já sabem de você."].pick_random()
+	elif Reputation.wanted_in(town) and role in [Role.GUARD, Role.ESCORT]:
+		line = "Você é procurado aqui. Não se mexa."
+	elif title in ["Herói", "Protetor de vilarejos", "Amigo da vila"] and randf() < 0.6:
+		line = ["Você é quem ajudou a vila! Seja bem-vindo.", "Ouvi falar de você. Obrigado pelo que fez por nós.",
+			"A taverna devia te dar bebida de graça, depois de tudo."].pick_random()
+	elif title == "Criminoso" or Reputation.honor(town) < -10.0:
+		line = ["Depois do que você fez? Some daqui.", "Não quero confusão com gente como você.",
+			"Os guardas estão de olho em você."].pick_random()
+	elif randf() < 0.35:
+		var tip := _rumor()
+		if tip != "":
+			line = tip
 	Events.notify.emit("\"%s\"" % line)
 
 

@@ -56,15 +56,21 @@ func tick(delta: float, exertion: int) -> void:
 	if is_dead:
 		return
 	var mult: float = EXERTION_MULT.get(exertion, 1.0)
-	food = maxf(food - MAX / (food_minutes * 60.0) * mult * delta, 0.0)
+	for id in buffs.keys():
+		buffs[id] = float(buffs[id]) - delta
+		if float(buffs[id]) <= 0.0:
+			buffs.erase(id)
+	var fed := 0.5 if has_buff("farto") else 1.0
+	food = maxf(food - MAX / (food_minutes * 60.0) * mult * fed * delta, 0.0)
 	water = maxf(water - MAX / (water_minutes * 60.0) * mult * env_water_mult * delta, 0.0)
 
 	# Stamina
 	_since_stamina_use += delta
 	if exertion == Exertion.SPRINT:
-		spend_stamina(sprint_cost_per_sec * delta)
+		spend_stamina(sprint_cost_per_sec * (0.8 if has_buff("descansado") else 1.0) * delta)
 	elif _since_stamina_use >= regen_delay and stamina < MAX:
-		stamina = minf(stamina + regen_per_sec * stamina_regen_factor() * env_stamina_mult * (1.8 if resting else 1.0) * delta, MAX)
+		stamina = minf(stamina + regen_per_sec * stamina_regen_factor() * env_stamina_mult * (1.8 if resting else 1.0)
+			* (1.3 if has_buff("farto") else 1.0) * delta, MAX)
 	if is_exhausted and stamina >= exhausted_recover_at:
 		is_exhausted = false
 
@@ -77,7 +83,10 @@ func tick(delta: float, exertion: int) -> void:
 	if harm > 0.0:
 		apply_damage(harm, false)
 	elif health < MAX:
-		health = minf(health + regen_health_per_sec * maxf(health_regen_factor(), 0.35 if resting else 0.0) * (2.0 if resting else 1.0) * delta, MAX)
+		var hf := maxf(health_regen_factor(), 0.35 if resting else 0.0)
+		if has_buff("vigor"):
+			hf = maxf(hf, 0.6) * 2.5
+		health = minf(health + regen_health_per_sec * hf * (2.0 if resting else 1.0) * delta, MAX)
 
 	# Avisa a HUD 4x por segundo (evita trabalho desnecessário todo quadro)
 	_emit_timer += delta
@@ -150,7 +159,37 @@ func consume(item: ItemData) -> void:
 	food = minf(food + item.restore_food, MAX)
 	water = minf(water + item.restore_water, MAX)
 	stamina = minf(stamina + item.restore_stamina, MAX)
+	if item.buff != "":
+		add_buff(item.buff, item.buff_time)
 	stats_changed.emit()
+
+
+# ---------------------------------------------------------------- efeitos temporários (comida boa, sono)
+
+## Efeitos com tempo (s): "farto" (fome cai devagar, fôlego volta mais rápido), "aquecido"
+## (frio pega menos), "vigor" (vida volta mais rápido, mesmo com pouca comida), "descansado"
+## (correr cansa menos), "focado" (mira firme, bichos percebem menos).
+const BUFF_NAMES := {"farto": "Bem alimentado", "aquecido": "Aquecido por dentro", "vigor": "Vigor",
+	"descansado": "Descansado", "focado": "Atento"}
+var buffs := {}
+
+
+func add_buff(id: String, seconds: float) -> void:
+	var had := buffs.has(id)
+	buffs[id] = maxf(float(buffs.get(id, 0.0)), seconds)
+	if not had:
+		Events.notify.emit("%s (%d min)" % [BUFF_NAMES.get(id, id), roundi(seconds / 60.0)])
+
+
+func has_buff(id: String) -> bool:
+	return float(buffs.get(id, 0.0)) > 0.0
+
+
+func buff_text() -> String:
+	var out: Array = []
+	for id in buffs:
+		out.append("%s %d min" % [BUFF_NAMES.get(id, id), ceili(float(buffs[id]) / 60.0)])
+	return " · ".join(out)
 
 
 func to_dict() -> Dictionary:

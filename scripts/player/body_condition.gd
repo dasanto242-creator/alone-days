@@ -116,7 +116,8 @@ func _process(delta: float) -> void:
 	if wt and not sheltered:
 		sun = clampf(1.0 - wt.night * 1.5, 0.0, 1.0) * (1.0 - wt.cloud * 0.6)
 	feels = air_temp + warmth() * 14.0 + exertion * 5.0 - wet * 7.0 + (14.0 if near_fire else 0.0) \
-		+ (4.0 if sheltered and air_temp < 12.0 else 0.0) + sun * 3.0
+		+ (4.0 if sheltered and air_temp < 12.0 else 0.0) + sun * 3.0 \
+		+ (8.0 if _p.stats.has_buff("aquecido") else 0.0)
 	cold = clampf((6.0 - feels) / 14.0, 0.0, 1.0)
 	# ---- molhado: chuva (fora do abrigo) e rio
 	var rain := wt.rain if wt else 0.0

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/relic_tablet.svg" id="1_draem"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_icati"]
+
+[resource]
+script = ExtResource("2_icati")
+id = &"relic_tablet"
+display_name = "Tábua de Aurenos"
+description = "Pedra com a escrita do povo antigo de Aurenos. Os sábios querem decifrá-la."
+icon = ExtResource("1_draem")
+weight = 3.0
+price = 350
+world_size = Vector3(0.3, 0.05, 0.4)
+world_color = Color(0.6, 0.58, 0.5, 1)

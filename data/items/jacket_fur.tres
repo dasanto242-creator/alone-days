@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/jacket_fur.svg" id="1_50rmc"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_al84u"]
+
+[resource]
+script = ExtResource("2_al84u")
+id = &"jacket_fur"
+display_name = "Gibão forrado de pele"
+description = "Gibão acolchoado forrado de pele por dentro. Aguenta a neve de Alvaneve."
+icon = ExtResource("1_50rmc")
+category = 4
+weight = 2.2
+max_durability = 140.0
+price = 75
+armor = 0.08
+equip_slot = 2
+capacity_bonus = 4.0
+warmth = 0.6
+world_size = Vector3(0.45, 0.09, 0.35)
+world_color = Color(0.4, 0.33, 0.24, 1)

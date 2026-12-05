@@ -9,6 +9,9 @@ extends StaticBody3D
 @export var target_yaw := 0.0
 ## Entrada secreta: só entra no mapa quando for descoberta.
 @export var hidden_on_map := false
+## Texto do botão (masmorras: "Descer às catacumbas", "Entrar no túmulo"...). Vazio = padrão.
+@export var prompt_in := ""
+@export var prompt_out := ""
 
 
 func _ready() -> void:
@@ -23,6 +26,10 @@ func map_kind() -> String:
 
 
 func get_interaction_prompt() -> String:
+	if inside and prompt_out != "":
+		return prompt_out
+	if not inside and prompt_in != "":
+		return prompt_in
 	return "Sair da caverna" if inside else "Entrar na caverna"
 
 

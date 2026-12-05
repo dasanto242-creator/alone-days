@@ -38,7 +38,7 @@ const LOOPING: Array[StringName] = [&"idle", &"walk", &"run", &"sprint", &"crouc
 ## Poses de corpo inteiro que ficam em laço (sentado, deitado, ofícios): camada "pose".
 const POSES: Array[StringName] = [&"sit_idle", &"sit_rest", &"sit_talk", &"sit_cards", &"sit_sleep", &"lie_idle",
 	&"wipe_table", &"sweep", &"stir_pot", &"warm_hands", &"sad_idle", &"play_lute", &"hang_laundry",
-	&"idle_cold", &"idle_rain", &"idle_hot"]
+	&"idle_cold", &"idle_rain", &"idle_hot", &"kneel_work", &"hammer_stake", &"brush_horse", &"push_heavy", &"sit_ground"]
 ## Usos que acontecem sentado/deitado (o IK dos pés fica desligado: os pés não estão no chão firme)
 const POSE_USES: Array[StringName] = [&"sit_down", &"stand_up", &"sit_drink", &"sit_eat", &"sit_wipe_mouth",
 	&"lie_down", &"get_up"]
@@ -56,7 +56,8 @@ const COMBAT: Array[StringName] = [&"sw_atk1", &"sw_atk2", &"sw_atk3", &"sw_atk4
 const USES: Array[StringName] = [&"drink", &"eat", &"pickup", &"vault", &"climb", &"mantle_low", &"climb_high",
 	&"build_fire", &"mount_dragon", &"dismount_dragon", &"horse_mount", &"horse_dismount", &"drink_river",
 	&"sit_down", &"stand_up", &"sit_drink", &"sit_eat", &"sit_wipe_mouth", &"lie_down", &"get_up", &"waiter_order",
-	&"place_on_table", &"pour_drink", &"rub_hands", &"wipe_face", &"shake_off", &"catch_breath", &"laugh", &"startle"]
+	&"place_on_table", &"pour_drink", &"rub_hands", &"wipe_face", &"shake_off", &"catch_breath", &"laugh", &"startle",
+	&"kneel_inspect", &"pull_lever", &"examine_object", &"trunk_open"]
 const UPPER_BONES := ["spine02", "spine01", "neck", "head", "jaw", "clavicle", "shoulder", "upperarm",
 	"lowerarm", "wrist", "finger"]
 const ACTION_BONES := ["spine04", "spine03"]

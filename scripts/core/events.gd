@@ -68,3 +68,6 @@ signal note_requested(title: String, text: String)
 
 ## Jogador descobriu um lugar escondido.
 signal place_discovered(place_name: String)
+
+## Entrou numa caverna/masmorra (nome do lugar).
+signal dungeon_entered(place: String)

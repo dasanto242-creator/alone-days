@@ -191,3 +191,5 @@ func _check_attack() -> void:
 				if inv:
 					inv.add_item(&"coin", 30, 100.0)
 					Events.notify.emit("Recompensa: 30 moedas")
+					Reputation.deed("defesas", global_position)
+					Reputation.add_honor(Reputation.region_at(global_position), 4.0)

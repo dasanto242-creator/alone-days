@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/old_book.svg" id="1_yr7cd"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_u78cn"]
+
+[resource]
+script = ExtResource("2_u78cn")
+id = &"old_book"
+display_name = "Livro antigo"
+description = "Páginas amareladas, letra de outra época."
+icon = ExtResource("1_yr7cd")
+weight = 0.5
+max_stack = 10
+world_size = Vector3(0.18, 0.05, 0.24)
+world_color = Color(0.4, 0.22, 0.14, 1)

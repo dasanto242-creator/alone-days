@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/hunter_stew.svg" id="1_kjxwr"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_21qx8"]
+
+[resource]
+script = ExtResource("2_21qx8")
+id = &"hunter_stew"
+display_name = "Ensopado do caçador"
+description = "Carne, pão e ervas na panela. Esquenta por dentro: o frio pega bem menos."
+icon = ExtResource("1_kjxwr")
+category = 0
+weight = 0.7
+max_stack = 3
+price = 14
+use_verb = "Comer"
+restore_health = 15.0
+restore_food = 70.0
+restore_water = 10.0
+buff = "aquecido"
+buff_time = 1200.0
+world_shape = 1
+world_size = Vector3(0.18, 0.08, 0.18)
+world_color = Color(0.5, 0.28, 0.14, 1)

@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/lockpick.svg" id="1_qaban"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_e1jm7"]
+
+[resource]
+script = ExtResource("2_e1jm7")
+id = &"lockpick"
+display_name = "Gazua"
+description = "Ferro torto para abrir fechaduras. Quebra fácil."
+icon = ExtResource("1_qaban")
+category = 5
+weight = 0.02
+max_stack = 10
+price = 4
+world_size = Vector3(0.08, 0.01, 0.01)
+world_color = Color(0.45, 0.45, 0.47, 1)

@@ -28,6 +28,7 @@ Sfx="*res://scripts/core/sfx.gd"
 Spawner="*res://scripts/core/spawner.gd"
 Preloader="*res://scripts/core/preloader.gd"
 Quests="*res://scripts/core/quests.gd"
+Reputation="*res://scripts/core/reputation.gd"
 
 [display]
 

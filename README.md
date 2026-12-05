@@ -1,7 +1,8 @@
 # ALONE DAYS
 
 Jogo de ação e sobrevivência medieval em mundo aberto para Android, em terceira pessoa, feito no Godot 4
-(mapa de 2 km com vilas, cidade murada, lojas, cavernas e baús; espada, escudo, arco e flecha, bandidos, cavalos, rio e dragão).
+(mapa de 2 km com vilas, cidade murada, lojas, cavernas e baús; espada, escudo, arco e flecha, bandidos, cavalos, rio e dragão;
+reputação e crimes, acampamento de viagem, caça com rastros e lendários, cinco masmorras com enigmas e chefes).
 
 ## Abrir e jogar no PC
 1. Baixe o **Godot 4.7.2 (versão padrão, não a .NET)** em godotengine.org. Não precisa instalar: é só descompactar e abrir.
@@ -60,6 +61,7 @@ godot --path . res://tools/hero_shots.tscn -- 1  # protagonista: expressões do 
 ANIMS=rub_hands,idle_cold ~/blender-venv/bin/python tools/character/preview_anims.py /tmp/prev  # prévia de animação
 godot --path . res://tools/interior_probe.tscn -- 0 rua_dia,taverna_dia,taverna_noite ae,lights  # luz, chuva e custo dentro da taverna
 godot --path . res://tools/tavern_shots.tscn -- 1  # taverna de Valdoria: garçom atendendo, cardápio, servir, comer, quartos, casa de família
+godot --path . res://tools/systems_shots.tscn -- 1  # javalis, rastros, lendário, acampamento de dia e de noite, salas das masmorras e chefe (ONLY=x: só masmorras)
 python3 tools/audio/make_life_sounds.py   # sons da taverna, casa e corpo (moedas, servir, cadeira, latido, ronco...)
 godot --path . res://tools/build_scenes.tscn  # regera as cenas (mundo em tools/world_gen.gd, vilas/cavernas em tools/world_places.gd) (sobrescreve edições manuais!). Rodar COM tela/GPU
                                              # (sem --headless): no modo headless o Godot não salva as posições da grama e das árvores

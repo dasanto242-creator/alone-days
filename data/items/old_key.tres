@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/old_key.svg" id="1_o30rb"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_tiy3a"]
+
+[resource]
+script = ExtResource("2_tiy3a")
+id = &"old_key"
+display_name = "Chave antiga"
+description = "Chave de bronze esverdeado. Abre alguma porta antiga por perto."
+icon = ExtResource("1_o30rb")
+max_stack = 5
+world_size = Vector3(0.1, 0.02, 0.03)
+world_color = Color(0.45, 0.55, 0.4, 1)

@@ -119,6 +119,9 @@ func nearest(p: Vector3) -> Dictionary:
 
 ## Profundidade da água no ponto (0 = seco).
 func depth_at(p: Vector3) -> float:
+	# cavernas e masmorras ficam debaixo do mapa, além da borda (onde o "mar" é fundo): lá não há água
+	if p.y < -100.0:
+		return 0.0
 	var n := nearest(p)
 	if n.is_empty() or n.dist > float(n.half_width) + 2.2:
 		var lv := StillWater.level_at(p.x, p.z)

@@ -31,3 +31,10 @@ git clone --depth 1 https://github.com/makehumancommunity/makehuman /tmp/mh
   `~/blender-venv/bin/python tools/character/build_weapons.py assets/models/weapons assets/icons/items`
 
 Para mudar a aparência: ajuste `BODY_TARGETS` (forma do corpo) e as cores em `GARMENTS`/`SKIN`.
+
+- `life_anims.py` — gestos do dia a dia (sentar, beber, comer, cama, frio...) e os do acampamento,
+  caça e masmorras: `kneel_work`, `kneel_inspect`, `hammer_stake`, `pull_lever`, `examine_object`,
+  `brush_horse`, `push_heavy`, `sit_ground`.
+- `build_horse.py` — cavalo; `VARIANT=boar` gera o javali (presas, crina eriçada, pelo escuro,
+  cabeça baixa) no mesmo esqueleto:
+  `VARIANT=boar ~/blender-venv/bin/python tools/character/build_horse.py assets/models/boar/boar.glb`

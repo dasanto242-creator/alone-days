@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/iron_tusk.svg" id="1_aci5g"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_tuw4t"]
+
+[resource]
+script = ExtResource("2_tuw4t")
+id = &"iron_tusk"
+display_name = "Presa de Ferro"
+description = "A presa do javali lendário: dura como metal. Um ferreiro sabe o que fazer com ela."
+icon = ExtResource("1_aci5g")
+weight = 0.8
+price = 260
+world_size = Vector3(0.3, 0.06, 0.06)
+world_color = Color(0.55, 0.55, 0.52, 1)

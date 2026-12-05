@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/elder_pelt.svg" id="1_3nsw0"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_svf7m"]
+
+[resource]
+script = ExtResource("2_svf7m")
+id = &"elder_pelt"
+display_name = "Pelagem do Lobo Ancião"
+description = "Pelagem negra, longa e grossa. Mais quente que três capas de lã."
+icon = ExtResource("1_3nsw0")
+weight = 2.4
+price = 280
+world_size = Vector3(0.55, 0.06, 0.38)
+world_color = Color(0.12, 0.12, 0.13, 1)

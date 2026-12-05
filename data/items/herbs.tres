@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/herbs.svg" id="1_l8f7k"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_us18e"]
+
+[resource]
+script = ExtResource("2_us18e")
+id = &"herbs"
+display_name = "Ervas do campo"
+description = "Tomilho, sálvia e camomila. Fazem chá e temperam a comida."
+icon = ExtResource("1_l8f7k")
+weight = 0.05
+max_stack = 12
+price = 2
+world_size = Vector3(0.1, 0.06, 0.06)
+world_color = Color(0.4, 0.55, 0.3, 1)

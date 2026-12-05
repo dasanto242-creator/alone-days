@@ -265,9 +265,29 @@ func _on_noise(at: Vector3, radius: float, source: Node) -> void:
 		_alert()
 
 
+static var _shout_ms := 0
+
+
 func _alert() -> void:
 	awareness = 1.0
 	_set_state(State.ALERT)
+	# fama do jogador: bandidos reconhecem quem anda caçando eles (um grito por bando)
+	if Time.get_ticks_msec() > _shout_ms and _player and global_position.distance_to(_player.global_position) < 30.0:
+		_shout_ms = Time.get_ticks_msec() + 30000
+		var band := Reputation.band_at(global_position)
+		var line := ""
+		if has_meta("bounty_hunter"):
+			line = ["Seu rosto está nos cartazes. Vem comigo, vivo ou morto!", "%d moedas pela sua cabeça. Hoje eu fico rico." % Reputation.total_bounty()].pick_random()
+		elif "Caçador de recompensas" in Reputation.titles():
+			line = ["É o caçador de recompensas! Não deixem ele levar ninguém!", "O caçador de cabeças... Hoje não!"].pick_random()
+			if randf() < 0.35 and not has_meta("boss"):
+				set_meta("coward", true)
+		elif Reputation.faction(band) <= -50.0:
+			line = "É você que anda matando os nossos! O %s não esquece!" % Reputation.FACTIONS.get(band, "bando")
+		elif Reputation.total_bounty() >= 100:
+			line = "Olha só... um procurado. Vamos dividir o que você roubou?"
+		if line != "":
+			Events.notify.emit("Bandido: \"%s\"" % line)
 	Sfx.play_3d(&"player_effort", global_position + Vector3.UP * 1.6, 4.0, 0.05)
 	# avisa os companheiros do acampamento
 	for b in get_tree().get_nodes_in_group("bandits"):
@@ -504,8 +524,19 @@ func burn(amount: float) -> void:
 		_die()
 
 
+var _hit_by_player := false
+
+
 func _damage(amount: float, heavy: bool, push_dir: Vector3) -> void:
+	if _player and _player.global_position.distance_to(global_position) < 60.0:
+		_hit_by_player = true
 	health -= amount
+	if has_meta("coward") and health > 0.0 and health < max_health * 0.45 and not has_meta("fled"):
+		set_meta("fled", true)
+		Events.notify.emit("O bandido larga a espada e foge!")
+		_give_up()
+		_target = global_position + (global_position - _player.global_position).normalized() * 60.0
+		_home = _target
 	awareness = 1.0
 	if health <= 0.0:
 		_die()
@@ -554,6 +585,10 @@ func _die() -> void:
 		get_tree().create_timer(1.4, false).timeout.connect(func() -> void:
 			if is_instance_valid(self):
 				ItemPickup.spawn(get_parent(), &"coin", coins, 100.0, global_position + Vector3.UP * 0.5 - _facing() * 0.3))
+	if _hit_by_player:
+		Reputation.deed("chefes" if has_meta("boss") else "bandidos", global_position)
+		if has_meta("bounty_hunter"):
+			Reputation.deed("cacadores_vencidos", global_position)
 	if has_meta("boss"):
 		Events.notify.emit("%s foi derrotado!" % get_meta("boss"))
 		ItemPickup.spawn(get_parent(), &"coin", 120, 100.0, global_position + Vector3.UP * 0.6)

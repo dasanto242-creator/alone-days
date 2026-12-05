@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/herbal_tea.svg" id="1_k5dhu"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_dve0h"]
+
+[resource]
+script = ExtResource("2_dve0h")
+id = &"herbal_tea"
+display_name = "Chá de ervas"
+description = "Ervas fervidas na panela. Acalma, firma a mão e faz as feridas fecharem mais rápido."
+icon = ExtResource("1_k5dhu")
+category = 1
+weight = 0.4
+max_stack = 3
+price = 6
+use_verb = "Beber"
+restore_water = 35.0
+restore_stamina = 25.0
+buff = "vigor"
+buff_time = 600.0
+world_shape = 1
+world_size = Vector3(0.09, 0.1, 0.09)
+world_color = Color(0.55, 0.48, 0.2, 1)

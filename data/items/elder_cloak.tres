@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/elder_cloak.svg" id="1_ko4x1"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_fudp4"]
+
+[resource]
+script = ExtResource("2_fudp4")
+id = &"elder_cloak"
+display_name = "Capa do Lobo Ancião"
+description = "Capa negra da pelagem do Lobo Ancião. A mais quente do reino; os lobos sentem o cheiro do líder e hesitam."
+icon = ExtResource("1_ko4x1")
+category = 4
+weight = 2.6
+max_durability = 450.0
+price = 440
+armor = 0.08
+equip_slot = 7
+warmth = 0.95
+world_size = Vector3(0.55, 0.07, 0.42)
+world_color = Color(0.12, 0.12, 0.13, 1)

@@ -105,6 +105,11 @@ func _init(gen: WorldGen) -> void:
 	mats["laundry_a"] = _plain(Color(0.88, 0.85, 0.78), 0.95, 0.0, true)
 	mats["glass_in"] = _plain(Color(0.12, 0.16, 0.22), 0.12, 0.3)
 	# neve (Alvaneve): neve nos telhados, rua de neve pisada, gelo, peles, boneco de neve
+	# masmorras: pedra escura de blocos, piso gasto, arenito de Aurenos, ouro e bronze
+	mats["dg_stone"] = wg.surface_mat("dg_stone", "rock", 1.6, 0.92, Color(0.5, 0.48, 0.46))
+	mats["dg_floor"] = wg.surface_mat("dg_floor", "rock", 1.0, 0.88, Color(0.46, 0.44, 0.42))
+	mats["sandstone"] = wg.surface_mat("sandstone", "rock", 2.0, 0.9, Color(1.08, 0.9, 0.64))
+	mats["gold"] = _plain(Color(0.85, 0.65, 0.25), 0.3, 1.0)
 	mats["snow_cap"] = wg.surface_mat("snow_cap", "snow", 2.5, 0.62, Color(1.03, 1.05, 1.1))
 	mats["snow_path"] = wg.surface_mat("snow_path", "snow", 1.6, 0.8, Color(0.8, 0.8, 0.82))
 	var ice := _plain(Color(0.74, 0.86, 0.95), 0.06, 0.05)
@@ -991,6 +996,9 @@ func build_all(root: Node3D, caves_root: Node3D) -> void:
 	_hidden_chests(root)
 	for k in wg.caves.size():
 		_cave(root, caves_root, k)
+	# masmorras e ruínas antigas (interiores lá embaixo, entradas aqui em cima)
+	var dg = load("res://tools/dungeon_gen.gd").new(self)
+	dg.build_all(root, caves_root)
 	print("  lugares: %d casas, %d baús, %d pontes, %d cavernas" % [house_count, chest_count, bridges.size(), wg.caves.size()])
 
 
@@ -1217,7 +1225,12 @@ func _village(parent: Node3D, i: int) -> void:
 		var a := k * TAU / 6.0
 		social.append(Vector3(cos(a), 0, sin(a)) * (pr - 3.0))
 	spots["social"] = social
-	s.set("residents", _residents(s, shops, spots, hamlet, false))
+	var vres := _residents(s, shops, spots, hamlet, false)
+	# milícia da vila: guardas fazendo ronda pelas ruas (a lei também vale fora da cidade)
+	for k in (1 if hamlet else 2):
+		if not pts.is_empty():
+			vres.append({"pos": pts[rng.randi() % pts.size()], "role": 2, "tint": Color.WHITE, "yaw": 0.0})
+	s.set("residents", vres)
 	_store_spots(s, spots)
 	s.set("street_points", pts)
 	_snowy = false

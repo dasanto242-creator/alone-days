@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/boar_meat.svg" id="1_sxyup"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_4anoh"]
+
+[resource]
+script = ExtResource("2_4anoh")
+id = &"boar_meat"
+display_name = "Carne de javali"
+description = "Carne crua, gorda e escura. Crua alimenta pouco; assada na fogueira vira um banquete."
+icon = ExtResource("1_sxyup")
+category = 0
+weight = 0.9
+max_stack = 6
+price = 5
+use_verb = "Comer crua"
+restore_food = 14.0
+world_size = Vector3(0.2, 0.09, 0.15)
+world_color = Color(0.5, 0.16, 0.14, 1)

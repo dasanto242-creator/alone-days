@@ -419,6 +419,10 @@ func _run_stage2() -> void:
 	await _run_round6()
 	await _run_snow()
 	await _run_hero()
+	await _run_reputation()
+	await _run_hunting()
+	await _run_camp()
+	await _run_dungeons()
 
 	# --- Morte
 	stats.apply_damage(500.0)
@@ -558,7 +562,8 @@ func _run_snow() -> void:
 		_check("Dentro de construção aquecida não sai bafo; lá fora volta", off_inside and br.active)
 		var pm := (br.get_child(0) as MeshInstance3D).mesh.surface_get_material(0) as StandardMaterial3D
 		var biggest := 0.0
-		for i in 40:
+		var tb := Time.get_ticks_msec()
+		while Time.get_ticks_msec() - tb < 6000:   # pega pelo menos duas respirações
 			await _frames(2)
 			for c in br.get_children():
 				if (c as MeshInstance3D).visible:
@@ -606,6 +611,461 @@ func _run_hero() -> void:
 	var body := anim.find_child("Body", true, false) as MeshInstance3D
 	_check("Corpo do protagonista com a malha inteira (%d triângulos no rosto/mãos/braços)" % (body.mesh.get_faces().size() / 3),
 		body.mesh.get_faces().size() / 3 > 12000)
+
+
+# ================================================================ REPUTAÇÃO E CRIMES
+
+func _run_reputation() -> void:
+	print("\n-- Reputação por região, crimes com testemunhas, guardas, multa e cadeia --")
+	Reputation.reset()
+	var wt := WorldTime.instance
+	wt.hour = 11.0
+	wt.set_weather(WorldTime.W.CLEAR, true)
+	if _player.is_resting():
+		_player.call("_end_rest")
+	ChoicePanel.close()
+	var town := get_tree().root.find_child("ViladoMoinho", true, false) as Node3D
+	_check("Vila do Moinho existe", town != null)
+	if town == null:
+		return
+	var tname := String(town.get("place_name"))
+	_check("Região de um ponto da vila = a vila (%s)" % Reputation.region_at(town.global_position),
+		Reputation.region_at(town.global_position) == tname)
+	# feitos constroem título; desconto na loja
+	var shop: Shop = null
+	for sh in get_tree().get_nodes_in_group("shops"):
+		if String(sh.get("town")) == tname and String(sh.get("kind")) == "food":
+			shop = sh
+	var base_price := shop.buy_price(&"bread") if shop else 0
+	for i in 5:
+		Reputation.contract_done(tname)
+	Reputation.deed("defesas", town.global_position, 3)
+	_check("Contratos e defesas: título na vila (%s) e Herói/Protetor entre os títulos %s" % [Reputation.title_in(tname), str(Reputation.titles())],
+		Reputation.title_in(tname) in ["Herói", "Protetor de vilarejos"] and "Protetor de vilarejos" in Reputation.titles())
+	_check("Boa fama dá desconto (pão %d → %d moedas)" % [base_price, shop.buy_price(&"bread") if shop else 0],
+		shop != null and shop.buy_price(&"bread") <= base_price and Reputation.price_factor(tname) < 1.0)
+	var other := "Pedra Funda"
+	_check("Notícia viaja: outra vila da Coroa ouviu falar (honra %.0f, menor que %.0f)" % [Reputation.honor(other), Reputation.honor(tname)],
+		Reputation.honor(other) > 0.0 and Reputation.honor(other) < Reputation.honor(tname))
+	# furto na banca, com o vendedor olhando
+	_teleport(shop.global_position + Vector3(0, 1.0, 6.0), 0.0)
+	await get_tree().create_timer(1.5).timeout
+	town.call("spawn_residents")
+	Spawner.flush()
+	await get_tree().create_timer(3.0).timeout
+	var keeper: Node3D = shop._keeper() as Node3D if shop else null
+	_check("Banca com vendedor", keeper != null)
+	if shop == null or keeper == null:
+		return
+	_teleport(shop.global_position + (keeper.global_position - shop.global_position).normalized() * -1.6 + Vector3.UP * 0.3, 0.0)
+	await _frames(10)
+	var coins0 := _player.inventory.count_of(&"coin")
+	_player.inventory.add_item(&"coin", 500)
+	shop.interact_alt(_player)
+	await get_tree().create_timer(1.0).timeout
+	var stolen_n := 0
+	for k in Reputation.stolen:
+		stolen_n += int(Reputation.stolen[k])
+	_check("Furto visto: recompensa em %s (%d moedas) e o item roubado anotado (%d)" % [tname, Reputation.bounty(tname), stolen_n],
+		Reputation.bounty(tname) >= 40 and stolen_n > 0)
+	_check("Criminoso na vila, mas herói nas outras (%s / %s)" % [Reputation.title_in(tname), Reputation.title_in(other)],
+		Reputation.title_in(tname) == "Criminoso" and Reputation.title_in(other) != "Criminoso")
+	# um guarda reconhece e dá voz de prisão
+	var guard: Villager = null
+	var gd := INF
+	for g in get_tree().get_nodes_in_group("guards"):
+		var d := (g as Node3D).global_position.distance_to(town.global_position)
+		if g is Villager and d < gd and not (g as Villager).is_dead():
+			gd = d
+			guard = g
+	_check("A vila tem guardas", guard != null)
+	if guard == null:
+		return
+	_teleport(guard.global_position + Vector3(0, 0.3, 4.0), 0.0)
+	var panel := false
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 15000:
+		await _frames(3)
+		if ChoicePanel.is_showing() and String(ChoicePanel.current_options()[0].text).begins_with("Pagar a multa"):
+			panel = true
+			break
+	_check("Guarda reconhece o procurado, vem até ele e dá voz de prisão", panel)
+	var item_id: StringName = Reputation.stolen.keys()[0] if not Reputation.stolen.is_empty() else &""
+	var had := _player.inventory.count_of(item_id)
+	ChoicePanel.pick("Pagar a multa")
+	await _frames(5)
+	_check("Pagou a multa: recompensa zerada e o roubado devolvido (%d → %d)" % [had, _player.inventory.count_of(item_id)],
+		Reputation.bounty(tname) == 0 and _player.inventory.count_of(item_id) < had)
+	# de noite, agachado e de longe ninguém reconhece o rosto
+	wt.hour = 23.5
+	# um canto da vila onde ninguém está a menos de 10 m (mas alguém ainda pode ver de longe)
+	var spot := guard.global_position + Vector3(0, 0, 12.0)
+	for ang in range(0, 360, 30):
+		var c := guard.global_position + Vector3(12.0, 0, 0).rotated(Vector3.UP, deg_to_rad(ang))
+		var near := INF
+		for v in get_tree().get_nodes_in_group("villagers"):
+			near = minf(near, (v as Node3D).global_position.distance_to(c))
+		if near > 10.0 and near < 24.0:
+			spot = c
+			break
+	_teleport(_on_ground(spot.x, spot.z), 0.0)
+	await _frames(3)
+	_player.call("_set_crouching", true)
+	var r := Reputation.commit_crime("furto", _player.global_position, null)
+	_check("De noite e agachado: viram mas não reconheceram (%s), sem recompensa" % r,
+		r in ["sem_rosto", ""] and Reputation.bounty(tname) == 0)
+	_player.call("_set_crouching", false)
+	wt.hour = 11.0
+	# cadeia: o tempo passa e a recompensa some
+	Reputation._register("agressao", tname)
+	var day0 := wt.day
+	Reputation.go_to_jail(tname, _player)
+	await get_tree().create_timer(3.5).timeout
+	_check("Cadeia: dias passam (%d → %d), dívida paga" % [day0, wt.day], wt.day > day0 and Reputation.bounty(tname) == 0)
+	# fama de assassino: o povo foge, a loja não vende
+	Reputation.add_honor(tname, -200.0, 0.0)
+	_check("Fama terrível: lojas recusam (%s) e o povo tem medo" % str(Reputation.will_trade(tname)),
+		not Reputation.will_trade(tname) and Reputation.feared_in(tname) and shop.buy(_player, &"bread") != "")
+	var near: Villager = null
+	for v in get_tree().get_nodes_in_group("villagers"):
+		if v is Villager and (v as Villager).role == Villager.Role.WANDER and (v as Node3D).global_position.distance_to(town.global_position) < 80.0:
+			near = v
+			break
+	if near:
+		_teleport(near.global_position + Vector3(2.0, 0.3, 0.0), 0.0)
+		var fled := false
+		t0 = Time.get_ticks_msec()
+		while Time.get_ticks_msec() - t0 < 5000:
+			await _frames(4)
+			if float(near.get("_flee_t")) > 0.0:
+				fled = true
+				break
+		_check("Morador foge de quem tem fama de assassino", fled)
+	_player.inventory.consume(&"coin", maxi(0, _player.inventory.count_of(&"coin") - coins0))
+	Reputation.reset()
+
+
+# ================================================================ CAÇA
+
+func _prep_player() -> void:
+	# bolsa vazia (os testes anteriores enchem a mochila até o limite de peso)
+	_player.inventory.stacks.clear()
+	_player.inventory.changed.emit()
+	if _player.is_resting():
+		_player.call("_end_rest")
+	ChoicePanel.close()
+	_player.set("_busy", 0.0)
+	_player.animator().set_pose(&"")
+	_player.stats.health = 100.0
+	(_player.get_node("Weapons") as WeaponHandler).set_wielded(-1, false)
+
+
+func _run_hunting() -> void:
+	print("\n-- Caça: javalis e filhotes, rastros, laço, esfolar, lendários, encomendas --")
+	_prep_player()
+	if _player.inventory.equipped(ItemData.Slot.BACK) == null:
+		_player.inventory.add_item(&"backpack", 1)
+		_player.inventory.equip(_player.inventory.index_of(&"backpack"))
+	var wl := get_tree().root.find_child("Wildlife", true, false) as Wildlife
+	wl.process_mode = Node.PROCESS_MODE_INHERIT
+	var wt := WorldTime.instance
+	wt.hour = 10.0
+	wt.set_weather(WorldTime.W.CLEAR, true)
+	_teleport(_on_ground(-150.0, 120.0), 0.0)
+	await get_tree().create_timer(0.8).timeout
+	_check("Rastros: desenho das marcas criado", Tracks.instance != null)
+	var sounder := wl.spawn_boars_at(_player.global_position + Vector3(0, 0, -40), 2, 2)
+	var youngs := sounder.filter(func(a: Animal) -> bool: return a.young)
+	_check("Vara de javalis com leitões que seguem a mãe (%d adultos, %d leitões)" % [sounder.size() - youngs.size(), youngs.size()],
+		youngs.size() == 2 and (youngs[0] as Animal).mother != null and (youngs[0] as Animal).species == "boar")
+	# chegar perto demais da vara com leitões: a mãe investe
+	_teleport(_player.global_position + Vector3(0, 0, -34), 0.0)
+	var charged := false
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 5000:
+		await _frames(3)
+		for a in sounder:
+			if is_instance_valid(a) and (a as Animal).state == Animal.S.CHARGE:
+				charged = true
+		if charged:
+			break
+	_check("Javali com leitões investe contra quem chega perto", charged)
+	# rastros: os bichos fugindo deixam pegadas
+	await get_tree().create_timer(2.0).timeout
+	var near_tracks := Tracks.instance.count_near(_player.global_position, 80.0)
+	_check("Pegadas no chão por onde os bichos passaram (%d marcas)" % near_tracks, near_tracks > 3)
+	# examinar uma pegada
+	var mark := Vector3.INF
+	for k in Tracks.KINDS:
+		for q in Tracks.instance._pos[k]:
+			mark = q
+			break
+		if mark != Vector3.INF:
+			break
+	_teleport(mark + Vector3(0.4, 0.3, 0.0), 0.0)
+	await get_tree().create_timer(0.6).timeout
+	var spot := Tracks.instance.get_node("TrackSpot") as Area3D
+	_check("Ponto \"Examinar rastro\" na pegada mais perto", spot.collision_layer == 4)
+	var heard: Array = [""]
+	var cb := func(t: String) -> void:
+		heard[0] = t
+	Events.notify.connect(cb)
+	spot.interact(_player)
+	await get_tree().create_timer(2.5).timeout
+	Events.notify.disconnect(cb)
+	var said: String = heard[0]
+	_check("Examinar o rastro diz o bicho, quando passou e para onde foi (\"%s\")" % said.left(70),
+		said.begins_with("Pegadas") or said.begins_with("Sangue") or said.begins_with("Tufo"))
+	# sangue: bicho ferido com flecha de caça deixa trilha
+	var deer := wl.spawn_deer_at(_player.global_position + Vector3(20, 0, 0), 1)
+	await _frames(5)
+	var dd := deer[0] as Animal
+	dd.apply_damage(15.0, _player, dd.global_position)
+	dd.bleed(25.0)
+	await get_tree().create_timer(3.0).timeout
+	_check("Cervo ferido (flecha de caça) foge sangrando e deixa sangue no rastro",
+		Tracks.instance.count_near(dd.global_position, 80.0, "blood") > 0)
+	# laço com isca
+	_prep_player()
+	_teleport(_on_ground(-150.0, 160.0), 0.0)
+	_player.inventory.add_item(&"snare", 1)
+	_player.inventory.add_item(&"venison", 1)
+	_player.use_item(_player.inventory.index_of(&"snare"))
+	await get_tree().create_timer(3.6).timeout
+	var trap: SnareTrap = null
+	for t in get_tree().get_nodes_in_group("snares"):
+		trap = t
+	_check("Armar o laço: ajoelha, bate a estaca e arma (laço no chão)", trap != null and trap.get("_armed"))
+	if trap:
+		trap.interact(_player)
+		_check("Isca de carne no laço", trap.baited)
+		var catch := wl.spawn_deer_at(trap.global_position + Vector3(0, 0, 0.3), 1)
+		(catch[0] as Node3D).global_position = trap.global_position + Vector3(0, 0.5, 0.3)
+		await get_tree().create_timer(1.0).timeout
+		_check("Cervo pisou no laço e ficou preso", (catch[0] as Animal).state == Animal.S.TRAPPED)
+	# esfolar javali: carne, couro, presas, ossos
+	var boar := sounder[0] as Animal
+	if is_instance_valid(boar):
+		boar.apply_damage(999.0, _player, boar.global_position)
+		var tusks := _player.inventory.count_of(&"tusks")
+		_teleport(boar.global_position + Vector3(1.0, 0.3, 0), 0.0)
+		boar.interact(_player)
+		_check("Esfolar: de joelhos, trabalhando (pose %s)" % _player.animator().current_pose(), _player.animator().current_pose() == &"kneel_work")
+		await get_tree().create_timer(3.2).timeout
+		_check("Javali esfolado dá carne, couro, presas e ossos", _player.inventory.count_of(&"tusks") > tusks
+			and _player.inventory.count_of(&"boar_meat") > 0 and _player.inventory.count_of(&"bones") > 0)
+	# lendário
+	var leg := wl.spawn_legend_at("iron_tusk", _player.global_position + Vector3(30, 0, 0))
+	await _frames(5)
+	_check("Lendário com nome, tamanho e vida próprios (%s, %.0f de vida)" % [leg.display_name(), leg.health],
+		leg.display_name() == "Presa-de-Ferro" and leg.health > 300.0 and (leg.get_node("Visual") as Node3D).scale.x > 1.4)
+	leg.apply_damage(9999.0, _player, leg.global_position)
+	_check("Abater o lendário: conta como feito e ele não volta mais", Hunting.killed.has("iron_tusk") and Reputation.deed_count("lendarios") >= 1)
+	var loot := Hunting.loot_for(leg)
+	_check("Troféu único do lendário (Presa de Ferro)", loot.any(func(e: Array) -> bool: return e[0] == &"iron_tusk"))
+	# encomenda no alfaiate: capa de pele de lobo
+	_player.inventory.add_item(&"wolf_pelt", 3)
+	_player.inventory.add_item(&"leather", 1)
+	_player.inventory.add_item(&"coin", 20)
+	var rec: Dictionary = Crafting.for_station("tailor").filter(func(r: Dictionary) -> bool: return r.id == &"fur_cloak")[0]
+	Crafting.make(_player, rec)
+	await get_tree().create_timer(3.4).timeout
+	_check("Alfaiate faz a capa de pele de lobo com as peles da caça", _player.inventory.count_of(&"fur_cloak") == 1)
+	# flecha de caça escolhida no arco
+	var wh := _player.get_node("Weapons") as WeaponHandler
+	_player.inventory.add_item(&"arrow_broad", 5)
+	wh.choose_arrows(&"arrow_broad")
+	_check("Escolher flechas de caça para o arco", wh.arrow_id() == &"arrow_broad")
+	wh.choose_arrows(&"arrow")
+	Hunting.killed.erase("iron_tusk")
+	for a in get_tree().get_nodes_in_group("animals"):
+		a.queue_free()
+	for t in get_tree().get_nodes_in_group("snares"):
+		t.queue_free()
+	wl.process_mode = Node.PROCESS_MODE_DISABLED
+	_prep_player()
+
+
+# ================================================================ ACAMPAMENTO
+
+func _run_camp() -> void:
+	print("\n-- Acampamento: montar, fogueira, cozinhar, sentar, noite, desmontar --")
+	_prep_player()
+	var wt := WorldTime.instance
+	wt.hour = 15.0
+	_teleport(_on_ground(-60.0, -90.0), 0.0)
+	await get_tree().create_timer(0.5).timeout
+	if _player.inventory.equipped(ItemData.Slot.BACK) == null:
+		_player.inventory.add_item(&"backpack", 1)
+		_player.inventory.equip(_player.inventory.index_of(&"backpack"))
+	_player.inventory.add_item(&"camp_kit", 1)
+	_player.inventory.add_item(&"firewood", 3)
+	var ok := false
+	for yaw in [0.0, 1.6, 3.1, 4.7]:
+		_player.rotation.y = yaw
+		await _frames(2)
+		if _player.use_item(_player.inventory.index_of(&"camp_kit")):
+			ok = true
+			break
+	_check("Usar o kit: começa a montar (lugar plano e livre)", ok and TravelCamp.current != null)
+	if not ok:
+		return
+	var camp := TravelCamp.current
+	await get_tree().create_timer(4.0).timeout
+	_check("Montagem por etapas: ajoelhado batendo estacas, barraca ainda não pronta (%s)" % _player.animator().current_pose(),
+		_player.animator().current_pose() == &"hammer_stake" and not camp.is_ready())
+	await get_tree().create_timer(11.5).timeout
+	_check("Acampamento pronto: barraca, catre, trempe, tocos e fogueira acesa", camp.is_ready() and camp.fire_lit() and camp.cot() != null)
+	# cozinhar lombo no espeto
+	_player.set("_busy", 0.0)
+	_player.inventory.add_item(&"venison", 1)
+	camp.show_cook_menu(_player)
+	ChoicePanel.pick("Lombo de cervo")
+	await get_tree().create_timer(10.5).timeout
+	_check("Carne no espeto girando sobre o fogo vira lombo assado", _player.inventory.count_of(&"roast_venison") >= 1)
+	_player.use_item(_player.inventory.index_of(&"roast_venison"))
+	_check("Comer o assado dá bônus (bem alimentado)", _player.stats.has_buff("farto"))
+	await get_tree().create_timer(2.5).timeout
+	# sentar perto do fogo
+	_player.set("_busy", 0.0)
+	camp.sit(_player, 0)
+	await _frames(5)
+	_check("Sentar perto do fogo (pose sentado no chão, ações na tela)", _player.animator().current_pose() == &"sit_ground"
+		and ChoicePanel.is_showing() and String(ChoicePanel.current_options()[0].text).begins_with("Aquecer"))
+	ChoicePanel.pick("Aquecer")
+	await get_tree().create_timer(0.5).timeout
+	_check("Aquecer as mãos no fogo deixa aquecido", _player.stats.has_buff("aquecido"))
+	await get_tree().create_timer(2.5).timeout
+	camp.stand(_player)
+	# noite: viajante pede abrigo
+	var n0 := get_tree().get_nodes_in_group("villagers").size()
+	camp.start_event("traveler")
+	await _frames(3)
+	_check("Noite no acampamento: viajante chega pedindo abrigo", get_tree().get_nodes_in_group("villagers").size() > n0)
+	_check("Kit de companheiros: lugares livres no fogo para quem vier junto", camp.companion_spots().size() >= 2)
+	# desmontar
+	_player.set("_busy", 0.0)
+	camp.pack_up(_player)
+	await get_tree().create_timer(7.5).timeout
+	_check("Desmontar: tudo some e o kit volta para a bolsa", not is_instance_valid(camp) and _player.inventory.count_of(&"camp_kit") == 1)
+	for v in get_tree().get_nodes_in_group("villagers"):
+		if v.has_meta("traveler"):
+			v.queue_free()
+	_prep_player()
+
+
+# ================================================================ MASMORRAS
+
+func _run_dungeons() -> void:
+	print("\n-- Masmorras: entradas, armadilha, chave, alavanca secreta, enigma, chefe, relíquia --")
+	_prep_player()
+	var ents := Dungeons.entrances(get_tree())
+	_check("Cinco masmorras com entrada no mundo (%d)" % ents.size(), ents.size() == 5)
+	var hidden := 0
+	for e in ents:
+		if bool(e.get("hidden_on_map")):
+			hidden += 1
+	_check("Duas sem marca no mapa (%d)" % hidden, hidden == 2)
+	var cat: CaveDoor = null
+	for e in ents:
+		if String(e.get_meta("dungeon", "")) == "Catacumbas da Capela":
+			cat = e
+	_check("Entrada das catacumbas: \"%s\"" % (cat.get_interaction_prompt() if cat else "?"), cat != null and cat.get_interaction_prompt() == "Descer às catacumbas")
+	if cat == null:
+		return
+	_teleport(cat.global_position + Vector3(0, 0.3, 1.5), 0.0)
+	await _frames(3)
+	cat.interact(_player)
+	await get_tree().create_timer(1.0).timeout
+	var caves := get_tree().get_first_node_in_group("cave_system") as CaveSystem
+	var dg := caves.find_child("Dungeon0", false, false) as Node3D
+	_check("Desceu: modo caverna, só a masmorra aparece", caves.in_cave and dg != null and dg.visible
+		and not (caves.find_child("Interior0", false, false) as Node3D).visible)
+	_check("Chão debaixo dos pés lá embaixo", _player.is_on_floor() or _player.global_position.y < -200.0)
+	# armadilha: examinar, desarmar
+	var trap := dg.find_child("Trap", true, false) as PressureTrap
+	_check("Corredor com placa de pressão", trap != null)
+	if trap:
+		_teleport(trap.global_position + Vector3(0, 0.3, 0), 0.0)
+		_player.stats.health = 100.0
+		await get_tree().create_timer(1.0).timeout
+		_check("Pisou na placa: dardos (vida %.0f)" % _player.stats.health, _player.stats.health < 100.0)
+		var info := trap.get_node("Info")
+		_player.set("_busy", 0.0)
+		info.interact(_player)
+		await get_tree().create_timer(2.0).timeout
+		_check("Examinar o chão revela a placa", trap.revealed)
+		_player.set("_busy", 0.0)
+		info.interact(_player)
+		await get_tree().create_timer(4.4).timeout
+		_check("Desarmar a armadilha", not trap.armed)
+	# porta trancada (chave na cripta)
+	var locked: DungeonDoor = null
+	for d in dg.find_children("Door_*", "StaticBody3D", false, false):
+		if (d as DungeonDoor).lock == "key":
+			locked = d
+	_check("Porta com fechadura antiga", locked != null)
+	if locked:
+		locked.interact(_player)
+		_check("Sem a chave não abre", not locked.opened)
+		_player.inventory.add_item(&"old_key", 1)
+		locked.interact(_player)
+		_check("Com a chave antiga, abre", locked.opened)
+	# alavanca escondida e sala secreta
+	var lever: DungeonLever = null
+	for l in dg.find_children("Lever", "StaticBody3D", true, false):
+		if (l as DungeonLever).hidden:
+			lever = l
+	_check("Alavanca escondida atrás de uma pedra solta", lever != null)
+	if lever:
+		_player.set("_busy", 0.0)
+		lever.interact(_player)
+		_check("Examinar a parede acha a alavanca", not lever.hidden)
+		await get_tree().create_timer(1.0).timeout
+		_player.set("_busy", 0.0)
+		lever.interact(_player)
+		await get_tree().create_timer(2.0).timeout
+		var secret := lever.get_node(lever.targets[0]) as DungeonDoor
+		_check("Puxar a alavanca abre a passagem secreta", secret.opened and _player.animator().current_use() in [&"pull_lever", &""])
+	# chefe: entrar na cripta acorda o abade e fecha a grade
+	var room := dg.find_child("RoomB", false, false) as DungeonRoom
+	_check("Cripta do chefe", room != null)
+	if room:
+		_teleport(room.global_position + Vector3(0, 0.4, 3.0), 0.0)
+		await get_tree().create_timer(1.2).timeout
+		var boss: Node3D = null
+		for b in get_tree().get_nodes_in_group("bandits"):
+			if b.has_node("BossBrain"):
+				boss = b
+		_check("O Abade Sem Descanso acorda (chefe com ataques próprios)", boss != null and boss.has_meta("boss"))
+		var gate := room.get_node(room.gate) as DungeonDoor
+		_check("A grade fecha atrás do jogador", gate != null and not gate.opened)
+		if boss:
+			boss.call("_die")
+			await get_tree().create_timer(2.5).timeout
+			_check("Chefe caiu: a grade abre, o relicário destrava", gate.opened and String(room.get_node(room.reward).get("key_item")) == "")
+			var chest := room.get_node(room.reward) as LootChest
+			chest.call("fill")
+			_check("Relicário com o Selo dos Monges", (chest.get("inventory") as Inventory).count_of(&"relic_seal") == 1)
+	# enigma do túmulo (pilares)
+	var tomb := caves.find_child("Dungeon1", false, false) as Node3D
+	var pillars: Array = tomb.find_children("Pillar*", "StaticBody3D", true, false)
+	_check("Enigma: três pilares de símbolos no túmulo do rei", pillars.size() == 3)
+	var pdoor: DungeonDoor = null
+	for d in tomb.find_children("Door_*", "StaticBody3D", false, false):
+		if (d as DungeonDoor).lock == "puzzle":
+			pdoor = d
+	for p in pillars:
+		while (p as SymbolPillar).face != (p as SymbolPillar).want:
+			(p as SymbolPillar).face = ((p as SymbolPillar).face + 1) % 4
+	(pillars[0] as SymbolPillar).call("_check")
+	_check("Símbolos na ordem da inscrição abrem a porta", pdoor != null and pdoor.opened)
+	# sair
+	var exit := dg.find_child("Exit", false, false) as CaveDoor
+	exit.interact(_player)
+	await get_tree().create_timer(0.8).timeout
+	_check("Subir de volta para a superfície", not caves.in_cave and _player.global_position.y > -50.0)
+	_prep_player()
 
 
 func _run_round6() -> void:
@@ -1698,7 +2158,9 @@ func _run_living_world() -> void:
 			(a as Animal).apply_damage(999.0, _player, (a as Node3D).global_position)
 	await _frames(3)
 	var pelts := _player.inventory.count_of(&"wolf_pelt")
+	_player.set("_busy", 0.0)
 	wolf.interact(_player)
+	await get_tree().create_timer(3.0).timeout
 	_check("Lobo morto: esfolar dá pele", wolf.is_dead() and _player.inventory.count_of(&"wolf_pelt") == pelts + 1)
 	_player.stats.health = 100.0
 	wt.hour = 10.0
@@ -1946,7 +2408,7 @@ func _run_places() -> void:
 	_teleport(chest.global_position + chest.global_transform.basis.z * 1.3 + Vector3.UP * 0.2, 0.0)
 	await _frames(5)
 	chest.interact(_player)
-	await _frames(3)
+	await get_tree().create_timer(1.3).timeout
 	var cont := _hud.find_child("ContainerScreen", true, false) as ContainerScreen
 	_check("Baú abre com saque sorteado (%d pilhas)" % chest.inventory.stacks.size(), cont.visible and chest.inventory.stacks.size() >= 2)
 	cont.close()

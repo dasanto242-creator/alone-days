@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/roast_boar.svg" id="1_bgdqc"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_yqqxj"]
+
+[resource]
+script = ExtResource("2_yqqxj")
+id = &"roast_boar"
+display_name = "Pernil de javali assado"
+description = "Gordo, tostado por fora e suculento. Ninguém sente fome depois dele."
+icon = ExtResource("1_bgdqc")
+category = 0
+weight = 0.8
+max_stack = 4
+price = 12
+use_verb = "Comer"
+restore_health = 10.0
+restore_food = 68.0
+buff = "farto"
+buff_time = 1200.0
+world_size = Vector3(0.24, 0.1, 0.16)
+world_color = Color(0.5, 0.28, 0.12, 1)

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/fangs.svg" id="1_olx3b"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_60d37"]
+
+[resource]
+script = ExtResource("2_60d37")
+id = &"fangs"
+display_name = "Presas de lobo"
+description = "Dentes de lobo. Os caçadores pagam por elas como prova da caçada."
+icon = ExtResource("1_olx3b")
+max_stack = 20
+price = 12
+world_size = Vector3(0.06, 0.02, 0.02)
+world_color = Color(0.92, 0.9, 0.84, 1)

@@ -12,13 +12,14 @@ const KINDS := {
 }
 const STOCKS := {
 	"food": [["bread", 1], ["can_beans", 1], ["cereal_bar", 1], ["soda_can", 1], ["cheese", 1], ["meat_pie", 1],
-		["water_bottle", 1], ["bandage", 1]],
-	"clothes": [["jacket", 1], ["cloak", 1], ["leather_armor", 1], ["chainmail", 1], ["backpack", 1]],
+		["water_bottle", 1], ["bandage", 1], ["herbs", 2]],
+	"clothes": [["jacket", 1], ["cloak", 1], ["leather_armor", 1], ["chainmail", 1], ["backpack", 1], ["camp_kit", 1],
+		["leather", 1]],
 	"weapons": [["sword", 1], ["steel_sword", 1], ["axe", 1], ["shield", 1], ["iron_shield", 1], ["bow", 1],
-		["war_bow", 1], ["arrow", 10]],
+		["war_bow", 1], ["arrow", 10], ["arrow_broad", 10], ["arrow_bodkin", 10], ["snare", 1], ["lockpick", 3]],
 	"tavern": [["bread", 1], ["stew", 1], ["mead", 1], ["ale", 1], ["meat_pie", 1], ["can_beans", 1], ["cheese", 1], ["water_bottle", 1]],
 	"general": [["arrow", 10], ["bandage", 1], ["cereal_bar", 1], ["water_bottle", 1], ["leather_armor", 1], ["bow", 1],
-		["mead", 1], ["firewood", 1]],
+		["mead", 1], ["firewood", 1], ["camp_kit", 1], ["snare", 1], ["arrow_broad", 10], ["herbs", 2]],
 }
 ## Itens caros só nas lojas da cidade.
 const CITY_ONLY := [&"chainmail", &"steel_sword", &"war_bow", &"iron_shield"]
@@ -51,7 +52,7 @@ func buy_price(id: StringName, qty := 1) -> int:
 	var d := Items.get_item(id)
 	if d == null:
 		return 0
-	return maxi(1, roundi(d.price * qty * (1.15 if is_city else 1.0)))
+	return maxi(1, roundi(d.price * qty * (1.15 if is_city else 1.0) * Reputation.price_factor(town)))
 
 
 static func sell_price(id: StringName, durability := 100.0) -> int:
@@ -65,6 +66,8 @@ static func sell_price(id: StringName, durability := 100.0) -> int:
 ## Compra: tira as moedas e põe o item na mochila. Retorna uma mensagem de erro ("" = deu certo).
 func buy(player: Node, id: StringName, qty := 1) -> String:
 	var inv: Inventory = player.inventory
+	if not Reputation.will_trade(town):
+		return "O vendedor se recusa a te vender"
 	var cost := buy_price(id, qty)
 	if inv.count_of(&"coin") < cost:
 		return "Moedas insuficientes"
@@ -126,7 +129,61 @@ func is_open() -> bool:
 	return h >= 6.0 and h < 21.0
 
 
+func get_alt_prompt() -> String:
+	return "Roubar" if kind != "tavern" and not stock().is_empty() and _steal_cd <= 0.0 else ""
+
+
+var _steal_cd := 0.0
+
+
+func _process(delta: float) -> void:
+	if _steal_cd > 0.0:
+		_steal_cd -= delta
+
+
+## Furto: pega uma mercadoria da banca. Se alguém vê (o vendedor de frente, quem passa), é crime:
+## gritos, guarda, recompensa. De noite e agachado ninguém reconhece. O roubado é confiscado se
+## o jogador for preso ou pagar a multa.
+func interact_alt(actor: Node) -> void:
+	if _steal_cd > 0.0:
+		return
+	_steal_cd = 4.0
+	var items := stock().filter(func(e: Array) -> bool: return e[0] != &"coin")
+	if items.is_empty():
+		return
+	var pick: Array = items.pick_random()
+	var id: StringName = pick[0]
+	var qty: int = pick[1]
+	var anim = actor.call("animator") if actor.has_method("animator") else null
+	if anim:
+		(anim as SurvivorAnimator).play_use(&"pickup", Items.get_item(id), 0.35)
+	var inv: Inventory = actor.get("inventory")
+	if inv == null or inv.room_for(id) < qty:
+		Events.notify.emit("Não cabe na mochila")
+		return
+	get_tree().create_timer(0.55, false).timeout.connect(func() -> void:
+		if not is_instance_valid(self):
+			return
+		inv.add_item(id, qty, 100.0)
+		Reputation.stolen[id] = int(Reputation.stolen.get(id, 0)) + qty
+		var d := Items.get_item(id)
+		var r := Reputation.commit_crime("furto", (actor as Node3D).global_position, null)
+		if r == "":
+			Events.notify.emit("Pegou sem ninguém ver: %s" % (d.display_name if d else String(id))))
+
+
+## O vendedor desta banca (testemunha principal do furto).
+func _keeper() -> Node:
+	for v in get_tree().get_nodes_in_group("villagers"):
+		if v.get_meta("shop", null) == self:
+			return v
+	return null
+
+
 func interact(_actor: Node) -> void:
+	if not Reputation.will_trade(town):
+		Events.notify.emit("\"Não vendo nada para gente como você. Saia da minha banca.\"")
+		return
 	if not is_open():
 		Events.notify.emit("A banca está fechada (abre às 6h). A taverna fica aberta.")
 		return

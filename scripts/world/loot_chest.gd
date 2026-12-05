@@ -18,6 +18,10 @@ const TABLES := [
 @export var tier := 0
 @export var loot_seed := 1
 @export var chest_name := "Baú"
+## Itens garantidos (relíquias, peças únicas das masmorras): "id" -> quantidade.
+@export var guaranteed := {}
+## Trancado: precisa desta chave (consumida) ou de uma gazua.
+@export var key_item := ""
 
 var inventory := Inventory.new()
 var _filled := false
@@ -49,6 +53,8 @@ func fill() -> void:
 			if pick <= 0:
 				inventory.add_item(StringName(e[0]), rng.randi_range(e[1], e[2]), 100.0)
 				break
+	for id in guaranteed:
+		inventory.add_item(StringName(id), int(guaranteed[id]), 100.0)
 	# baús de caverna e ruína sempre têm um pouco de comida comum também
 	if tier >= 1:
 		var common: Array = TABLES[0][rng.randi() % 5]
@@ -64,6 +70,32 @@ func get_interaction_name() -> String:
 
 
 func interact(actor: Node) -> void:
+	var inv: Inventory = actor.get("inventory")
+	if key_item != "" and inv:
+		if inv.count_of(StringName(key_item)) > 0:
+			inv.consume(StringName(key_item), 1)
+			key_item = ""
+			Events.notify.emit("A chave gira com um estalo.")
+		elif inv.count_of(&"lockpick") > 0:
+			inv.consume(&"lockpick", 1)
+			if randf() < 0.45:
+				Events.notify.emit("A gazua quebrou na fechadura.")
+				return
+			key_item = ""
+			Events.notify.emit("Com paciência, a fechadura cede.")
+		else:
+			Events.notify.emit("Trancado. Precisa de uma chave (ou gazua).")
+			return
+	# o personagem se abaixa e abre a tampa (a tampa sobe junto com o gesto)
+	if actor is PlayerController and actor.has_method("animator"):
+		var len := (actor as PlayerController).animator().play_use(&"trunk_open")
+		(actor as PlayerController).set("_busy", maxf(len * 0.6, 0.6))
+		get_tree().create_timer(maxf(len * 0.45, 0.4), false).timeout.connect(_open_for.bind(actor))
+		return
+	_open_for(actor)
+
+
+func _open_for(actor: Node) -> void:
 	fill()
 	if _lid:
 		create_tween().tween_property(_lid, "rotation_degrees:x", -105.0, 0.35).set_trans(Tween.TRANS_BACK)

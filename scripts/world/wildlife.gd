@@ -1,22 +1,46 @@
 class_name Wildlife
 extends Node3D
 ## Bichos em volta do jogador, nascendo longe (fora da vista) e sumindo quando ele se afasta:
-## manadas de cervos nos campos e matas, matilhas de lobos nas florestas e montanhas (mais de
-## noite), e às vezes o lobo branco raro na neve. Número limitado (celular).
+## manadas de cervos (com filhotes) nos campos e matas, varas de javalis (com leitões) no brejo,
+## nas matas e nas encostas, matilhas de lobos nas florestas e montanhas (mais de noite), e às
+## vezes o lobo branco raro na neve. Número limitado (celular).
+## Lendários: só nos lugares e horas deles (Hunting.LEGEND_SPOTS), um de cada vez, sem marca.
+## Também cria o desenho dos rastros (Tracks) e registra os boatos dos lendários.
 
 const DEER := "res://scenes/characters/deer.tscn"
 const WOLF := "res://scenes/characters/wolf.tscn"
+const BOAR := "res://scenes/characters/boar.tscn"
 const MAX_HERDS := 2
+const MAX_SOUNDERS := 1
 const MAX_PACKS := 1
 
 var _player: Node3D
 var _tick := 2.0
 var _herds: Array = []     # arrays de Animal
 var _packs: Array = []
+var _sounders: Array = []   # varas de javali
+var _legend: Animal
 
 
 func _ready() -> void:
 	add_to_group("wildlife")
+	if Tracks.instance == null or not is_instance_valid(Tracks.instance):
+		var tr := Tracks.new()
+		tr.name = "Tracks"
+		add_child(tr)
+	Hunting.register_rumors()
+	# bichos costumam rondar ruínas: ao achar um lugar antigo, há rastros frescos por perto
+	Events.place_discovered.connect(func(_n: String) -> void:
+		if _player == null or _player.global_position.y < -50.0:
+			return
+		var spot := _player.global_position + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized() * 45.0
+		var q := PhysicsRayQueryParameters3D.create(spot + Vector3.UP * 200.0, spot + Vector3.DOWN * 200.0, 1)
+		var hit := get_world_3d().direct_space_state.intersect_ray(q)
+		if not hit.is_empty() and StillWater.depth_at(spot.x, spot.z) <= 0.0:
+			if randf() < 0.5:
+				spawn_boars_at(hit.position, 2, 1)
+			else:
+				spawn_deer_at(hit.position, 3))
 
 
 func _process(delta: float) -> void:
@@ -38,11 +62,17 @@ func _process_impl(delta: float) -> void:
 		return   # em caverna
 	_cleanup(_herds)
 	_cleanup(_packs)
+	_cleanup(_sounders)
 	var night := WorldTime.instance != null and WorldTime.instance.is_night()
 	if _herds.size() < MAX_HERDS:
-		var spot := _find_spot(["plains", "swamp", "coast"])
+		var spot := _find_spot(["plains", "swamp", "coast", "snow"])
 		if spot != Vector3.INF:
-			_herds.append(_spawn_group(DEER, spot, randi_range(3, 5), false))
+			_herds.append(_spawn_group(DEER, spot, randi_range(3, 5), false, randi_range(0, 2)))
+	if _sounders.size() < MAX_SOUNDERS and randf() < 0.5:
+		var spot := _find_spot(["swamp", "plains", "mountain"], 110.0)
+		if spot != Vector3.INF:
+			_sounders.append(_spawn_group(BOAR, spot, randi_range(2, 3), false, randi_range(0, 3)))
+	_legend_tick()
 	if _packs.size() < (MAX_PACKS + (1 if night else 0)) and randf() < (0.5 if night else 0.25):
 		var spot := _find_spot(["plains", "mountain", "swamp"], 120.0)
 		if spot != Vector3.INF:
@@ -89,14 +119,60 @@ func _find_spot(regions: Array, min_d := 100.0) -> Vector3:
 	return Vector3.INF
 
 
-func _spawn_group(path: String, at: Vector3, n: int, rare: bool) -> Array:
+## Lendário: perto do lugar dele, na hora dele, longe da vista (nasce a 90-140 m). Um por vez.
+func _legend_tick() -> void:
+	if is_instance_valid(_legend):
+		if _legend.global_position.distance_to(_player.global_position) > 320.0 and not _legend.is_dead():
+			_legend.queue_free()
+			_legend = null
+		return
+	var id := Hunting.legend_here(_player.global_position)
+	if id == "" or randf() > 0.35:
+		return
+	var L: Dictionary = Hunting.LEGEND_SPOTS[id]
+	var spot := Vector3.INF
+	for k in 10:
+		var c := _find_spot(["plains", "mountain", "swamp", "snow", "coast"], 90.0)
+		if c != Vector3.INF and Vector2(c.x - L.at.x, c.z - L.at.z).length() < float(L.r):
+			spot = c
+			break
+	if spot == Vector3.INF:
+		return
+	var species: String = Animal.LEGENDS[id].species
+	var scene := Preloader.get_res({"deer": DEER, "wolf": WOLF, "boar": BOAR}[species]) as PackedScene
+	var a := scene.instantiate() as Animal
+	a.legend = id
+	add_child(a)
+	a.global_position = spot + Vector3.UP
+	a.herd = [a]
+	_legend = a
+	# o Lobo Ancião anda com a matilha
+	if id == "elder_wolf":
+		var pack := spawn_wolves_at(spot + Vector3(4, 0, 3), 2)
+		for w in pack:
+			(w as Animal).herd.append(a)
+		a.herd.append_array(pack)
+
+
+func spawn_legend_at(id: String, at: Vector3) -> Animal:
+	var species: String = Animal.LEGENDS[id].species
+	var a := (Preloader.get_res({"deer": DEER, "wolf": WOLF, "boar": BOAR}[species]) as PackedScene).instantiate() as Animal
+	a.legend = id
+	add_child(a)
+	a.global_position = at + Vector3.UP
+	a.herd = [a]
+	_legend = a
+	return a
+
+
+func _spawn_group(path: String, at: Vector3, n: int, rare: bool, youngs := 0) -> Array:
 	Prof.begin(&"wildlife.spawn_group")
-	var r := _spawn_group_x(path, at, n, rare)
+	var r := _spawn_group_x(path, at, n, rare, youngs)
 	Prof.end(&"wildlife.spawn_group")
 	return r
 
 
-func _spawn_group_x(path: String, at: Vector3, n: int, rare: bool) -> Array:
+func _spawn_group_x(path: String, at: Vector3, n: int, rare: bool, youngs := 0) -> Array:
 	var scene := Preloader.get_res(path) as PackedScene
 	var group: Array = []
 	for i in n:
@@ -111,6 +187,15 @@ func _spawn_group_x(path: String, at: Vector3, n: int, rare: bool) -> Array:
 		if rare:
 			(a.get_node("Visual") as Node3D).scale = Vector3.ONE * 1.35
 		group.append(a)
+	# filhotes (cervo/javali): seguem a mãe (o primeiro adulto do grupo)
+	if youngs > 0 and not group.is_empty():
+		for i in youngs:
+			var y := scene.instantiate() as Animal
+			y.young = true
+			add_child(y)
+			y.global_position = at + Vector3(randf_range(-3, 3), 1.0, randf_range(-3, 3))
+			y.mother = group[0]
+			group.append(y)
 	for a in group:
 		(a as Animal).herd = group
 	return group
@@ -119,6 +204,12 @@ func _spawn_group_x(path: String, at: Vector3, n: int, rare: bool) -> Array:
 func spawn_deer_at(at: Vector3, n := 3) -> Array:
 	var g := _spawn_group(DEER, at, n, false)
 	_herds.append(g)
+	return g
+
+
+func spawn_boars_at(at: Vector3, n := 2, youngs := 2) -> Array:
+	var g := _spawn_group(BOAR, at, n, false, youngs)
+	_sounders.append(g)
 	return g
 
 

@@ -1213,6 +1213,172 @@ def sit_ground(rig):
     bake(rig, "sit_ground", t, cyclic=True, step=3, extra=extra)
 
 
+# ================================================================ esfolar e assar
+
+def _knife_dirs(thumb):
+    """Faca na direita: dedos fechados em volta do cabo (apontam para a esquerda), a lâmina sai
+    pelo lado do polegar (o jogo prende a faca no eixo do polegar)."""
+    return (D(0.9, -0.3, -0.2), thumb)
+
+
+def skin_cut(rig):
+    """Ajoelhado ao lado do bicho: a esquerda espalmada firma o couro, a direita passa a faca em
+    cortes longos ao longo da barriga (corte rápido, volta erguida)."""
+    base = kneeling(rig)
+    base.update({"lh": V(0.15, -0.72, 0.17), "lfist": 0.1, "rfist": 0.95, "lean": 46.0, "hp": 26.0})
+    frames = 44
+    t = Keys(base, [(0, {}), (frames, {})])
+
+    def extra(s, f):
+        p = f / frames
+        if p < 0.45:
+            k = smooth(p / 0.45)
+            lift = 0.0
+        else:
+            k = 1.0 - smooth((p - 0.45) / 0.55)
+            lift = math.sin(math.pi * (p - 0.45) / 0.55) * 0.09
+        s["rh"] = V(-0.24 + 0.26 * k, -0.56 - 0.22 * k, 0.21 - 0.07 * k + lift)
+        s["tyaw"] = -7.0 + 12.0 * k
+        s["hy"] = -6.0 + 10.0 * k
+        s["lh"] = V(0.15, -0.72 + 0.015 * math.sin(2 * math.pi * p), 0.17)
+
+    def dirs(s, f):
+        return {"R": _knife_dirs(D(0.1, -1.0, -1.1)), "L": (D(0.0, -1.0, -0.3), D(-0.6, 0.0, 1.0))}
+    bake(rig, "skin_cut", t, cyclic=True, step=2, extra=extra, dirs=dirs)
+
+
+def skin_pull(rig):
+    """Arrancando o couro: agarra a borda solta com as duas mãos, puxa para trás com o peso do
+    corpo (tronco sobe e recua), solta um pouco e pega mais adiante."""
+    base = kneeling(rig)
+    gl, gr = V(0.08, -0.76, 0.15), V(-0.08, -0.76, 0.15)
+    pl, pr = V(0.10, -0.44, 0.42), V(-0.10, -0.44, 0.42)
+    grip = {"lfist": 0.95, "rfist": 0.95}
+    t = Keys(base, [
+        (0, dict(grip, lh=gl, rh=gr, lean=48.0, hp=28.0)),
+        (28, {"lh": pl, "rh": pr, "lean": 24.0, "hp": 10.0, "pel": V(0.0, 0.14, 0.50)}),
+        (38, {"lh": pl + V(0.0, 0.03, 0.02), "rh": pr + V(0.0, 0.03, 0.02)}),
+        (52, {"lh": gl + V(0.02, -0.04, 0.02), "rh": gr + V(-0.02, -0.04, 0.02), "lean": 48.0, "hp": 28.0,
+              "pel": V(0.0, 0.08, 0.48), "lfist": 0.5, "rfist": 0.5}),
+        (60, dict(grip, lh=gl, rh=gr)),
+    ])
+
+    def dirs(s, f):
+        return {"L": (D(0.0, -0.5, -1.0), D(-1, 0, 0.2)), "R": (D(0.0, -0.5, -1.0), D(1, 0, 0.2))}
+    bake(rig, "skin_pull", t, cyclic=True, step=2, dirs=dirs)
+
+
+def carve_meat(rig):
+    """Cortando a carne em pedaços: a esquerda segura a peça, a faca desce rápido e firme, sobe
+    devagar (ritmo de açougueiro)."""
+    base = kneeling(rig)
+    base.update({"lh": V(0.13, -0.66, 0.15), "lfist": 0.55, "rfist": 0.95, "lean": 44.0, "hp": 26.0})
+    frames = 34
+    t = Keys(base, [(0, {}), (frames, {})])
+
+    def extra(s, f):
+        p = f / frames
+        if p < 0.62:
+            k = smooth(p / 0.62)          # sobe
+        elif p < 0.78:
+            k = 1.0 - smooth((p - 0.62) / 0.16)   # desce com força
+        else:
+            k = 0.0
+        s["rh"] = V(-0.07, -0.66 + 0.06 * k, 0.15 + 0.30 * k)
+        s["lean"] = 44.0 - 6.0 * k
+        s["shr"] = 4.0 * k
+
+    def dirs(s, f):
+        return {"R": _knife_dirs(D(0.0, -0.4, -1.0)), "L": (D(0.1, -1.0, -0.8), D(-0.8, 0.0, 0.4))}
+    bake(rig, "carve_meat", t, cyclic=True, step=2, extra=extra, dirs=dirs)
+
+
+ROAST_R = V(-0.04, -0.30, 0.66)
+ROAST_L = V(0.04, -0.52, 0.58)
+
+
+def _roast_base(rig):
+    base = kneeling(rig)
+    base.update({"lean": 20.0, "hp": 22.0, "ppitch": 6.0, "pel": V(0.0, 0.10, 0.50), "lfist": 0.85, "rfist": 0.9})
+    return base
+
+
+def _stick_dirs(a=0.0):
+    """Graveto entre as mãos (da direita, atrás, para a esquerda, à frente): os dedos fecham em
+    volta dele; a torção 'a' gira o espeto."""
+    up_l = D(-math.sin(a), 0.0, math.cos(a))
+    up_r = D(math.sin(a), 0.0, math.cos(a))
+    return {"L": (D(-1.0, -0.2, -0.3), up_l), "R": (D(-1.0, -0.2, -0.3), up_r)}
+
+
+def skewer_meat(rig):
+    """Espetar a carne: segura o graveto na esquerda, pega a peça crua no chão com a direita,
+    enfia na ponta e empurra até o meio; termina segurando o espeto pronto para o fogo."""
+    base = _roast_base(rig)
+    stick_l = V(0.10, -0.40, 0.62)
+    t = Keys(base, [
+        (0, {"lh": None, "rh": None, "lean": 30.0}),
+        (12, {"lh": stick_l, "lfist": 0.9}),
+        (22, {"rh": V(-0.14, -0.64, 0.16), "rfist": 0.6, "lean": 40.0, "hp": 30.0}),
+        (30, {"rfist": 0.85}),
+        (42, {"rh": V(-0.10, -0.50, 0.64), "lean": 22.0, "hp": 20.0}),
+        (58, {"rh": V(0.00, -0.46, 0.63)}),
+        (66, {"rh": V(-0.02, -0.47, 0.63)}),
+        (80, {"lh": ROAST_L, "rh": ROAST_R, "rfist": 0.9}),
+    ])
+
+    def extra(s, f):
+        if 42 <= f <= 66:
+            s["tyaw"] = 4.0 * math.sin((f - 42) * 0.5)
+
+    def dirs(s, f):
+        d = _stick_dirs()
+        if f < 42:
+            d["R"] = (D(0.1, -1.0, -0.8), D(0.8, 0.0, 0.4))
+        return d
+    bake(rig, "skewer_meat", t, step=2, extra=extra, dirs=dirs)
+
+
+def roast_stick(rig):
+    """Agachado na beira do fogo segurando o espeto com a carne sobre as chamas, girando devagar
+    nos dedos; de vez em quando afasta um pouco do calor e olha a carne."""
+    base = _roast_base(rig)
+    base.update({"lh": ROAST_L, "rh": ROAST_R})
+    frames = 120
+    t = Keys(base, [(0, {}), (frames, {})])
+
+    def extra(s, f):
+        p = f / frames
+        back = max(0.0, math.sin(2 * math.pi * p)) ** 4   # recua do calor uma vez por ciclo
+        s["lh"] = ROAST_L + V(0.0, 0.08 * back, 0.05 * back)
+        s["rh"] = ROAST_R + V(0.0, 0.05 * back, 0.02 * back)
+        s["lean"] = 20.0 - 4.0 * back + 1.2 * _breath(f, 60)
+        s["hp"] = 22.0 - 6.0 * back
+
+    def dirs(s, f):
+        return _stick_dirs(0.9 * math.sin(2 * math.pi * f / 40.0))
+    bake(rig, "roast_stick", t, cyclic=True, step=2, extra=extra, dirs=dirs)
+
+
+def spit_turn(rig):
+    """Ajoelhado no tripé do acampamento girando a manivela do espeto (círculos com a direita,
+    esquerda no joelho)."""
+    base = kneeling(rig)
+    base.update({"lean": 22.0, "hp": 18.0, "pel": V(0.0, 0.10, 0.50), "lh": V(0.20, -0.30, 0.32),
+                 "lfist": 0.3, "rfist": 0.9})
+    frames = 48
+    t = Keys(base, [(0, {}), (frames, {})])
+
+    def extra(s, f):
+        a = 2 * math.pi * f / frames
+        s["rh"] = V(-0.10, -0.56 + 0.07 * math.cos(a), 0.52 + 0.07 * math.sin(a))
+        s["tyaw"] = 3.0 * math.sin(a)
+
+    def dirs(s, f):
+        return {"R": (D(0.9, -0.3, 0.0), D(0, -0.3, 1.0))}
+    bake(rig, "spit_turn", t, cyclic=True, step=2, extra=extra, dirs=dirs)
+
+
 def create_all(rig):
     for fn in (sit_down, stand_up, sit_idle, sit_rest, sit_talk, sit_cards, sit_sleep, sit_drink, sit_eat,
                sit_wipe_mouth, lie_down, get_up, lie_idle, waiter_order, place_on_table, wipe_table, sweep,
@@ -1220,5 +1386,5 @@ def create_all(rig):
                idle_rain, idle_hot, wave,
                talk_gesture, cheer, laugh, startle, sad_idle, play_lute, hang_laundry, hold_tray, carry_crate,
                shield_head, kneel_work, kneel_inspect, hammer_stake, pull_lever, examine_object, brush_horse,
-               push_heavy, sit_ground):
+               push_heavy, sit_ground, skin_cut, skin_pull, carve_meat, skewer_meat, roast_stick, spit_turn):
         fn(rig)

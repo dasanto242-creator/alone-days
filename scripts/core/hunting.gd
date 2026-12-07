@@ -86,6 +86,13 @@ static func register_rumors() -> void:
 
 
 ## Toda caça abatida passa por aqui (contratos de caça do quadro de avisos).
+## Bicho esfolado por inteiro (para contratos e reputação de caçador).
+static func on_skinned(a: Animal) -> void:
+	if a.legend != "":
+		Events.notify.emit("Troféu de %s guardado" % a.display_name())
+	Reputation.deed("esfolados")
+
+
 static func on_kill(a: Animal) -> void:
 	var q := Engine.get_main_loop() as SceneTree
 	if q == null:

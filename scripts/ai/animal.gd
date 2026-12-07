@@ -382,7 +382,7 @@ func _marks() -> void:
 	var hurt := health < max_health * 0.8
 	var kind := "giant" if legend != "" else Tracks.kind_for(species)
 	if StillWater.depth_at(p.x, p.z) <= 0.0:
-		tr.add(kind, p, rotation.y, get_instance_id(), what, hurt)
+		tr.add(kind, p, rotation.y + PI, get_instance_id(), what, hurt)
 	if hurt or _bleed > 0.0:
 		tr.add("blood", p + Vector3(randf_range(-0.2, 0.2), 0, randf_range(-0.2, 0.2)), randf() * TAU, get_instance_id(), what, true)
 	if randf() < 0.04:
@@ -392,7 +392,8 @@ func _marks() -> void:
 func _face(dir: Vector3, delta: float, rate: float) -> void:
 	if dir.length_squared() < 0.0001:
 		return
-	rotation.y = lerp_angle(rotation.y, atan2(dir.x, dir.z), 1.0 - exp(-rate * delta))
+	# o modelo (esqueleto do cavalo) olha para -Z: é o -Z que aponta para onde ele vai
+	rotation.y = lerp_angle(rotation.y, atan2(-dir.x, -dir.z), 1.0 - exp(-rate * delta))
 
 
 func _herd_pull() -> Vector3:
@@ -752,11 +753,26 @@ func die(_by: String) -> void:
 	var tw := create_tween()
 	tw.tween_property(_visual, "rotation:z", deg_to_rad(88.0), 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.parallel().tween_property(_visual, "position:y", 0.12 * _visual.scale.y, 0.5)
-	get_tree().create_timer(600.0 if legend != "" else 240.0, false).timeout.connect(queue_free)
+	get_tree().create_timer(600.0 if legend != "" else 240.0, false).timeout.connect(_despawn)
+
+
+## A carcaça some com o tempo, mas não no meio do trabalho de quem está esfolando.
+func _despawn() -> void:
+	var job := get_node_or_null("Skinning") as Skinning
+	if (job and job.is_working()) or _skinned:
+		if not _skinned:
+			get_tree().create_timer(30.0, false).timeout.connect(_despawn)
+		return
+	queue_free()
 
 
 func get_interaction_prompt() -> String:
-	return "Esfolar" if state == S.DEAD and not _skinned else ""
+	if state != S.DEAD or _skinned:
+		return ""
+	var job := get_node_or_null("Skinning") as Skinning
+	if job and job.is_working():
+		return ""
+	return "Continuar esfolando" if job and job.stage != Skinning.St.APPROACH else "Esfolar"
 
 
 func get_interaction_name() -> String:
@@ -765,39 +781,34 @@ func get_interaction_name() -> String:
 	return display_name()
 
 
-## Esfolar: o jogador se ajoelha e trabalha com a faca alguns segundos; sai carne, pele, ossos e
-## troféus conforme o bicho.
+## Esfolar: o jogador se ajoelha do lado da barriga e faz tudo com a faca, etapa por etapa
+## (Skinning): abrir o couro, arrancar, cortar a carne em pedaços e recolher. Quem não é o
+## jogador (testes, NPC) pega os despojos direto.
 func interact(actor: Node) -> void:
 	if state != S.DEAD or _skinned:
 		return
-	_skinned = true
+	if actor is PlayerController and actor.is_inside_tree():
+		var pc := actor as PlayerController
+		if pc.get("_busy") > 0.0 or pc.horse != null:
+			return
+		Skinning.for_animal(self).begin(pc)
+		return
 	var inv: Inventory = actor.get("inventory")
 	if inv == null:
 		return
-	var work := 2.6 if legend == "" else 4.5
-	if actor is PlayerController and actor.is_inside_tree():
-		var pc := actor as PlayerController
-		pc.animator().set_pose(&"kneel_work")
-		pc.set("_busy", work)
-		Sfx.play_3d(&"bag", global_position, -10.0)
-		get_tree().create_timer(work, false).timeout.connect(func() -> void:
-			if is_instance_valid(pc):
-				pc.animator().set_pose(&""))
-	var loot := Hunting.loot_for(self)
-	get_tree().create_timer(work if actor is PlayerController else 0.0, false).timeout.connect(func() -> void:
-		var got: Array = []
-		for e in loot:
-			var n := inv.add_item(e[0], e[1], 100.0)
-			if n > 0:
-				var d := Items.get_item(e[0])
-				got.append("%s x%d" % [d.display_name if d else String(e[0]), n])
-			if n < int(e[1]) and is_instance_valid(self):
-				ItemPickup.spawn(get_parent(), e[0], int(e[1]) - n, 100.0, global_position + Vector3.UP * 0.5)
-		Events.notify.emit("Pegou: " + ", ".join(got) if not got.is_empty() else "Mochila cheia: os despojos ficaram no chão")
-		Sfx.play_3d(&"bag", global_position, -4.0)
-		collision_layer = 0
-		if is_instance_valid(self):
-			var tw := create_tween()
-			tw.tween_interval(1.5)
-			tw.tween_property(_visual, "scale", Vector3.ONE * 0.01, 0.6)
-			tw.tween_callback(queue_free))
+	for e in Hunting.loot_for(self):
+		inv.add_item(e[0], e[1], 100.0)
+	_after_skinned()
+
+
+## Depois de esfolado: a carcaça vermelha fica um tempo no chão, murcha e some.
+func _after_skinned() -> void:
+	_skinned = true
+	collision_layer = 0
+	if not is_inside_tree():
+		return
+	var tw := create_tween()
+	tw.tween_interval(90.0)
+	tw.tween_property(_visual, "scale", Vector3(_visual.scale.x, _visual.scale.y * 0.4, _visual.scale.z), 4.0)
+	tw.tween_property(_visual, "position:y", _visual.position.y - 0.4, 3.0)
+	tw.tween_callback(queue_free)

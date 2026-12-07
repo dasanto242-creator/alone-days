@@ -808,7 +808,8 @@ func _run_hunting() -> void:
 	_check("Ponto \"Examinar rastro\" na pegada mais perto", spot.collision_layer == 4)
 	var heard: Array = [""]
 	var cb := func(t: String) -> void:
-		heard[0] = t
+		if t.begins_with("Pegadas") or t.begins_with("Sangue") or t.begins_with("Tufo"):
+			heard[0] = t
 	Events.notify.connect(cb)
 	spot.interact(_player)
 	await get_tree().create_timer(2.5).timeout
@@ -816,6 +817,25 @@ func _run_hunting() -> void:
 	var said: String = heard[0]
 	_check("Examinar o rastro diz o bicho, quando passou e para onde foi (\"%s\")" % said.left(70),
 		said.begins_with("Pegadas") or said.begins_with("Sangue") or said.begins_with("Tufo"))
+	# a cabeça vai na frente: o bicho corre para onde está olhando (não de ré)
+	var ahead := 0
+	var total := 0
+	for a in get_tree().get_nodes_in_group("animals"):
+		var an := a as Animal
+		if not is_instance_valid(an) or an.state == Animal.S.DEAD or an.velocity.length() < 1.5:
+			continue
+		var sk := an.find_child("Skeleton3D", true, false) as Skeleton3D
+		var hb := sk.find_bone("head") if sk else -1
+		if hb < 0:
+			continue
+		var head := sk.global_transform * sk.get_bone_global_pose(hb).origin
+		var to_head := head - an.global_position
+		to_head.y = 0.0
+		var v := Vector3(an.velocity.x, 0, an.velocity.z)
+		total += 1
+		if to_head.normalized().dot(v.normalized()) > 0.5:
+			ahead += 1
+	_check("Bichos correm de frente, cabeça na direção do movimento (%d de %d)" % [ahead, total], total > 0 and ahead == total)
 	# sangue: bicho ferido com flecha de caça deixa trilha
 	var deer := wl.spawn_deer_at(_player.global_position + Vector3(20, 0, 0), 1)
 	await _frames(5)
@@ -843,17 +863,62 @@ func _run_hunting() -> void:
 		(catch[0] as Node3D).global_position = trap.global_position + Vector3(0, 0.5, 0.3)
 		await get_tree().create_timer(1.0).timeout
 		_check("Cervo pisou no laço e ficou preso", (catch[0] as Animal).state == Animal.S.TRAPPED)
-	# esfolar javali: carne, couro, presas, ossos
+	# esfolar javali por etapas: abrir o couro, arrancar, cortar a carne, recolher
 	var boar := sounder[0] as Animal
 	if is_instance_valid(boar):
 		boar.apply_damage(999.0, _player, boar.global_position)
+		await get_tree().create_timer(0.7).timeout
 		var tusks := _player.inventory.count_of(&"tusks")
-		_teleport(boar.global_position + Vector3(1.0, 0.3, 0), 0.0)
+		var hides := _player.inventory.count_of(&"boar_hide")
+		_teleport(boar.global_position + Vector3(1.2, 0.3, 0), 0.0)
+		_prep_player_keep()
 		boar.interact(_player)
-		_check("Esfolar: de joelhos, trabalhando (pose %s)" % _player.animator().current_pose(), _player.animator().current_pose() == &"kneel_work")
-		await get_tree().create_timer(3.2).timeout
-		_check("Javali esfolado dá carne, couro, presas e ossos", _player.inventory.count_of(&"tusks") > tusks
-			and _player.inventory.count_of(&"boar_meat") > 0 and _player.inventory.count_of(&"bones") > 0)
+		await get_tree().create_timer(0.8).timeout
+		var job := boar.get_node_or_null("Skinning") as Skinning
+		var tool := _player.animator().tool_node()
+		_check("Esfolar 1: ajoelhado do lado da barriga, faca na mão, abrindo o couro (%s)" % _player.animator().current_pose(),
+			job != null and _player.animator().current_pose() == &"skin_cut" and tool != null and tool.name.begins_with("Knife")
+			and _player.global_position.distance_to(boar.global_position) < 1.3)
+		await _until(func() -> bool: return job.stage == Skinning.St.PULL, 8.0)
+		await get_tree().create_timer(1.5).timeout
+		_check("Esfolar 2: puxando o couro com as duas mãos, a carne aparecendo (%s)" % _player.animator().current_pose(),
+			_player.animator().current_pose() == &"skin_pull" and job.get("_flesh") != null and (job.get("_flesh") as StandardMaterial3D).albedo_color.a > 0.1)
+		await _until(func() -> bool: return job.stage == Skinning.St.CARVE, 8.0)
+		_check("Couro estendido no chão ao lado", is_instance_valid(job.get("_hide")))
+		await get_tree().create_timer(2.6).timeout
+		_check("Esfolar 3: cortando a carne, pedaços caindo no couro (%d)" % (job.get("_pile_meat") as Array).size(),
+			_player.animator().current_pose() == &"carve_meat" and (job.get("_pile_meat") as Array).size() >= 1)
+		await _until(func() -> bool: return job.is_done(), 25.0)
+		_check("Esfolar 4: recolheu tudo e levantou (carne, couro, presas, ossos)", job.is_done() and _player.inventory.count_of(&"tusks") > tusks
+			and _player.inventory.count_of(&"boar_hide") > hides and _player.inventory.count_of(&"boar_meat") >= 3
+			and _player.inventory.count_of(&"bones") > 0 and _player.animator().current_pose() == &"" and _player.get("_busy") <= 0.0)
+		_check("Carcaça esfolada não pede mais para esfolar", boar.get_interaction_prompt() == "")
+	# interromper e continuar (sem a vara por perto: a mãe investe e um golpe também interrompe)
+	for a in get_tree().get_nodes_in_group("animals"):
+		if is_instance_valid(a) and (a as Animal).state != Animal.S.DEAD:
+			a.queue_free()
+	await _frames(2)
+	var deer2 := wl.spawn_deer_at(_player.global_position + Vector3(6, 0, 0), 1)
+	await _frames(5)
+	var d2 := deer2[0] as Animal
+	d2.apply_damage(999.0, _player, d2.global_position)
+	await get_tree().create_timer(0.7).timeout
+	_teleport(d2.global_position + Vector3(1.2, 0.3, 0), 0.0)
+	_prep_player_keep()
+	d2.interact(_player)
+	await get_tree().create_timer(1.2).timeout
+	Input.action_press("move_forward")
+	await get_tree().create_timer(0.3).timeout
+	Input.action_release("move_forward")
+	_check("Mexer o direcional interrompe e o bicho fica com \"%s\"" % d2.get_interaction_prompt(),
+		d2.get_interaction_prompt() == "Continuar esfolando" and _player.get("_busy") <= 0.0)
+	var ven := _player.inventory.count_of(&"venison")
+	_teleport(d2.global_position + Vector3(1.2, 0.3, 0), 0.0)
+	d2.interact(_player)
+	await _until(func() -> bool: return (d2.get_node("Skinning") as Skinning).is_done(), 30.0)
+	_check("Continuar esfolando termina o trabalho (carne de cervo na bolsa)", _player.inventory.count_of(&"venison") >= ven + 2)
+	# assar no espeto de mão numa fogueira
+	await _run_roast()
 	# lendário
 	var leg := wl.spawn_legend_at("iron_tusk", _player.global_position + Vector3(30, 0, 0))
 	await _frames(5)
@@ -863,7 +928,9 @@ func _run_hunting() -> void:
 	_check("Abater o lendário: conta como feito e ele não volta mais", Hunting.killed.has("iron_tusk") and Reputation.deed_count("lendarios") >= 1)
 	var loot := Hunting.loot_for(leg)
 	_check("Troféu único do lendário (Presa de Ferro)", loot.any(func(e: Array) -> bool: return e[0] == &"iron_tusk"))
-	# encomenda no alfaiate: capa de pele de lobo
+	# encomenda no alfaiate: capa de pele de lobo (bolsa vazia: o esfolar encheu de carne e couro)
+	_player.inventory.stacks.clear()
+	_player.inventory.changed.emit()
 	_player.inventory.add_item(&"wolf_pelt", 3)
 	_player.inventory.add_item(&"leather", 1)
 	_player.inventory.add_item(&"coin", 20)
@@ -884,6 +951,84 @@ func _run_hunting() -> void:
 		t.queue_free()
 	wl.process_mode = Node.PROCESS_MODE_DISABLED
 	_prep_player()
+
+
+func _until(cond: Callable, max_s: float) -> void:
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < int(max_s * 1000.0):
+		if cond.call():
+			return
+		await _frames(2)
+
+
+## Limpa a ação em andamento sem esvaziar a bolsa.
+func _prep_player_keep() -> void:
+	ChoicePanel.close()
+	_player.set("_busy", 0.0)
+	_player.animator().set_pose(&"")
+	_player.animator().set_tool(&"")
+
+
+func _roast_at(fire: Campfire) -> void:
+	fire.interact(_player)
+	if ChoicePanel.is_showing():
+		ChoicePanel.pick("Carne de caça")
+
+
+func _run_roast() -> void:
+	_prep_player_keep()
+	var fire := Campfire.new()
+	get_tree().current_scene.add_child(fire)
+	fire.global_position = _on_ground(_player.global_position.x + 3.0, _player.global_position.z)
+	_player.inventory.add_item(&"venison", 3)
+	await _frames(3)
+	_check("Fogueira com carne crua na bolsa: \"%s\"" % fire.get_interaction_prompt(), fire.get_interaction_prompt() == "Assar carne"
+		and fire.get_alt_prompt() == "Adicionar lenha")
+	_roast_at(fire)
+	await get_tree().create_timer(0.6).timeout
+	var r := FireRoast.current
+	_check("Assar: agachado na beira do fogo pegando graveto e carne (%s)" % _player.animator().current_use(),
+		r != null and _player.animator().current_use() == &"skewer_meat" and absf(_player.global_position.distance_to(fire.global_position) - 1.22) < 0.25)
+	await _until(func() -> bool: return r.get("_phase") == 1, 6.0)
+	var stick := _player.animator().tool_node()
+	var meat := stick.get_node_or_null("Meat") as Node3D if stick else null
+	_check("Carne espetada no graveto, segurando sobre as chamas (%s)" % _player.animator().current_pose(),
+		_player.animator().current_pose() == &"roast_stick" and meat != null and meat.visible
+		and meat.global_position.distance_to(fire.global_position + Vector3.UP * 0.3) < 0.7)
+	var c0 := (meat.material_override as StandardMaterial3D).albedo_color
+	await get_tree().create_timer(3.0).timeout
+	var c1 := (meat.material_override as StandardMaterial3D).albedo_color
+	_check("A carne muda de cor no fogo (%s -> %s)" % [c0.to_html(false), c1.to_html(false)], not c0.is_equal_approx(c1))
+	r.k = 0.95
+	await _frames(3)
+	_check("Ponto mostrado na tela (\"%s\")" % ChoicePanel.current_options()[0].text, String(ChoicePanel.current_options()[0].text).contains("no ponto"))
+	var roast := _player.inventory.count_of(&"roast_venison")
+	ChoicePanel.pick("Tirar do fogo")
+	await _frames(2)
+	ChoicePanel.pick("Guardar")
+	await _frames(3)
+	_check("Tirar no ponto e guardar: lombo assado na bolsa", _player.inventory.count_of(&"roast_venison") == roast + 1
+		and FireRoast.current == null and _player.get("_busy") <= 0.0)
+	# queimada
+	_roast_at(fire)
+	await _until(func() -> bool: return FireRoast.current != null and FireRoast.current.get("_phase") == 1, 6.0)
+	FireRoast.current.k = 1.69
+	await get_tree().create_timer(0.6).timeout
+	ChoicePanel.pick("Comer")
+	await get_tree().create_timer(0.3).timeout
+	_check("Esquecida no fogo, queima sozinha; comer ali mesmo (%s)" % _player.animator().current_use(),
+		FireRoast.current == null and _player.animator().current_use() == &"eat")
+	await get_tree().create_timer(2.5).timeout
+	# crua volta para a bolsa
+	_prep_player_keep()
+	var raw := _player.inventory.count_of(&"venison")
+	_roast_at(fire)
+	await _until(func() -> bool: return FireRoast.current != null and FireRoast.current.get("_phase") == 1, 6.0)
+	ChoicePanel.pick("Tirar do fogo")
+	await _frames(3)
+	_check("Tirar crua: a carne volta para a bolsa", _player.inventory.count_of(&"venison") == raw and FireRoast.current == null)
+	fire.queue_free()
+	_prep_player_keep()
 
 
 # ================================================================ ACAMPAMENTO
@@ -2160,7 +2305,7 @@ func _run_living_world() -> void:
 	var pelts := _player.inventory.count_of(&"wolf_pelt")
 	_player.set("_busy", 0.0)
 	wolf.interact(_player)
-	await get_tree().create_timer(3.0).timeout
+	await _until(func() -> bool: return wolf.get_node_or_null("Skinning") != null and (wolf.get_node("Skinning") as Skinning).is_done(), 30.0)
 	_check("Lobo morto: esfolar dá pele", wolf.is_dead() and _player.inventory.count_of(&"wolf_pelt") == pelts + 1)
 	_player.stats.health = 100.0
 	wt.hour = 10.0

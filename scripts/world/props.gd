@@ -20,7 +20,9 @@ static func mat(key: String) -> StandardMaterial3D:
 		"cloth": Color(0.82, 0.78, 0.66), "straw": Color(0.78, 0.66, 0.36), "wax": Color(0.93, 0.9, 0.78),
 		"slate": Color(0.16, 0.17, 0.18), "card": Color(0.9, 0.87, 0.78), "rope": Color(0.6, 0.5, 0.35),
 		"dirty": Color(0.35, 0.28, 0.2), "apple": Color(0.62, 0.12, 0.08), "foam": Color(0.95, 0.92, 0.84),
-		"leather": Color(0.36, 0.22, 0.12), "iron": Color(0.3, 0.3, 0.32),
+		"leather": Color(0.36, 0.22, 0.12), "iron": Color(0.3, 0.3, 0.32), "steel": Color(0.72, 0.72, 0.74),
+		"raw_meat": Color(0.62, 0.15, 0.13), "fat": Color(0.92, 0.86, 0.74), "bone": Color(0.86, 0.82, 0.7),
+		"stick": Color(0.5, 0.38, 0.24),
 	}.get(key, Color(0.5, 0.5, 0.5))
 	m.albedo_color = c
 	m.roughness = 0.35 if key in ["tin", "ale", "mead", "water", "stew"] else 0.85
@@ -157,6 +159,28 @@ static func mesh(kind: String) -> ArrayMesh:
 				parts.append(["box", "wood_dark", Vector3(0.04, 0.5, 0.04), T(sx, 0.72, 0.19)])
 			for k in 2:
 				parts.append(["box", "wood", Vector3(0.38, 0.06, 0.025), T(0, 0.68 + k * 0.2, 0.19)])
+		"knife":
+			# faca de caça: cabo de couro com guarda de ferro, lâmina saindo pelo lado do polegar (-Z)
+			parts = [["box", "leather", Vector3(0.026, 0.03, 0.11), T(0, 0, 0.02)],
+				["box", "iron", Vector3(0.05, 0.012, 0.014), T(0, 0, -0.04)],
+				["box", "steel", Vector3(0.004, 0.032, 0.15), T(0, 0.004, -0.12)],
+				["box", "steel", Vector3(0.004, 0.018, 0.03), T(0, -0.002, -0.205)]]
+		"stick":
+			# graveto verde descascado (eixo -Z, 1,15 m), ponta afiada
+			parts = [["cyl", "stick", Vector3(0.011, 1.15, 0.013), T(0, 0, -0.575, PI * 0.5)]]
+		"meat_chunk":
+			parts = [["sph", "raw_meat", Vector3(0.075, 0.09, 0), Transform3D(Basis().scaled(Vector3(1.35, 0.7, 1.0)), Vector3(0, 0.03, 0))],
+				["box", "fat", Vector3(0.12, 0.012, 0.05), T(0.01, 0.055, 0.01)]]
+		"bones":
+			parts = [["cyl", "bone", Vector3(0.016, 0.32, 0.018), Transform3D(Basis(Vector3.FORWARD, PI * 0.5).rotated(Vector3.UP, 0.4), Vector3(0, 0.02, 0))],
+				["cyl", "bone", Vector3(0.014, 0.26, 0.016), Transform3D(Basis(Vector3.FORWARD, PI * 0.5).rotated(Vector3.UP, -0.5), Vector3(0.02, 0.05, 0.04))],
+				["sph", "bone", Vector3(0.03, 0.05, 0), T(0.15, 0.03, -0.06)]]
+		"trophy":
+			# galhada/presas/caninos: arcos de osso
+			for k in 4:
+				var a := -0.6 + k * 0.4
+				parts.append(["cyl", "bone", Vector3(0.008, 0.16, 0.016),
+					Transform3D(Basis(Vector3.RIGHT, 1.1).rotated(Vector3.UP, a), Vector3(cos(a) * 0.05, 0.05, sin(a) * 0.05))])
 		"stool":
 			parts = [["cyl", "wood", Vector3(0.18, 0.04, 0.18), T(0, 0.45, 0)]]
 			for k in 3:
@@ -177,7 +201,34 @@ static func make(kind: String) -> MeshInstance3D:
 
 ## Ferramenta segurada pela animação (SurvivorAnimator.set_tool).
 static func tool_mesh(kind: StringName) -> Node3D:
+	if kind == &"roast_stick":
+		return roast_stick()
 	return make(String(kind))
+
+
+## Espeto de mão: o graveto (eixo -Z) com um pedaço de carne perto da ponta. A carne tem material
+## próprio (a cor muda enquanto assa) e começa escondida (é enfiada durante a animação).
+static func roast_stick() -> Node3D:
+	var root := make("stick")
+	root.name = "RoastStick"
+	var meat := MeshInstance3D.new()
+	meat.name = "Meat"
+	var sm := SphereMesh.new()
+	sm.radius = 0.07
+	sm.height = 0.12
+	sm.radial_segments = 10
+	sm.rings = 6
+	meat.mesh = sm
+	meat.scale = Vector3(1.0, 1.0, 1.5)
+	meat.position = Vector3(0, 0, -0.95)
+	var m := StandardMaterial3D.new()
+	m.albedo_color = mat("raw_meat").albedo_color
+	m.roughness = 0.55
+	meat.material_override = m
+	meat.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	meat.visible = false
+	root.add_child(meat)
+	return root
 
 
 ## Copo/prato certo para cada item da taverna.

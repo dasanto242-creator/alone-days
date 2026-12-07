@@ -61,7 +61,8 @@ godot --path . res://tools/hero_shots.tscn -- 1  # protagonista: expressões do 
 ANIMS=rub_hands,idle_cold ~/blender-venv/bin/python tools/character/preview_anims.py /tmp/prev  # prévia de animação
 godot --path . res://tools/interior_probe.tscn -- 0 rua_dia,taverna_dia,taverna_noite ae,lights  # luz, chuva e custo dentro da taverna
 godot --path . res://tools/tavern_shots.tscn -- 1  # taverna de Valdoria: garçom atendendo, cardápio, servir, comer, quartos, casa de família
-godot --path . res://tools/systems_shots.tscn -- 1  # javalis, rastros, lendário, acampamento de dia e de noite, salas das masmorras e chefe (ONLY=x: só masmorras)
+godot --path . res://tools/systems_shots.tscn -- 1  # javalis, rastros, lendário, acampamento de dia e de noite, salas das masmorras e chefe (ONLY=x: só masmorras; ONLY=esfolar: esfolar e assar)
+python3 tools/audio/make_hunt_sounds.py   # faca, couro rasgando, carne caindo, gordura chiando
 python3 tools/audio/make_life_sounds.py   # sons da taverna, casa e corpo (moedas, servir, cadeira, latido, ronco...)
 godot --path . res://tools/build_scenes.tscn  # regera as cenas (mundo em tools/world_gen.gd, vilas/cavernas em tools/world_places.gd) (sobrescreve edições manuais!). Rodar COM tela/GPU
                                              # (sem --headless): no modo headless o Godot não salva as posições da grama e das árvores

@@ -34,7 +34,8 @@ Para mudar a aparência: ajuste `BODY_TARGETS` (forma do corpo) e as cores em `G
 
 - `life_anims.py` — gestos do dia a dia (sentar, beber, comer, cama, frio...) e os do acampamento,
   caça e masmorras: `kneel_work`, `kneel_inspect`, `hammer_stake`, `pull_lever`, `examine_object`,
-  `brush_horse`, `push_heavy`, `sit_ground`.
+  `brush_horse`, `push_heavy`, `sit_ground`, e os de esfolar e assar: `skin_cut`, `skin_pull`,
+  `carve_meat`, `skewer_meat`, `roast_stick`, `spit_turn`.
 - `build_horse.py` — cavalo; `VARIANT=boar` gera o javali (presas, crina eriçada, pelo escuro,
   cabeça baixa) no mesmo esqueleto:
   `VARIANT=boar ~/blender-venv/bin/python tools/character/build_horse.py assets/models/boar/boar.glb`

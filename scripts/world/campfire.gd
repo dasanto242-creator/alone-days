@@ -103,7 +103,17 @@ func _ready() -> void:
 # ---------------------------------------------------------------- interação
 
 func get_interaction_prompt() -> String:
+	if lit and not _roast_meats().is_empty():
+		return "Assar carne"
 	return "Adicionar lenha" if lit else "Reacender"
+
+
+## Carne crua na bolsa do jogador (para "Assar carne").
+func _roast_meats() -> Array:
+	var p := get_tree().get_first_node_in_group("player") as PlayerController
+	if p == null or is_instance_valid(FireRoast.current):
+		return []
+	return FireRoast.raw_meats(p.inventory)
 
 
 func get_interaction_name() -> String:
@@ -113,10 +123,28 @@ func get_interaction_name() -> String:
 
 
 func get_alt_prompt() -> String:
+	if lit and not _roast_meats().is_empty():
+		return "Adicionar lenha"
 	return "Apagar" if lit else ""
 
 
 func interact(actor: Node) -> void:
+	if lit and actor is PlayerController and not _roast_meats().is_empty():
+		var meats := _roast_meats()
+		if meats.size() == 1:
+			FireRoast.start(actor, self, meats[0])
+			return
+		var opts: Array = []
+		for id in meats:
+			var d := Items.get_item(id)
+			opts.append({"text": "%s (%d)" % [d.display_name if d else String(id), (actor as PlayerController).inventory.count_of(id)],
+				"cb": func() -> void: FireRoast.start(actor, self, id)})
+		ChoicePanel.show_choices("Assar qual carne?", opts)
+		return
+	_add_wood(actor)
+
+
+func _add_wood(actor: Node) -> void:
 	var inv: Inventory = actor.get("inventory")
 	if inv == null or inv.count_of(&"firewood") <= 0:
 		Events.notify.emit("Precisa de lenha")
@@ -126,7 +154,10 @@ func interact(actor: Node) -> void:
 	Events.notify.emit("Lenha na fogueira")
 
 
-func interact_alt(_actor: Node) -> void:
+func interact_alt(actor: Node) -> void:
+	if lit and not _roast_meats().is_empty():
+		_add_wood(actor)
+		return
 	extinguish()
 
 

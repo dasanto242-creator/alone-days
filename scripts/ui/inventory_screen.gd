@@ -24,6 +24,7 @@ var _detail_stats: Label
 var _btn_primary: Button
 var _btn_drop_one: Button
 var _btn_drop_all: Button
+var _btn_help: Button
 
 
 func _ready() -> void:
@@ -191,6 +192,7 @@ func _build() -> void:
 	fill.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	dbox.add_child(fill)
 	_btn_primary = _action_button("PrimaryButton", dbox, _on_primary)
+	_btn_help = _action_button("HelpButton", dbox, _on_help)
 	_btn_drop_one = _action_button("DropOneButton", dbox, _on_drop_one)
 	_btn_drop_all = _action_button("DropAllButton", dbox, _on_drop_all)
 
@@ -316,6 +318,9 @@ func _refresh_detail() -> void:
 			_btn_primary.disabled = _player.inventory.count_of(&"firewood") < 3
 		else:
 			_btn_primary.disabled = false
+	_btn_help.visible = has and HELP.has(d.id)
+	if _btn_help.visible:
+		_btn_help.text = String(HELP[d.id][0])
 	_btn_drop_one.visible = has
 	_btn_drop_one.text = "Largar 1" if has and s.quantity > 1 else "Largar"
 	_btn_drop_all.visible = has and s.quantity > 1
@@ -333,6 +338,28 @@ func _condition_name(value: float) -> String:
 
 
 # ---------------------------------------------------------------- ações
+
+## Itens com passo a passo (botão "Como usar").
+const HELP := {
+	&"camp_kit": ["Como acampar", "TravelCamp"],
+	&"snare": ["Como armar o laço", "snare"],
+	&"venison": ["Como assar", "roast"],
+	&"boar_meat": ["Como assar", "roast"],
+}
+
+
+func _on_help() -> void:
+	var s := _selected_stack()
+	if s == null or not HELP.has(s.data().id):
+		return
+	match String(HELP[s.data().id][1]):
+		"TravelCamp":
+			Events.note_requested.emit("Como acampar", TravelCamp.GUIDE)
+		"snare":
+			Events.note_requested.emit("Como armar o laço", SnareTrap.GUIDE)
+		"roast":
+			Events.note_requested.emit("Como assar carne", FireRoast.GUIDE)
+
 
 func _on_primary() -> void:
 	if _selected_slot >= 0:

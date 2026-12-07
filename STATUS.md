@@ -601,6 +601,28 @@ IK) e medindo o brilho com a câmera real do jogo (`tools/light_probe.tscn`).
   translúcida de verdade (SSS) no celular; cabelo em cartões, não fio a fio; tecido só a capa tem
   física; ainda não testado no celular.
 
+## Esfolar e assar com animação; bichos de frente (07/12)
+- **Bichos corriam de ré:** o modelo (esqueleto do cavalo) olha para -Z e o código virava o +Z
+  para onde ia. Corrigido em `Animal._face`; teste mede a cabeça na frente do movimento.
+- **Esfolar por etapas** (`scripts/world/skinning.gd`): chega do lado da barriga e se ajoelha,
+  tira a faca; abre o couro em cortes longos (sangue no chão); arranca o couro puxando com as duas
+  mãos enquanto a carne vermelha com veios de gordura aparece; o couro fica estendido no chão;
+  corta a carne em pedaços (cada golpe, um pedaço cai), separa ossos e troféus; guarda a faca e
+  recolhe carne, couro e ossos (três vezes "pegar do chão"). Mexer o direcional ou levar golpe
+  interrompe: o bicho fica com "Continuar esfolando". A carcaça esfolada some depois de 90 s.
+- **Assar no espeto de mão** (`scripts/world/fire_roast.gd`) em qualquer fogueira acesa (a de
+  lenha, a do acampamento): "Assar carne" na fogueira. Agacha na beira, pega o graveto, a carne
+  crua vai da mão para o espeto, segura sobre as chamas girando; a carne muda de cor, a gordura
+  pinga chiando (faíscas, fumaça, som). "Tirar do fogo": crua volta para a bolsa, mal passada /
+  no ponto / bem passada viram o assado, queimada vira "Carne queimada" (queima sozinha se
+  esquecer). Depois: "Comer agora" ou "Guardar na bolsa".
+- No acampamento, o espeto grande do tripé agora tem a animação de girar a manivela.
+- Animações novas: `skin_cut`, `skin_pull`, `carve_meat`, `skewer_meat`, `roast_stick`,
+  `spit_turn`. Faca e espeto seguem as mãos (o espeto mira o fogo). Sons novos: faca, couro
+  rasgando, carne caindo, gordura chiando (`tools/audio/make_hunt_sounds.py`).
+- Botão "Como acampar" / "Como assar" / "Como armar o laço" na mochila (passo a passo).
+- Teleporte curto ladeira abaixo não conta mais como "queda feia".
+
 ## Reputação, acampamento, caça e masmorras (04/12)
 Quatro sistemas ligados entre si, reaproveitando o que já existia (moradores, guardas, lojas, mural
 de contratos, eventos do mundo, cavernas, baús, arco, sobrevivência, cama e animações).

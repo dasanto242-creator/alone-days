@@ -18,6 +18,13 @@ var _check := 0.0
 var _lure_t := 0.0
 
 
+const GUIDE := """1. Vá para onde há bichos (pegadas, sangue ou tufos de pelo no chão mostram o caminho).
+2. Abra a mochila, toque no Laço e em "Armar": o personagem se ajoelha, bate a estaca e arma.
+3. Toque no laço armado e ponha uma isca de carne: atrai os bichos de até 70 m.
+4. Afaste-se e espere. Bicho preso se debate no lugar: chegue perto e abata.
+5. Depois do abate, "Esfolar" para pegar carne, couro e ossos."""
+
+
 static func place(player: PlayerController) -> bool:
 	if player.inventory.count_of(&"snare") <= 0:
 		return false

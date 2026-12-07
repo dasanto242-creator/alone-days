@@ -44,6 +44,29 @@ var _night_done := {}        # dia -> quantos acontecimentos já houve
 
 # ---------------------------------------------------------------- montar
 
+const GUIDE := """O que precisa
+• O kit de acampamento (vende no armazém e no alfaiate, 60 moedas). Ele vai na mochila.
+• 3 lenhas para a fogueira (corte árvores com o machado, ou compre no armazém). Sem lenha o acampamento fica pronto, mas com a fogueira apagada.
+
+Onde montar
+• Fora das vilas e cidades (dentro dos muros, use a hospedaria).
+• Chão plano e seco, sem árvores ou pedras em volta: deixe uns 4 m livres na sua frente.
+• Longe da estrada e escondido no mato, os bandidos acham menos.
+
+Como montar
+1. Abra a mochila, toque no Kit de acampamento e em "Montar acampamento". Fique virado para o lugar vazio onde quer a barraca.
+2. Espere uns 15 segundos sem mexer: o personagem abre a trouxa, bate as estacas, levanta a lona, faz a roda de pedras e acende o fogo.
+
+Usando
+• Fogueira: "Assar carne" (com carne crua na bolsa) ou "Adicionar lenha".
+• Trempe (ao lado do fogo): "Cozinhar" receitas no espeto grande e na panela.
+• Tocos: "Sentar perto do fogo" (aquecer as mãos, comer, enfaixar feridas, afiar o equipamento, fazer flechas e laços, descansar).
+• Barraca: "Dormir na barraca". No segundo botão de ação (o de cima) aparece "Desmontar acampamento": tudo volta para o kit.
+• Se veio a cavalo: "Cuidar do cavalo".
+
+Se não montar, a mensagem na tela diz o motivo (chão inclinado, sem espaço, dentro da vila, molhado...)."""
+
+
 static func pitch(player: PlayerController) -> bool:
 	if player.inventory.count_of(&"camp_kit") <= 0:
 		return false
@@ -619,7 +642,7 @@ func _start_cooking(player: PlayerController, r: Dictionary, needs: Dictionary) 
 	if String(r.how) == "spit":
 		_spit_meat = _mesh(_box(Vector3(0.32, 0.14, 0.16)), Vector3(0, 0.58, 0.32), Vector3.ZERO, _mat(Color(0.55, 0.18, 0.15), 0.6))
 		tri.add_child(_spit_meat)
-		player.animator().set_pose(&"kneel_work")
+		player.animator().set_pose(&"spit_turn")
 		Sfx.play_3d(&"fire_log", global_transform * FIRE, -2.0)
 	else:
 		_pot_steam.emitting = true

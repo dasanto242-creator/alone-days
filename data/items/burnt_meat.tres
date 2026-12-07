@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/burnt_meat.svg" id="1_3pf1s"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_dpjky"]
+
+[resource]
+script = ExtResource("2_dpjky")
+id = &"burnt_meat"
+display_name = "Carne queimada"
+description = "Passou do ponto no espeto: preta por fora, seca por dentro. Mata a fome, mas sem gosto nenhum."
+icon = ExtResource("1_3pf1s")
+category = 0
+weight = 0.3
+max_stack = 4
+price = 1
+use_verb = "Comer"
+restore_food = 18.0
+world_size = Vector3(0.14, 0.07, 0.1)
+world_color = Color(0.1, 0.07, 0.05, 1)

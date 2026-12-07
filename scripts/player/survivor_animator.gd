@@ -38,7 +38,8 @@ const LOOPING: Array[StringName] = [&"idle", &"walk", &"run", &"sprint", &"crouc
 ## Poses de corpo inteiro que ficam em laço (sentado, deitado, ofícios): camada "pose".
 const POSES: Array[StringName] = [&"sit_idle", &"sit_rest", &"sit_talk", &"sit_cards", &"sit_sleep", &"lie_idle",
 	&"wipe_table", &"sweep", &"stir_pot", &"warm_hands", &"sad_idle", &"play_lute", &"hang_laundry",
-	&"idle_cold", &"idle_rain", &"idle_hot", &"kneel_work", &"hammer_stake", &"brush_horse", &"push_heavy", &"sit_ground"]
+	&"idle_cold", &"idle_rain", &"idle_hot", &"kneel_work", &"hammer_stake", &"brush_horse", &"push_heavy", &"sit_ground",
+	&"skin_cut", &"skin_pull", &"carve_meat", &"roast_stick", &"spit_turn"]
 ## Usos que acontecem sentado/deitado (o IK dos pés fica desligado: os pés não estão no chão firme)
 const POSE_USES: Array[StringName] = [&"sit_down", &"stand_up", &"sit_drink", &"sit_eat", &"sit_wipe_mouth",
 	&"lie_down", &"get_up"]
@@ -57,7 +58,7 @@ const USES: Array[StringName] = [&"drink", &"eat", &"pickup", &"vault", &"climb"
 	&"build_fire", &"mount_dragon", &"dismount_dragon", &"horse_mount", &"horse_dismount", &"drink_river",
 	&"sit_down", &"stand_up", &"sit_drink", &"sit_eat", &"sit_wipe_mouth", &"lie_down", &"get_up", &"waiter_order",
 	&"place_on_table", &"pour_drink", &"rub_hands", &"wipe_face", &"shake_off", &"catch_breath", &"laugh", &"startle",
-	&"kneel_inspect", &"pull_lever", &"examine_object", &"trunk_open"]
+	&"kneel_inspect", &"pull_lever", &"examine_object", &"trunk_open", &"skewer_meat"]
 const UPPER_BONES := ["spine02", "spine01", "neck", "head", "jaw", "clavicle", "shoulder", "upperarm",
 	"lowerarm", "wrist", "finger"]
 const ACTION_BONES := ["spine04", "spine03"]
@@ -825,11 +826,19 @@ func set_tool(kind: StringName) -> void:
 		_tool.queue_free()
 		_tool = null
 	_tool_kind = kind
+	tool_option = &""
+	tool_target = Vector3.INF
 	if kind == &"":
 		return
 	_tool = Props.tool_mesh(kind)
 	add_child(_tool)
 	_update_tool()
+
+
+## Variação de como a ferramenta é segurada ("left": espeto só na mão esquerda).
+var tool_option := &""
+## Ponto no mundo para onde a ferramenta aponta (o espeto mira o fogo). INF = só as mãos.
+var tool_target := Vector3.INF
 
 
 func tool_node() -> Node3D:
@@ -872,13 +881,32 @@ func _update_tool() -> void:
 		&"ladle":
 			# concha em pé dentro do caldeirão
 			_tool.global_transform = Transform3D(Basis(Vector3.UP, global_rotation.y), rp)
+		&"roast_stick":
+			if tool_option == &"left":
+				# só na esquerda, atravessado na frente do corpo (antes de espetar a carne)
+				var across := (-global_basis.x * 0.8 + fwd * 0.6).normalized()
+				_tool.global_transform = Transform3D(Basis.looking_at(across, Vector3.UP), lp - across * 0.35)
+			else:
+				# entre as duas mãos, da direita (atrás) para a esquerda (à frente) e além; com um
+				# alvo (o fogo), o espeto aponta para ele e a carne fica bem em cima das chamas
+				var axis := (lp - rp).normalized()
+				var reach := 0.95
+				if tool_target != Vector3.INF:
+					var to_t := tool_target - rp
+					axis = to_t.normalized()
+					reach = clampf(to_t.length() + 0.1, 0.5, 1.12)
+				var up := Vector3.UP if absf(axis.y) < 0.95 else fwd
+				_tool.global_transform = Transform3D(Basis.looking_at(axis, up), rp - axis * 0.1)
+				var meat := _tool.get_node_or_null("Meat") as Node3D
+				if meat:
+					meat.position.z = -reach
 		_:
 			# na mão direita: colher/jarra apontam para onde os dedos apontam; martelo atravessa a palma
 			var fingers := _finger_dir("R")
 			var thumb := r.global_basis.y.normalized()
 			if absf(fingers.dot(thumb)) > 0.95:
 				thumb = Vector3.UP
-			var b := Basis.looking_at(thumb, fingers) if _tool_kind in [&"hammer", &"crate"] else Basis.looking_at(fingers, thumb)
+			var b := Basis.looking_at(thumb, fingers) if _tool_kind in [&"hammer", &"crate", &"knife"] else Basis.looking_at(fingers, thumb)
 			if _tool_kind == &"crate":
 				b = Basis(Vector3.UP, global_rotation.y)
 				rp = (rp + lp) * 0.5 + Vector3.DOWN * 0.02 + fwd * 0.02

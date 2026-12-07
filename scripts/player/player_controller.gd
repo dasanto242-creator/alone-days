@@ -86,7 +86,7 @@ var _air_time := 0.0
 ## Pulo parado: o impulso sai depois da preparação (agachar antes de pular).
 var _jump_timer := -1.0
 var _air_peak_y := 0.0
-var _last_step_y := 0.0
+var _last_step_pos := Vector3.ZERO
 var _water_depth := 0.0
 var _water_tick := 0.0
 var _step_left := false
@@ -814,10 +814,12 @@ func store_held() -> bool:
 
 ## Passos: um som a cada passada, de acordo com o piso (grama ou piso duro).
 func _footsteps(delta: float, ground_speed: float) -> void:
-	# teleporte (entrar em caverna/masmorra, cadeia, viagem): não é queda
-	if absf(global_position.y - _last_step_y) > 12.0:
+	# teleporte (entrar em caverna/masmorra, cadeia, viagem, cair de pé num lugar): não é queda.
+	# Num quadro ninguém anda 3 m de lado nem cai 12 m.
+	var jump := global_position - _last_step_pos
+	if absf(jump.y) > 12.0 or Vector2(jump.x, jump.z).length() > 3.0:
 		_air_peak_y = global_position.y
-	_last_step_y = global_position.y
+	_last_step_pos = global_position
 	if not is_on_floor():
 		if _air_time == 0.0:
 			_air_peak_y = global_position.y

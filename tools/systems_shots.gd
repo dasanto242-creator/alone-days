@@ -35,6 +35,24 @@ func _ready() -> void:
 	_player.animator().show_equipment(_player.inventory)
 
 	var only := OS.get_environment("ONLY")
+	if only == "marcas":
+		var base := _ground(-150.0, 120.0)
+		_player.global_position = base + Vector3(0, 0.3, 6)
+		await get_tree().create_timer(0.8).timeout
+		var i := 0
+		for k in Tracks.KINDS:
+			Tracks.instance.add(k, _ground(base.x - 1.5 + i * 0.6, base.z), 0.3, 1, "deer", false)
+			i += 1
+		_look(base + Vector3(0, 1.6, 1.6), base)
+		await _save("marcas")
+		print("kinds ", Tracks.KINDS)
+		get_tree().quit()
+		return
+	if only == "esfolar":
+		await _skin_and_roast()
+		print("SYS shots: OK")
+		get_tree().quit()
+		return
 	if only == "" or only == "caca":
 		await _hunt()
 	if only == "" or only == "camp":
@@ -153,6 +171,79 @@ func _dungeons() -> void:
 		tomb.visible = true
 		_look(pp + Vector3(0, 2.2, 5.0), pp + Vector3.UP * 0.9)
 		await _save("tumulo_enigma")
+
+
+func _skin_and_roast() -> void:
+	var wt := WorldTime.instance
+	wt.hour = 15.0
+	var wl := _world.find_child("Wildlife", true, false) as Wildlife
+	wl.process_mode = Node.PROCESS_MODE_INHERIT
+	var base := _ground(-150.0, 120.0)
+	_player.global_position = base + Vector3(0, 0.3, 4)
+	await get_tree().create_timer(0.6).timeout
+	var deer := wl.spawn_deer_at(base, 1)[0] as Animal
+	await get_tree().create_timer(0.3).timeout
+	deer.global_position = base + Vector3.UP * 0.3
+	deer.apply_damage(999.0, _player, deer.global_position)
+	await get_tree().create_timer(1.0).timeout
+	_player.global_position = deer.global_position + Vector3(1.2, 0.3, 0.3)
+	await get_tree().create_timer(0.3).timeout
+	deer.interact(_player)
+	var job := deer.get_node("Skinning") as Skinning
+	var side := (_player.global_position - deer.global_position)
+	side.y = 0.0
+	side = side.normalized()
+	var right := side.cross(Vector3.UP)
+	var cam_from := func() -> Vector3:
+		return deer.global_position + side * 2.4 + right * 1.6 + Vector3.UP * 1.5
+	await get_tree().create_timer(1.6).timeout
+	_look(cam_from.call(), deer.global_position + side * 0.5 + Vector3.UP * 0.35)
+	await _save("esfolar_1_cortando")
+	while job.stage != Skinning.St.PULL:
+		await get_tree().process_frame
+	await get_tree().create_timer(2.2).timeout
+	_look(cam_from.call(), deer.global_position + side * 0.5 + Vector3.UP * 0.35)
+	await _save("esfolar_2_couro")
+	while job.stage != Skinning.St.CARVE:
+		await get_tree().process_frame
+	await get_tree().create_timer(2.8).timeout
+	_look(deer.global_position + side * 1.3 - right * 2.0 + Vector3.UP * 1.6, deer.global_position + side * 0.6)
+	await _save("esfolar_3_carne")
+	while job.stage != Skinning.St.COLLECT:
+		await get_tree().process_frame
+	await get_tree().create_timer(0.5).timeout
+	_look(cam_from.call(), deer.global_position + side * 0.6 + Vector3.UP * 0.3)
+	await _save("esfolar_4_recolhendo")
+	while not job.is_done():
+		await get_tree().process_frame
+	# assar
+	wt.hour = 19.6
+	var fire := Campfire.new()
+	_world.add_child(fire)
+	fire.global_position = _ground(_player.global_position.x + 3.0, _player.global_position.z)
+	await get_tree().create_timer(0.5).timeout
+	fire.interact(_player)
+	if ChoicePanel.is_showing():
+		ChoicePanel.pick("Carne de caça")
+	var r := FireRoast.current
+	var away := _player.global_position - fire.global_position
+	away.y = 0.0
+	away = away.normalized()
+	var rt := away.cross(Vector3.UP)
+	await get_tree().create_timer(1.3).timeout
+	_look(fire.global_position + away * 2.6 + rt * 1.7 + Vector3.UP * 1.3, fire.global_position + away * 0.9 + Vector3.UP * 0.5)
+	await _save("assar_1_espetando")
+	while r.get("_phase") != 1:
+		await get_tree().process_frame
+	await get_tree().create_timer(1.0).timeout
+	_look(fire.global_position + away * 0.6 + rt * 2.2 + Vector3.UP * 1.0, fire.global_position + away * 0.6 + Vector3.UP * 0.4)
+	await _save("assar_2_crua")
+	r.k = 0.95
+	await get_tree().create_timer(1.0).timeout
+	await _save("assar_3_no_ponto")
+	r.k = 1.55
+	await get_tree().create_timer(1.0).timeout
+	await _save("assar_4_queimando")
 
 
 func _ground(x: float, z: float) -> Vector3:

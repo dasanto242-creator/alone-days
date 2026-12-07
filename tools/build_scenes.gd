@@ -1115,7 +1115,7 @@ const PRICES := {
 	"white_stag_pelt": 300, "iron_tusk": 260, "elder_pelt": 280,
 	"fur_cloak": 85, "stag_mantle": 420, "elder_cloak": 440, "jacket_fur": 75, "leather_armor_plus": 125,
 	"iron_tusk_shield": 380, "horn_bow": 155, "arrow_broad": 2, "arrow_bodkin": 3, "snare": 12, "camp_kit": 60,
-	"roast_venison": 10, "roast_boar": 12, "hunter_stew": 14, "herbal_tea": 6,
+	"roast_venison": 10, "roast_boar": 12, "burnt_meat": 1, "hunter_stew": 14, "herbal_tea": 6,
 	# ruínas
 	"old_key": 0, "relic_crown": 0, "relic_seal": 500, "relic_tablet": 350, "relic_idol": 420, "ancient_blade": 260,
 	"ancient_mail": 340, "aurenos_bow": 300, "old_book": 0, "lockpick": 4,
@@ -1296,6 +1296,9 @@ func _build_items() -> bool:
 		_item("roast_boar", "Pernil de javali assado", "Gordo, tostado por fora e suculento. Ninguém sente fome depois dele.",
 			C.FOOD, 0.8, 4, W.BOX, Vector3(0.24, 0.1, 0.16), Color(0.5, 0.28, 0.12),
 			{"use_verb": "Comer", "restore_food": 68.0, "restore_health": 10.0, "buff": "farto", "buff_time": 1200.0}),
+		_item("burnt_meat", "Carne queimada", "Passou do ponto no espeto: preta por fora, seca por dentro. Mata a fome, mas sem gosto nenhum.",
+			C.FOOD, 0.3, 4, W.BOX, Vector3(0.14, 0.07, 0.1), Color(0.1, 0.07, 0.05),
+			{"use_verb": "Comer", "restore_food": 18.0}),
 		_item("hunter_stew", "Ensopado do caçador", "Carne, pão e ervas na panela. Esquenta por dentro: o frio pega bem menos.",
 			C.FOOD, 0.7, 3, W.CYLINDER, Vector3(0.18, 0.08, 0.18), Color(0.5, 0.28, 0.14),
 			{"use_verb": "Comer", "restore_food": 70.0, "restore_health": 15.0, "restore_water": 10.0, "buff": "aquecido", "buff_time": 1200.0}),

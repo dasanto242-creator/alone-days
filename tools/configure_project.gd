@@ -10,8 +10,16 @@ func _init() -> void:
 	s.set_setting("application/config/description", "Sobrevivência em mundo aberto para Android, terceira pessoa.")
 	s.set_setting("application/config/icon", "res://icon.svg")
 	s.set_setting("application/config/features", PackedStringArray(["4.7", "Mobile"]))
-	s.set_setting("application/run/main_scene", "res://scenes/world/test_sandbox.tscn")
-	s.set_setting("application/boot_splash/bg_color", Color(0.07, 0.07, 0.07))
+	# abre no menu inicial (o mundo carrega em segundo plano enquanto o jogador escolhe)
+	s.set_setting("application/run/main_scene", "res://scenes/ui/main_menu.tscn")
+	# abertura com o título do jogo (sem a logo da Godot), no mesmo fundo escuro do menu
+	s.set_setting("application/boot_splash/bg_color", Color(0.035, 0.035, 0.04))
+	s.set_setting("application/boot_splash/show_image", true)
+	s.set_setting("application/boot_splash/image", "res://assets/ui/splash.png")
+	s.set_setting("application/boot_splash/fullsize", true)
+	s.set_setting("application/boot_splash/stretch_mode", 4)
+	s.set_setting("application/boot_splash/use_filter", true)
+	s.set_setting("application/boot_splash/minimum_display_time", 0)
 
 	# Autoloads (ordem importa: Events primeiro)
 	s.set_setting("autoload/Events", "*res://scripts/core/events.gd")
@@ -23,6 +31,7 @@ func _init() -> void:
 	s.set_setting("autoload/Preloader", "*res://scripts/core/preloader.gd")
 	s.set_setting("autoload/Quests", "*res://scripts/core/quests.gd")
 	s.set_setting("autoload/Reputation", "*res://scripts/core/reputation.gd")
+	s.set_setting("autoload/SaveGame", "*res://scripts/core/save_game.gd")
 
 	# Tela: base 1280x720, paisagem com sensor, escala para qualquer proporção
 	s.set_setting("display/window/size/viewport_width", 1280)

@@ -15,40 +15,40 @@ height = 1.8
 [sub_resource type="SphereShape3D" id="SphereShape3D_fcs02"]
 radius = 1.1
 
-[node name="Player" type="CharacterBody3D" unique_id=2128249654]
+[node name="Player" type="CharacterBody3D" unique_id=1342788136]
 collision_layer = 2
 collision_mask = 113
 floor_max_angle = 0.80285144
 floor_snap_length = 0.35
 script = ExtResource("1_0owmy")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=700497587]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=616224048]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
 shape = SubResource("CapsuleShape3D_ugbui")
 
-[node name="Survival" type="Node" parent="." unique_id=2062377280]
+[node name="Survival" type="Node" parent="." unique_id=898985610]
 script = ExtResource("2_qek5x")
 
-[node name="Weapons" type="Node" parent="." unique_id=1717265262]
+[node name="Weapons" type="Node" parent="." unique_id=2124923025]
 script = ExtResource("3_5gtgg")
 
-[node name="Parkour" type="Node" parent="." unique_id=309968304]
+[node name="Parkour" type="Node" parent="." unique_id=1807329602]
 script = ExtResource("4_h17s1")
 
-[node name="Combat" type="Node" parent="." unique_id=732624749]
+[node name="Combat" type="Node" parent="." unique_id=879881258]
 script = ExtResource("5_je7p5")
 
-[node name="Visual" type="Node3D" parent="." unique_id=901595297]
+[node name="Visual" type="Node3D" parent="." unique_id=1713778771]
 script = ExtResource("6_fm80t")
 
-[node name="Model" parent="Visual" unique_id=913962129 instance=ExtResource("7_gx1jg")]
+[node name="Model" parent="Visual" unique_id=742751097 instance=ExtResource("7_gx1jg")]
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 0, 0, 0)
 
-[node name="InteractionArea" type="Area3D" parent="Visual" unique_id=93624740]
+[node name="InteractionArea" type="Area3D" parent="Visual" unique_id=546686144]
 collision_layer = 0
 collision_mask = 4
 monitorable = false
 
-[node name="Shape" type="CollisionShape3D" parent="Visual/InteractionArea" unique_id=305402900]
+[node name="Shape" type="CollisionShape3D" parent="Visual/InteractionArea" unique_id=450308706]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, -0.7)
 shape = SubResource("SphereShape3D_fcs02")

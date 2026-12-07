@@ -36,6 +36,12 @@ FAST = os.environ.get("FAST") == "1"
 #         dorso, presas curvas saindo do focinho, rabinho fino; atarracado: a escala no jogo encurta
 #         as pernas e o pescoço)
 VARIANT = os.environ.get("VARIANT", "horse")
+# cervo, lobo e javali têm anatomia própria em tamanho real (mesmos nomes de ossos do cavalo)
+if VARIANT in ("deer", "wolf", "boar"):
+    import importlib
+    L = importlib.import_module(VARIANT + "_layout")
+OWN = hasattr(L, "S")
+GS = getattr(L, "S", 1.0)                 # escala das passadas e deslocamentos das animações
 TEX = os.path.join(HERE, "../../assets/textures/world")
 X, Y, Z = Vector((1, 0, 0)), Vector((0, 1, 0)), Vector((0, 0, 1))
 V = DG.V
@@ -62,7 +68,8 @@ def define_bones():
     B.append(("head", V(L.NECK[3]), V(L.HEAD_TAIL), prev, True))
     for side, s in ((1, "R"), (-1, "L")):
         e = sx(L.EAR, side)
-        B.append((f"ear.{s}", e, e + Vector((0.025 * side, -0.02, 0.15)), "head", False))
+        el, ew, eo = getattr(L, "EAR_SIZE", (0.15, 0.035, 0.17))
+        B.append((f"ear.{s}", e, e + Vector((eo * el * side, -0.13 * el, el)), "head", False))
     prev = "root"
     for i in range(4):
         B.append((f"tail{i + 1}", V(L.TAIL[i]), V(L.TAIL[i + 1]), prev, i > 0))
@@ -104,7 +111,7 @@ def build_armature():
 
 def center_samples(step):
     # javali: tronco de barril (mais largo e mais fundo); o resto das variantes usa o do cavalo
-    fw, fh = (1.38, 1.22) if VARIANT == "boar" else (1.0, 1.0)
+    fw, fh = (1.38, 1.22) if VARIANT == "boar" and not OWN else (1.0, 1.0)
     return DG.sample_keys([(V((0.0, k[0], k[1])), [k[2] * fw, k[3] * fh, k[4], k[5]]) for k in L.CENTER], step)
 
 
@@ -117,31 +124,48 @@ def body_top(y):
 def build_parts():
     parts = {"skin": [], "hoof": [], "eye": [], "hair": [], "leather": [], "cloth": [], "iron": []}
     parts["skin"].append(DG.loft("Trunk", center_samples(0.06), 24, Z))
-    lk = 1.55 if VARIANT == "boar" else 1.0   # pernas grossas e curtas do javali
+    lk = 1.55 if VARIANT == "boar" and not OWN else 1.0   # pernas grossas e curtas do javali
+    fr_r = getattr(L, "FRONT_R", tuple(r * lk for r in (0.1, 0.14, 0.11, 0.08, 0.055, 0.045, 0.042)))
+    hi_r = getattr(L, "HIND_R", tuple(r * lk for r in (0.21, 0.22, 0.15, 0.1, 0.065, 0.047, 0.042)))
+    th_p = getattr(L, "THIGH", [(0.12, -0.78, 1.36), (0.2, -0.62, 1.14), (0.2, -0.5, 0.92)])
+    th_r = getattr(L, "THIGH_R", tuple(r * lk for r in (0.14, 0.14, 0.09)))
+    hoof_r = getattr(L, "HOOF_R", (0.05, 0.065))
+    hoof_h = getattr(L, "HOOF_H", 0.085)
     for side, s in ((1, "R"), (-1, "L")):
         f = [sx(p, side) for p in L.FRONT]
         mid_fore = f[2].lerp(f[3], 0.45)
         parts["skin"].append(DG.tube(f"Front{s}", [f[0] + Vector((-0.03 * side, 0.02, -0.08)), f[1], f[2], mid_fore, f[3], f[4],
                                                    f[4].lerp(f[5], 0.6)],
-                                     [r * lk for r in (0.1, 0.14, 0.11, 0.08, 0.055, 0.045, 0.042)], 12, Y, step=0.05, flat=0.95))
+                                     list(fr_r), 12, Y, step=0.05 * GS, flat=0.95))
         h = [sx(p, side) for p in L.HIND]
-        top = sx((0.17, -0.55, 1.45), side)
+        top = Vector((h[0].x * 0.8, h[0].y - 0.06, h[0].z + 0.1)) if OWN else sx((0.17, -0.55, 1.45), side)
         parts["skin"].append(DG.tube(f"Hind{s}", [top, h[0], h[1], h[1].lerp(h[2], 0.5), h[2], h[3], h[3].lerp(h[4], 0.6)],
-                                     [r * lk for r in (0.21, 0.22, 0.15, 0.1, 0.065, 0.047, 0.042)], 12, Y, step=0.05, flat=0.95))
+                                     list(hi_r), 12, Y, step=0.05 * GS, flat=0.95))
         # coxa/nádega: músculo grande unindo a perna à garupa
-        parts["skin"].append(DG.tube(f"Thigh{s}", [sx((0.12, -0.78, 1.36), side), sx((0.2, -0.62, 1.14), side),
-                                                   sx((0.2, -0.5, 0.92), side)], [r * lk for r in (0.14, 0.14, 0.09)], 12, Y, step=0.06))
+        parts["skin"].append(DG.tube(f"Thigh{s}", [sx(q, side) for q in th_p], list(th_r), 12, Y, step=0.06 * GS))
         for name, (fetlock, hoof) in (("F", (f[4], f[5])), ("H", (h[3], h[4]))):
-            parts["hoof"].append(DG.tube(f"Hoof{name}{s}", [hoof + Vector((0, 0.0, 0.085)), hoof + Vector((0, 0.025, 0.0))],
-                                         [0.05, 0.065], 12, Z, step=1e9))
+            if getattr(L, "PAW", False):
+                # pata de lobo: almofada achatada com os dedos para a frente
+                parts["hoof"].append(DG.tube(f"Hoof{name}{s}", [hoof + Vector((0, -0.01, hoof_h)), hoof + Vector((0, 0.025, 0.012)),
+                                                                hoof + Vector((0, 0.05, 0.008))],
+                                             [hoof_r[0], hoof_r[1], 0.01], 10, Y, step=1e9, flat=0.6))
+            else:
+                parts["hoof"].append(DG.tube(f"Hoof{name}{s}", [hoof + Vector((0, 0.0, hoof_h)), hoof + Vector((0, 0.3 * hoof_h, 0.0))],
+                                             list(hoof_r), 12, Z, step=1e9))
         # orelha
         e = sx(L.EAR, side)
-        ek = 1.5 if VARIANT in ("deer", "wolf") else (1.15 if VARIANT == "boar" else 1.0)
-        parts["skin"].append(DG.tube(f"Ear{s}", [e, e + Vector((0.02 * side * ek, -0.012, 0.08 * ek)),
-                                                 e + Vector((0.04 * side * ek, -0.02, 0.15 * ek))],
-                                     [0.035 * ek, 0.03 * ek, 0.004], 8, Y, step=1e9, flat=0.5))
-        bpy.ops.mesh.primitive_uv_sphere_add(segments=12, ring_count=8, radius=0.026,
-                                             location=sx((0.093, 1.43, 1.995), side))
+        if OWN:
+            el, ew, eo = L.EAR_SIZE
+            parts["skin"].append(DG.tube(f"Ear{s}", [e, e + Vector((eo * 0.5 * el * side, -0.07 * el, 0.5 * el)),
+                                                     e + Vector((eo * el * side, -0.13 * el, el))],
+                                         [ew, ew * 0.9, 0.003], 8, Y, step=1e9, flat=0.45))
+        else:
+            ek = 1.5 if VARIANT in ("deer", "wolf") else (1.15 if VARIANT == "boar" else 1.0)
+            parts["skin"].append(DG.tube(f"Ear{s}", [e, e + Vector((0.02 * side * ek, -0.012, 0.08 * ek)),
+                                                     e + Vector((0.04 * side * ek, -0.02, 0.15 * ek))],
+                                         [0.035 * ek, 0.03 * ek, 0.004], 8, Y, step=1e9, flat=0.5))
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=12, ring_count=8, radius=getattr(L, "EYE_R", 0.026),
+                                             location=sx(getattr(L, "EYE", (0.093, 1.43, 1.995)), side))
         eye = bpy.context.active_object
         eye.name = f"Eye{s}"
         bpy.ops.object.transform_apply(location=True, rotation=True, scale=True)
@@ -164,13 +188,14 @@ def build_tusks():
     """Presas do javali: saem do canto da boca, curvam para fora, para cima e para trás."""
     out = []
     for side in (1, -1):
-        base = Vector((0.045 * side, 1.56, 1.6))
+        tb = getattr(L, "TUSK_BASE", (0.045, 1.56, 1.6))
+        base = Vector((tb[0] * side, tb[1], tb[2]))
         pts = [base]
         d = Vector((0.5 * side, 0.25, 0.75)).normalized()
         p = base
         for i in range(4):
             d = (d + Vector((0.05 * side, -0.25, 0.0))).normalized()
-            p = p + d * 0.045
+            p = p + d * 0.03
             pts.append(p)
         out.append(DG.tube(f"Tusk{'R' if side > 0 else 'L'}", pts, [0.016, 0.014, 0.011, 0.007, 0.002], 6, Y, step=1e9))
     return out
@@ -183,37 +208,52 @@ def build_variant_hair():
         # crina de cerdas grossas da nuca até a garupa (arrepia quando ele carrega)
         for i in range(30):
             t = i / 29
-            y = 1.35 - t * 2.1
+            y = (0.66 - t * 1.1) if OWN else (1.35 - t * 2.1)
             top, w, cz = body_top(y)
             for k in range(2):
                 roots.append(Vector((0.03 * (k - 0.5), y, top - 0.03)))
                 dirs.append(Vector((0.3 * (k - 0.5), -0.35, 0.9)))
-                lens.append(0.16 + 0.06 * math.sin(t * math.pi))
-                wids.append(0.1)
+                # cerdas mais compridas na corcova dos ombros
+                lens.append((0.08 + 0.07 * math.sin(min(t * 1.6, 1.0) * math.pi * 0.5) * (1 - t * 0.6)) if OWN
+                            else 0.16 + 0.06 * math.sin(t * math.pi))
+                wids.append(0.07 if OWN else 0.1)
         out.append(_cards("Mane", roots, dirs, lens, wids, Vector((1, 0, 0))))
         roots, dirs, lens, wids = [], [], [], []
         for k in range(5):
             a = 2 * math.pi * k / 5
-            roots.append(Vector((math.cos(a) * 0.015, -0.92, 1.4 + math.sin(a) * 0.01)))
+            tr = getattr(L, "TAIL", [(0, -0.92, 1.4)])[0]
+            roots.append(Vector((math.cos(a) * 0.015, tr[1] - 0.04, tr[2] - 0.08 + math.sin(a) * 0.01)) if OWN else
+                         Vector((math.cos(a) * 0.015, -0.92, 1.4 + math.sin(a) * 0.01)))
             dirs.append(Vector((math.cos(a) * 0.05, -0.2, -0.9)))
-            lens.append(0.26)
+            lens.append(getattr(L, "TAIL_LEN", 0.26))
             wids.append(0.05)
         out.append(_cards("Tail", roots, dirs, lens, wids, Vector((1, 0, 0))))
     elif VARIANT == "wolf":
         # rabo peludo e grosso
         for k in range(22):
             a = 2 * math.pi * k / 22
-            roots.append(Vector((math.cos(a) * 0.06, -0.92 - 0.03 * math.sin(a), 1.38 + math.sin(a) * 0.05)))
-            dirs.append(Vector((math.cos(a) * 0.3, -0.55, -0.8)))
-            lens.append(0.7 + 0.08 * math.sin(k * 1.3))
-            wids.append(0.18)
+            tr = L.TAIL[0] if OWN else (0, -0.92, 1.38)
+            roots.append(Vector((math.cos(a) * 0.05, tr[1] - 0.03 * math.sin(a), tr[2] + math.sin(a) * 0.04)))
+            dirs.append(Vector((math.cos(a) * 0.3, -0.45, -0.85)))
+            lens.append(getattr(L, "TAIL_LEN", 0.7) + 0.05 * math.sin(k * 1.3))
+            wids.append(0.12 if OWN else 0.18)
         out.append(_cards("Tail", roots, dirs, lens, wids, lambda i: Vector((math.cos(2 * math.pi * i / 22 + 1.57), 0, 0.2))))
         # juba curta no pescoço (rufo)
         roots, dirs, lens, wids = [], [], [], []
         for i in range(16):
             t = i / 15
-            y = 1.3 - t * 0.5
+            y = (0.7 - t * 0.3) if OWN else (1.3 - t * 0.5)
             top, w, cz = body_top(y)
+            if OWN:
+                # rufo do lobo: pelo mais comprido nas laterais e embaixo do pescoço, deitado para trás
+                for k in range(4):
+                    a = math.radians(-20 + k * 40)
+                    side = 1 if k % 2 == 0 else -1
+                    roots.append(Vector((side * w * 0.9 * math.cos(a * 0.5), y, cz + (top - cz) * math.sin(a))))
+                    dirs.append(Vector((side * 0.35, -0.9, -0.15)))
+                    lens.append(0.09)
+                    wids.append(0.08)
+                continue
             for k in range(3):
                 roots.append(Vector((0.04 * (k - 1), y, top - 0.02)))
                 dirs.append(Vector((0.6 * (k - 1), -0.4, 0.3)))
@@ -223,9 +263,11 @@ def build_variant_hair():
     else:
         for k in range(8):
             a = 2 * math.pi * k / 8
-            roots.append(Vector((math.cos(a) * 0.03, -0.92, 1.4 + math.sin(a) * 0.02)))
-            dirs.append(Vector((math.cos(a) * 0.1, -0.5, -0.5)))
-            lens.append(0.2)
+            tr = L.TAIL[0] if OWN else (0, -0.92, 1.4)
+            roots.append(Vector((math.cos(a) * 0.025, tr[1], tr[2] + math.sin(a) * 0.02)))
+            # rabinho do cervo: curto, empinado quando alerta (por baixo é branco)
+            dirs.append(Vector((math.cos(a) * 0.15, -0.6, -0.4)) if OWN else Vector((math.cos(a) * 0.1, -0.5, -0.5)))
+            lens.append(getattr(L, "TAIL_LEN", 0.2))
             wids.append(0.09)
         out.append(_cards("Tail", roots, dirs, lens, wids, lambda i: Vector((math.cos(2 * math.pi * i / 8 + 1.57), 0, 0.2))))
     return out
@@ -235,19 +277,21 @@ def build_antlers():
     """Galhada do cervo: dois troncos curvos com 3 pontas cada (presos na cabeça)."""
     out = []
     for side in (1, -1):
-        base = Vector((0.07 * side, 1.32, 2.12))
+        ab = getattr(L, "ANTLER_BASE", (0.07, 1.32, 2.12))
+        ak = getattr(L, "ANTLER_K", 1.0)
+        base = Vector((ab[0] * side, ab[1], ab[2]))
         pts = [base]
         d = Vector((0.18 * side, -0.12, 0.45)).normalized()
         p = base
         for i in range(5):
             d = (d + Vector((0.06 * side, -0.05, -0.04))).normalized()
-            p = p + d * 0.12
+            p = p + d * 0.12 * ak
             pts.append(p)
         out.append(DG.tube(f"AntlerM{'R' if side > 0 else 'L'}", pts, [0.035, 0.03, 0.026, 0.02, 0.014, 0.006], 6, Y,
                            step=1e9))
         for j, (i, dd) in enumerate(((1, (0.05 * side, 0.3, 0.25)), (3, (0.1 * side, 0.15, 0.35)), (4, (0.02 * side, -0.1, 0.3)))):
             q0 = pts[i]
-            q1 = q0 + Vector(dd)
+            q1 = q0 + Vector(dd) * ak
             out.append(DG.tube(f"AntlerT{j}{'R' if side > 0 else 'L'}", [q0, q0.lerp(q1, 0.5), q1], [0.018, 0.012, 0.004], 5, Y,
                                step=1e9))
     return out
@@ -414,7 +458,11 @@ def skin(parts):
         elif n.startswith("Hind"):
             w(ob, ["root", f"femur.{s}", f"tibia.{s}", f"cannonh.{s}", f"pasternh.{s}"], 4.0, 2, bias={"root": 2.4})
         elif n.startswith("Thigh"):
-            w(ob, ["root", f"femur.{s}", "tail1"], 4.0, 2, bias={"root": 1.2, "tail1": 2.5})
+            if OWN:
+                # bicho pequeno: a raiz do rabo fica colada na coxa; o rabo não pode puxar a coxa
+                w(ob, ["root", f"femur.{s}"], 4.0, 2, bias={"root": 1.4})
+            else:
+                w(ob, ["root", f"femur.{s}", "tail1"], 4.0, 2, bias={"root": 1.2, "tail1": 2.5})
         elif n.startswith("Ear"):
             w(ob, [f"ear.{s}"], anchor=ob.data.vertices[0].co.copy())
     for ob in parts["hoof"]:
@@ -470,7 +518,7 @@ def coat_material():
     if VARIANT == "deer":
         base, dark, black = lin((0.46, 0.31, 0.18)), lin((0.3, 0.19, 0.1)), lin((0.2, 0.14, 0.09))
     elif VARIANT == "wolf":
-        base, dark, black = lin((0.42, 0.4, 0.37)), lin((0.2, 0.19, 0.18)), lin((0.12, 0.11, 0.1))
+        base, dark, black = lin((0.46, 0.42, 0.36)), lin((0.24, 0.22, 0.2)), lin((0.14, 0.13, 0.12))
     elif VARIANT == "boar":
         base, dark, black = lin((0.36, 0.29, 0.22)), lin((0.2, 0.16, 0.12)), lin((0.12, 0.1, 0.085))
     dapple = mats._noise(nt, vec, 6.0, 3.0, 0.5)
@@ -479,18 +527,19 @@ def coat_material():
     col = mats._mix(nt, mats._math(nt, "MULTIPLY", dapple, 0.18), col, lin((0.5, 0.27, 0.13)))
     dorsal = mats._math(nt, "MULTIPLY", mats._math(nt, "SUBTRACT", nsep.outputs["Z"], 0.55), 2.0, clamp=True)
     col = mats._mix(nt, mats._math(nt, "MULTIPLY", dorsal, 0.45), col, dark)
-    legs = mats._math(nt, "SUBTRACT", 1.0, mats._math(nt, "MULTIPLY", mats._math(nt, "SUBTRACT", sep.outputs["Z"], 0.48), 6.0, clamp=True))
+    cz = getattr(L, "COAT", {"muzzle_y": 1.52, "ear_z": 2.17, "leg_z": 0.48, "rump_y": -0.78})
+    legs = mats._math(nt, "SUBTRACT", 1.0, mats._math(nt, "MULTIPLY", mats._math(nt, "SUBTRACT", sep.outputs["Z"], cz["leg_z"]), 6.0 / GS, clamp=True))
     col = mats._mix(nt, legs, col, black)
-    muzzle = mats._math(nt, "MULTIPLY", mats._math(nt, "SUBTRACT", sep.outputs["Y"], 1.52), 9.0, clamp=True)
+    muzzle = mats._math(nt, "MULTIPLY", mats._math(nt, "SUBTRACT", sep.outputs["Y"], cz["muzzle_y"]), 9.0 / GS, clamp=True)
     col = mats._mix(nt, mats._math(nt, "MULTIPLY", muzzle, 0.85), col, lin((0.08, 0.06, 0.05)))
-    ears = mats._math(nt, "MULTIPLY", mats._math(nt, "SUBTRACT", sep.outputs["Z"], 2.17), 12.0, clamp=True)
+    ears = mats._math(nt, "MULTIPLY", mats._math(nt, "SUBTRACT", sep.outputs["Z"], cz["ear_z"]), 12.0 / GS, clamp=True)
     col = mats._mix(nt, ears, col, black)
     if VARIANT in ("deer", "wolf"):
         # barriga e anca claras (cervo: anca branca; lobo: peito e barriga creme)
         belly = mats._math(nt, "MULTIPLY", mats._math(nt, "SUBTRACT", -0.2, nsep.outputs["Z"]), 3.0, clamp=True)
         light = lin((0.86, 0.82, 0.74)) if VARIANT == "deer" else lin((0.75, 0.72, 0.66))
         col = mats._mix(nt, belly, col, light)
-        rump = mats._math(nt, "MULTIPLY", mats._math(nt, "SUBTRACT", -0.78, sep.outputs["Y"]), 8.0, clamp=True)
+        rump = mats._math(nt, "MULTIPLY", mats._math(nt, "SUBTRACT", cz["rump_y"], sep.outputs["Y"]), 8.0 / GS, clamp=True)
         if VARIANT == "deer":
             col = mats._mix(nt, rump, col, light)
     nt.links.new(col, bsdf.inputs["Base Color"])
@@ -515,7 +564,7 @@ def variant_hair_material():
     mix.inputs[0].default_value = 1.0
     nt = m.node_tree
     nt.links.new(img.outputs["Color"], mix.inputs[1])
-    tint = (2.4, 2.3, 2.1, 1) if VARIANT == "wolf" else ((1.1, 0.95, 0.8, 1) if VARIANT == "boar" else (3.0, 2.4, 1.9, 1))
+    tint = (3.0, 2.8, 2.5, 1) if VARIANT == "wolf" else ((1.1, 0.95, 0.8, 1) if VARIANT == "boar" else (3.0, 2.4, 1.9, 1))
     mix.inputs[2].default_value = tint
     nt.links.new(mix.outputs[0], bsdf.inputs["Base Color"])
     return m
@@ -557,7 +606,9 @@ GAITS = {
 
 def neck_pose(p, pitch=0.0, yaw=0.0, head_pitch=0.0):
     """pitch > 0: levanta o pescoço; head_pitch > 0: aponta o focinho para cima."""
-    if VARIANT == "wolf":
+    if OWN:
+        pass                   # a anatomia própria já tem a postura do pescoço
+    elif VARIANT == "wolf":
         pitch -= 42.0          # lobo: pescoço quase na horizontal, cabeça à frente
         head_pitch += 26.0
     elif VARIANT == "boar":
@@ -615,8 +666,8 @@ def hoof_rest(s, front):
 
 def gait_pose(rig, g, ph):
     p = DG.Pose(rig)
-    stance = g["speed"] * g["duty"] * g["cycle"]
-    bounce = -g["bounce"] * math.cos(2 * math.pi * g["bounce_n"] * (ph - g["duty"] * 0.5))
+    stance = g["speed"] * g["duty"] * g["cycle"] * GS
+    bounce = -g["bounce"] * GS * math.cos(2 * math.pi * g["bounce_n"] * (ph - g["duty"] * 0.5))
     pitch = g["pitch"] * math.sin(2 * math.pi * (ph - 0.15))
     p.root_off = Vector((0, 0, bounce - 0.01))
     p.W["root"] = qa(X, pitch)
@@ -631,7 +682,7 @@ def gait_pose(rig, g, ph):
         front = key[1] == "F"
         q = (ph - g["off"][key]) % 1.0
         base = hoof_rest("R" if s == "R" else "L", front)
-        center = base.y + (g["reach"] if front else -g["reach"])
+        center = base.y + (g["reach"] if front else -g["reach"]) * GS
         if q < g["duty"]:
             u = q / g["duty"]
             y = center + stance * (0.5 - u)
@@ -641,7 +692,7 @@ def gait_pose(rig, g, ph):
             u = (q - g["duty"]) / (1 - g["duty"])
             y = center - stance * 0.5 + stance * smooth(u)
             lift = g["lift_f"] if front else g["lift_h"]
-            z = lift * math.sin(math.pi * u) ** 0.8
+            z = lift * GS * math.sin(math.pi * u) ** 0.8
             fold = (g["fold_f"] if front else g["fold_h"]) * math.sin(math.pi * min(u * 1.15, 1.0))
         hoof = Vector((base.x, y, z))
         if front:
@@ -654,24 +705,25 @@ def gait_pose(rig, g, ph):
 def stand_pose(rig, t, graze=0.0, rest_leg=0.0, look=0.0):
     p = DG.Pose(rig)
     br = math.sin(2 * math.pi * t / 4.0)
-    p.root_off = Vector((0.01 * math.sin(2 * math.pi * t / 5.0), 0, -0.012 + 0.004 * br - 0.05 * graze))
+    p.root_off = Vector((0.01 * math.sin(2 * math.pi * t / 5.0), 0, -0.012 + 0.004 * br - 0.05 * graze)) * GS
     p.W["root"] = qa(X, -4.0 * graze) @ qa(Y, 0.8 * math.sin(2 * math.pi * t / 5.0))
     p.fk("spine2", qa(X, 0.3 * br))
     p.fk("chest", qa(X, -0.3 * br))
     # pastando: o pescoço desce quase todo pela base (cernelha) e o focinho aponta para o chão
-    neck_pose(p, pitch=-6 - 119 * graze + 1.5 * br, yaw=look * (1 - graze), head_pitch=48 * graze)
+    gp = -getattr(L, "GRAZE_PITCH", -119.0)
+    neck_pose(p, pitch=-6 - gp * graze + 1.5 * br, yaw=look * (1 - graze), head_pitch=48 * graze * (gp / 119.0))
     ears(p, t, alert=0.3 * (1 - graze))
     tail_pose(p, t, sway=6 + 10 * max(0.0, math.sin(2 * math.pi * t / 5.0 * 2)) ** 4, lift=-4, speed=0.6)
     for s in ("R", "L"):
         fr = hoof_rest(s, True)
         if graze > 0 and s == "L":
-            fr = fr + Vector((0, 0.18 * graze, 0))
+            fr = fr + Vector((0, 0.18 * graze * GS, 0))
         front_leg(p, s, fr, 0.0)
         hr = hoof_rest(s, False)
         fold = 0.0
         if s == "R" and rest_leg > 0:
             # pata de trás descansando: ponta do casco no chão, quadril desse lado baixa
-            hr = hr + Vector((0, 0.08 * rest_leg, 0.04 * rest_leg))
+            hr = hr + Vector((0, 0.08 * rest_leg, 0.04 * rest_leg)) * GS
             fold = 0.22 * rest_leg
         hind_leg(p, s, hr, fold)
     return p
@@ -680,7 +732,7 @@ def stand_pose(rig, t, graze=0.0, rest_leg=0.0, look=0.0):
 def rear_pose(rig, t, f, frames):
     k_up = smooth(min(f / 18, 1.0)) * (1 - smooth(max((f - 44) / 18, 0.0)))
     p = DG.Pose(rig)
-    p.root_off = Vector((0, -0.25 * k_up, 0.12 * k_up))
+    p.root_off = Vector((0, -0.25 * k_up, 0.12 * k_up)) * GS
     p.W["root"] = qa(X, 48 * k_up)
     p.fk("spine2", qa(X, -6 * k_up))
     p.fk("chest", qa(X, -8 * k_up))
@@ -690,10 +742,10 @@ def rear_pose(rig, t, f, frames):
     for s, side in (("R", 1), ("L", -1)):
         paw = math.sin(2 * math.pi * (t * 2.2 + (0.0 if s == "R" else 0.5)))
         fr = hoof_rest(s, True)
-        air = p.body(Vector((fr.x, fr.y - 0.25, 0.55 + 0.12 * paw)))
+        air = p.body(Vector((fr.x, fr.y - 0.25 * GS, (0.55 + 0.12 * paw) * GS)))
         hoof = fr.lerp(air, k_up)
         front_leg(p, s, hoof, 0.9 * k_up * (0.75 + 0.25 * paw))
-        hr = hoof_rest(s, False) + Vector((0, 0.3 * k_up, 0))
+        hr = hoof_rest(s, False) + Vector((0, 0.3 * k_up * GS, 0))
         hind_leg(p, s, hr, 0.0)
     return p
 

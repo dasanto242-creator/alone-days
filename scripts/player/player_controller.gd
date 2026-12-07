@@ -1180,6 +1180,10 @@ func use_item(index: int) -> bool:
 		return SnareTrap.place(self)
 	if d.id == &"camp_kit":
 		return TravelCamp.pitch(self)
+	if d.id == &"fishing_rod":
+		return Fishing.start(self)
+	if d.id == &"hunting_map":
+		return HuntingMap.open(self)
 	inventory.take_from(index, 1)
 	return _consume(d)
 
@@ -1522,4 +1526,5 @@ func _sleep(hours: float) -> void:
 			camp.start_event(camp_event)
 		Events.notify.emit("Você dormiu %d hora%s. %s" % [int(round(hours)), "" if int(round(hours)) == 1 else "s",
 			["Acordou com as costas doendo.", "Descansou bem.", "Que noite! Acordou renovado."][clampi(int(q * 2.99), 0, 2)]])
+		SaveGame.request("dormiu")
 		_show_rest_panel(), 1.0)

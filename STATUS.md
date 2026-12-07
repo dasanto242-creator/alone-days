@@ -601,6 +601,49 @@ IK) e medindo o brilho com a câmera real do jogo (`tools/light_probe.tscn`).
   translúcida de verdade (SSS) no celular; cabelo em cartões, não fio a fio; tecido só a capa tem
   física; ainda não testado no celular.
 
+## Menu, salvamento, pesca, casa de caça, mapa em 1ª pessoa, bichos novos (07/12)
+- **Abertura sem a logo da Godot:** imagem própria com o título (assets/ui/splash.png, fonte
+  Cinzel, licença OFL em assets/fonts).
+- **Menu inicial** (`scenes/ui/main_menu.tscn`): arte do jogo ao fundo (herói pescando no lago ao
+  entardecer, `tools/menu_shot.tscn`), Continuar (dia, hora, lugar e tempo jogado), Novo jogo
+  (confirma antes de apagar), Configurações, Créditos, Sair. O mundo começa a carregar já no
+  menu: ao tocar em jogar, abre em ~2 s.
+- **Tela de carregamento** (`scripts/ui/loading_screen.gd`): título, barra, dicas; cobre a troca
+  de cena, aplica o salvamento e o aquecimento de shaders e some.
+- **Configurações** (menu e pausa): gráficos, limite de FPS, sensibilidade e inversão da câmera,
+  vibração, volume geral e da música (barramento "Music"), painel de desempenho.
+- **Pausa** (botão ao lado da mochila ou "voltar" do Android): Continuar, Salvar agora,
+  Configurações, Menu inicial, Sair. Morte: "Voltar ao último salvamento" ou Menu inicial.
+- **Salvamento automático** (`scripts/core/save_game.gd`, user://save.dat): jogador, bolsa e
+  roupas, arma e flecha, hora/dia/clima, reputação/títulos/feitos, contrato, lendários, recordes
+  de pesca, masmorras (portas, alavancas, armadilhas, enigmas, chefes), lugares descobertos,
+  baús, acampamento montado. A cada minuto e ao descobrir, acordar, entregar contrato, derrubar
+  chefe/lendário, sair de caverna, comprar/vender e ao fechar o app. Em caverna guarda a entrada.
+- **Bichos com anatomia própria** (`tools/character/{deer,wolf,boar}_layout.py`): cervo de pescoço
+  longo, pernas finas, orelhas grandes e rabinho branco; lobo de peito fundo, focinho comprido,
+  orelhas em pé, rufo e rabo peludo, patas com almofadas; javali de tronco de barril, cabeça em
+  cunha com disco no focinho, presas e crina. Tamanho real, mesmas animações (passadas na escala).
+- **Pesca** (`scripts/world/fishing.gd`): vara e minhocas; lançar (animação), boia na água,
+  beliscos, "Fisgar!", briga com tensão da linha ("Puxar" segurando; linha arrebenta), mostra o
+  peixe na mão. Rio: truta, salmão; lago/brejo: carpa, perca, lúcio; mar: robalo, cavala.
+  Amanhecer/entardecer/chuva e isca: mordem mais. Lendário Bagre-Rei no Lago do Norte. Peixe
+  assado na fogueira. Quatro animações novas.
+- **Casa de caça** (banca na praça de Valdoria): paga 85% pelos despojos de caça e pesca (lojas
+  comuns: 40%) e o valor cheio pelos lendários (peles 520–650, Bagre-Rei 480); vende o mapa de
+  caça, vara, iscas, flechas, laços, arco de chifre.
+- **Mapa de caça em primeira pessoa** (`scripts/world/hunting_map.gd`): tira da cintura, abre
+  com as duas mãos e a câmera vai para os olhos; o pergaminho mostra terrenos de caça, lugares e
+  horários dos lendários (e "abatido"), pontos de pesca, a casa de caça e "você está aqui".
+  Aproximar/Afastar, Guardar. Com o mapa na bolsa, o mapa do mundo e o minimapa mostram isso.
+- **Terrenos de caça** (`scripts/world/hunting_grounds.gd`): 5 áreas com mais bichos da espécie,
+  chamados ao longe (berro de cervo, uivo, coruja, pica-pau), revoada de pássaros ao fazer
+  barulho, mirante de madeira (sobe e vê os bichos marcados no minimapa), saleiro, cocho,
+  carcaça velha e trilha de bichos.
+- **Minimapa**: maior, moldura com N/L/S/O, nome do lugar, vê mais longe a cavalo, escurece à
+  noite, vilas/cavernas/ruínas, terrenos de caça, acampamento, distância até o objetivo.
+- Testes: `tools/menu_flow_test.tscn` (menu → novo jogo → salvar → menu → continuar) e 55 novos
+  no smoke test.
+
 ## Esfolar e assar com animação; bichos de frente (07/12)
 - **Bichos corriam de ré:** o modelo (esqueleto do cavalo) olha para -Z e o código virava o +Z
   para onde ia. Corrigido em `Animal._face`; teste mede a cabeça na frente do movimento.

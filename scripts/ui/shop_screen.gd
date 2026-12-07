@@ -178,7 +178,7 @@ func _refresh() -> void:
 		var d := s.data()
 		if d == null or s.item_id == &"coin":
 			continue
-		var value := Shop.sell_price(s.item_id, s.durability)
+		var value := _shop.sell_value(s.item_id, s.durability)
 		var name_q := ("%s x%d" % [d.display_name, s.quantity]) if s.quantity > 1 else d.display_name
 		var b := _slot(d, "%s\n+%d" % [name_q, value])
 		b.name = "Sell_%d" % i
@@ -215,6 +215,7 @@ func buy(id: StringName, qty := 1) -> bool:
 
 
 func _buy(id: StringName, qty: int) -> void:
+	SaveGame.request("loja")
 	buy(id, qty)
 
 
@@ -227,4 +228,5 @@ func sell_index(index: int) -> int:
 
 
 func _sell(index: int) -> void:
+	SaveGame.request("loja")
 	sell_index(index)

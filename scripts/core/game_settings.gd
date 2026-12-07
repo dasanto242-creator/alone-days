@@ -20,6 +20,13 @@ var _auto_time := 0.0
 var _auto_frames := 0
 var look_sensitivity: float = 1.0
 var haptics_enabled: bool = true
+## Áudio (0..1): geral (tudo) e música (barramento "Music", dentro do geral).
+var master_volume: float = 1.0
+var music_volume: float = 0.8
+## Painel de desempenho (FPS, draw calls) no canto da tela.
+var show_perf: bool = true
+## Câmera: inverter o olhar para cima/baixo.
+var invert_y: bool = false
 ## Escala de resolução 3D automática: se o FPS não segura, a imagem é desenhada um pouco menor
 ## (a interface continua nítida) até o mínimo do perfil.
 var dynamic_scale := 1.0
@@ -30,6 +37,10 @@ const RES_MIN := [0.5, 0.58, 0.7]
 
 
 func _ready() -> void:
+	if AudioServer.get_bus_index("Music") < 0:
+		AudioServer.add_bus()
+		AudioServer.set_bus_name(AudioServer.bus_count - 1, "Music")
+		AudioServer.set_bus_send(AudioServer.bus_count - 1, "Master")
 	var first_run := not FileAccess.file_exists(SETTINGS_PATH)
 	var old_version := _load()
 	if (first_run or old_version < SETTINGS_VERSION) and OS.has_feature("mobile"):
@@ -117,7 +128,38 @@ func apply() -> void:
 	viewport.mesh_lod_threshold = [4.0, 2.0, 1.0][quality]
 	# terreno: Baixo = 3 leituras de textura sem relevo; Médio = relevo; Alto = tudo
 	RenderingServer.global_shader_parameter_set(&"gfx_detail", float(quality))
+	_apply_audio()
 	Events.quality_changed.emit(quality)
+
+
+func _apply_audio() -> void:
+	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(master_volume, 0.0001)))
+	AudioServer.set_bus_mute(0, master_volume <= 0.001)
+	var mi := AudioServer.get_bus_index("Music")
+	if mi >= 0:
+		AudioServer.set_bus_volume_db(mi, linear_to_db(maxf(music_volume, 0.0001)))
+		AudioServer.set_bus_mute(mi, music_volume <= 0.001)
+
+
+func set_volume(master: float, music: float) -> void:
+	master_volume = clampf(master, 0.0, 1.0)
+	music_volume = clampf(music, 0.0, 1.0)
+	_apply_audio()
+	save()
+
+
+func set_option(key: String, value: Variant) -> void:
+	match key:
+		"look_sensitivity":
+			look_sensitivity = clampf(float(value), 0.3, 2.5)
+		"haptics":
+			haptics_enabled = bool(value)
+		"show_perf":
+			show_perf = bool(value)
+			Events.quality_changed.emit(quality)
+		"invert_y":
+			invert_y = bool(value)
+	save()
 
 
 func vibrate(duration_ms: int = 12, amplitude: float = 0.4) -> void:
@@ -132,6 +174,10 @@ func save() -> void:
 	cfg.set_value("graphics", "fps_limit", fps_limit)
 	cfg.set_value("controls", "look_sensitivity", look_sensitivity)
 	cfg.set_value("controls", "haptics", haptics_enabled)
+	cfg.set_value("controls", "invert_y", invert_y)
+	cfg.set_value("audio", "master", master_volume)
+	cfg.set_value("audio", "music", music_volume)
+	cfg.set_value("interface", "show_perf", show_perf)
 	cfg.save(SETTINGS_PATH)
 
 
@@ -145,4 +191,8 @@ func _load() -> int:
 		fps_limit = 0
 	look_sensitivity = cfg.get_value("controls", "look_sensitivity", look_sensitivity)
 	haptics_enabled = cfg.get_value("controls", "haptics", haptics_enabled)
+	invert_y = cfg.get_value("controls", "invert_y", invert_y)
+	master_volume = cfg.get_value("audio", "master", master_volume)
+	music_volume = cfg.get_value("audio", "music", music_volume)
+	show_perf = cfg.get_value("interface", "show_perf", show_perf)
 	return int(cfg.get_value("graphics", "version", 1))

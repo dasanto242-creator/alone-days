@@ -29,6 +29,10 @@ func _ready() -> void:
 		tr.name = "Tracks"
 		add_child(tr)
 	Hunting.register_rumors()
+	if HuntingGrounds.instance == null or not is_instance_valid(HuntingGrounds.instance):
+		var hg := HuntingGrounds.new()
+		hg.name = "HuntingGrounds"
+		add_child(hg)
 	# bichos costumam rondar ruínas: ao achar um lugar antigo, há rastros frescos por perto
 	Events.place_discovered.connect(func(_n: String) -> void:
 		if _player == null or _player.global_position.y < -50.0:
@@ -73,6 +77,7 @@ func _process_impl(delta: float) -> void:
 		if spot != Vector3.INF:
 			_sounders.append(_spawn_group(BOAR, spot, randi_range(2, 3), false, randi_range(0, 3)))
 	_legend_tick()
+	_zone_tick(night)
 	if _packs.size() < (MAX_PACKS + (1 if night else 0)) and randf() < (0.5 if night else 0.25):
 		var spot := _find_spot(["plains", "mountain", "swamp"], 120.0)
 		if spot != Vector3.INF:
@@ -91,6 +96,42 @@ func _cleanup(groups: Array) -> void:
 			for a in alive:
 				(a as Node).queue_free()
 			groups.erase(g)
+
+
+## Terreno de caça: um bando a mais da espécie do lugar, nascendo mais perto (60–120 m).
+func _zone_tick(night: bool) -> void:
+	var zone := HuntingGrounds.zone_at(_player.global_position)
+	if zone.is_empty():
+		return
+	var sp: Array = zone.species
+	if "deer" in sp and _herds.size() < MAX_HERDS + 1:
+		var spot := _zone_spot(zone)
+		if spot != Vector3.INF:
+			_herds.append(_spawn_group(DEER, spot, randi_range(3, 6), false, randi_range(1, 2)))
+	if "boar" in sp and _sounders.size() < MAX_SOUNDERS + 1 and randf() < 0.6:
+		var spot2 := _zone_spot(zone)
+		if spot2 != Vector3.INF:
+			_sounders.append(_spawn_group(BOAR, spot2, randi_range(2, 4), false, randi_range(1, 3)))
+	if "wolf" in sp and _packs.size() < MAX_PACKS + 1 and randf() < (0.6 if night else 0.3):
+		var spot3 := _zone_spot(zone)
+		if spot3 != Vector3.INF:
+			_packs.append(_spawn_group(WOLF, spot3, randi_range(2, 4), false))
+
+
+func _zone_spot(zone: Dictionary) -> Vector3:
+	var space := get_world_3d().direct_space_state
+	var c: Vector3 = zone.at
+	for k in 12:
+		var a := randf() * TAU
+		var p := _player.global_position + Vector3(cos(a), 0, sin(a)) * randf_range(60.0, 120.0)
+		if Vector2(p.x - c.x, p.z - c.z).length() > float(zone.r) + 30.0:
+			continue
+		var q := PhysicsRayQueryParameters3D.create(Vector3(p.x, 400.0, p.z), Vector3(p.x, -60.0, p.z), 1)
+		var hit := space.intersect_ray(q)
+		if hit.is_empty() or (hit.normal as Vector3).y < 0.8 or StillWater.depth_at(p.x, p.z) > 0.0:
+			continue
+		return hit.position
+	return Vector3.INF
 
 
 ## Lugar de chão firme, fora das vilas e da água, a 100–160 m do jogador.

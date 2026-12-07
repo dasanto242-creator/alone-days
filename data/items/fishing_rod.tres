@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/fishing_rod.svg" id="1_s0s3t"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_8n8wo"]
+
+[resource]
+script = ExtResource("2_8n8wo")
+id = &"fishing_rod"
+display_name = "Vara de pesca"
+description = "Vara de bambu com molinete, linha, anzol e boia. Na beira da água, \"Pescar\"."
+icon = ExtResource("1_s0s3t")
+category = 5
+weight = 1.0
+price = 35
+use_verb = "Pescar"
+world_size = Vector3(1.2, 0.04, 0.04)
+world_color = Color(0.55, 0.42, 0.24, 1)

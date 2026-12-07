@@ -62,3 +62,4 @@ static func boss_down(body: Node3D) -> void:
 	if nm != "":
 		cleared[nm] = true
 	room.call("on_boss_down")
+	SaveGame.request("chefe")

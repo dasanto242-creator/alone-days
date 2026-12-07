@@ -95,6 +95,38 @@ static func pitch(player: PlayerController) -> bool:
 	return true
 
 
+## Acampamento salvo: volta montado de uma vez (sem a montagem animada).
+static func restore(player: PlayerController, xf: Transform3D, lit: bool, is_hidden: bool) -> void:
+	if is_instance_valid(current):
+		return
+	var c := TravelCamp.new()
+	c.name = "TravelCamp"
+	player.get_parent().add_child(c)
+	c.global_transform = xf
+	c._player = player
+	c.hidden = is_hidden
+	current = c
+	for i in 4:
+		c._part("stake%d" % i, c._stake(i))
+	c._part("tent", c._tent())
+	c._part("tent_body", c._tent_body())
+	c._part("ring", c._stone_ring())
+	if lit:
+		c._light_fire()
+	c._part("cot", c._cot())
+	c._part("tripod", c._tripod())
+	c._part("rack", c._rack())
+	c._part("seats", c._seats())
+	c._part("spot_tent", c._spot("TentSpot", Vector3(0, 0.6, 0.9), "tent"))
+	c._part("spot_cook", c._spot("CookSpot", FIRE + Vector3(0.9, 0.5, 0.0), "cook"))
+	for i in SEATS.size():
+		c._part("spot_seat%d" % i, c._spot("SeatSpot%d" % i, SEATS[i] + Vector3(0, 0.5, 0), "seat"))
+	c._part("spot_horse", c._spot("HorseSpot", Vector3(-2.6, 0.6, 1.0), "horse"))
+	for k in c._parts:
+		(c._parts[k] as Node3D).scale = Vector3.ONE
+	c._merge_static.call_deferred()
+
+
 static func _ground(player: Node3D, p: Vector3) -> Vector3:
 	var q := PhysicsRayQueryParameters3D.create(p + Vector3.UP * 3.0, p + Vector3.DOWN * 6.0, 1)
 	q.exclude = [(player as CollisionObject3D).get_rid()]

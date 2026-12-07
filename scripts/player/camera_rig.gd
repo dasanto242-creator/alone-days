@@ -127,6 +127,8 @@ func _process(delta: float) -> void:
 
 func _process_impl(delta: float) -> void:
 	var look := TouchInput.consume_look() * GameSettings.look_sensitivity * (0.5 if aiming else 1.0)
+	if GameSettings.invert_y:
+		look.y = -look.y
 	_yaw_deg = wrapf(_yaw_deg - look.x, -180.0, 180.0)
 	_pitch_deg = clampf(_pitch_deg - look.y, min_pitch, max_pitch)
 	if _dragon and is_instance_valid(_dragon):

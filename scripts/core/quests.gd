@@ -307,6 +307,7 @@ func objective_text() -> String:
 
 ## Entrega no quadro. Retorna a mensagem (ou "" se ainda não terminou).
 func turn_in(board: Node3D) -> String:
+	SaveGame.request("contrato")
 	if active.is_empty() or active.state != "done" or String(board.get("town")) != String(active.town):
 		return ""
 	var player := get_tree().get_first_node_in_group("player")

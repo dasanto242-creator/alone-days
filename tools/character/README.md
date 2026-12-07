@@ -39,3 +39,9 @@ Para mudar a aparência: ajuste `BODY_TARGETS` (forma do corpo) e as cores em `G
 - `build_horse.py` — cavalo; `VARIANT=boar` gera o javali (presas, crina eriçada, pelo escuro,
   cabeça baixa) no mesmo esqueleto:
   `VARIANT=boar ~/blender-venv/bin/python tools/character/build_horse.py assets/models/boar/boar.glb`
+
+- `deer_layout.py`, `wolf_layout.py`, `boar_layout.py` — anatomia de cada bicho em tamanho real
+  (mesmos ossos do cavalo, passadas na escala `S`); `build_horse.py` usa o layout da variante.
+- `preview_animal.py` — prévia de um bicho (perfil e 3/4, parado e correndo):
+  `~/blender-venv/bin/python tools/character/preview_animal.py assets/models/deer/deer.glb /tmp/cervo.png idle,gallop`
+- Pesca e mapa: `fish_idle`, `fish_reel`, `fish_cast`, `fish_catch`, `map_open`, `map_read` (life_anims.py).

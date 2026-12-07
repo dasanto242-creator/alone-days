@@ -48,6 +48,11 @@ func _ready() -> void:
 		print("kinds ", Tracks.KINDS)
 		get_tree().quit()
 		return
+	if only == "novos":
+		await _new_things()
+		print("SYS shots: OK")
+		get_tree().quit()
+		return
 	if only == "esfolar":
 		await _skin_and_roast()
 		print("SYS shots: OK")
@@ -244,6 +249,76 @@ func _skin_and_roast() -> void:
 	r.k = 1.55
 	await get_tree().create_timer(1.0).timeout
 	await _save("assar_4_queimando")
+
+
+func _new_things() -> void:
+	var wt := WorldTime.instance
+	wt.hour = 10.5
+	var wl := _world.find_child("Wildlife", true, false) as Wildlife
+	wl.process_mode = Node.PROCESS_MODE_DISABLED
+	# bichos lado a lado
+	var base := _ground(-150.0, 120.0)
+	_player.global_position = base + Vector3(0, 0.3, 12)
+	await get_tree().create_timer(0.6).timeout
+	var row: Array = []
+	row.append_array(wl.spawn_deer_at(base + Vector3(-3.0, 0, 0), 1))
+	row.append_array(wl.spawn_wolves_at(base + Vector3(0.5, 0, 0), 1))
+	row.append_array(wl.spawn_boars_at(base + Vector3(3.5, 0, 0), 1, 0))
+	await get_tree().create_timer(0.3).timeout
+	for i in row.size():
+		var a := row[i] as Animal
+		a.process_mode = Node.PROCESS_MODE_DISABLED
+		a.global_position = _ground(base.x - 3.0 + i * 3.3, base.z) + Vector3.UP * 0.02
+		a.rotation.y = -PI * 0.5
+	await get_tree().create_timer(0.5).timeout
+	_look(base + Vector3(0.3, 1.3, 6.2), base + Vector3(0.3, 0.6, 0))
+	await _save("animais_lado")
+	_look(base + Vector3(-5.5, 1.1, 3.0), base + Vector3(-2.0, 0.8, 0))
+	await _save("cervo_perto")
+	_look(base + Vector3(5.5, 0.9, 2.6), base + Vector3(2.5, 0.5, 0))
+	await _save("javali_lobo_perto")
+	for a in row:
+		a.queue_free()
+	# mirante na Campina dos Cervos
+	for hs in get_tree().get_nodes_in_group("high_seats"):
+		if HuntingGrounds.zone_at((hs as Node3D).global_position).get("name", "") == "Campina dos Cervos":
+			var hsp := (hs as Node3D).global_position
+			print("mirante em ", hsp)
+			var best := Vector3.ZERO
+			for k in 8:
+				var a := k * TAU / 8.0
+				var c := _ground(hsp.x + cos(a) * 11.0, hsp.z + sin(a) * 11.0)
+				if best == Vector3.ZERO or c.y < best.y:
+					best = c
+			_player.global_position = best + Vector3.UP * 0.5
+			await get_tree().create_timer(0.8).timeout
+			_look(best + Vector3.UP * 3.0, hsp + Vector3(0, 2.6, 0))
+			await _save("mirante")
+	# casa de caça em Valdoria
+	for sh in get_tree().get_nodes_in_group("shops"):
+		if String(sh.get("kind")) == "hunter":
+			var sp := (sh as Node3D).global_transform
+			_player.global_position = sp.origin + sp.basis.z * 4.0 + Vector3.UP * 0.3
+			await get_tree().create_timer(1.5).timeout
+			_look(sp.origin + sp.basis.z * 5.0 + Vector3.UP * 2.2 + sp.basis.x * 1.5, sp.origin + Vector3.UP * 1.2)
+			await _save("casa_de_caca")
+	# HUD com o minimapa melhorado (câmera do jogo)
+	_player.global_position = _ground(-350.0, -300.0) + Vector3.UP * 0.3
+	await get_tree().create_timer(1.5).timeout
+	_cam.current = false
+	(get_tree().get_first_node_in_group("camera_rig") as Node).get_node("Yaw/Pitch/SpringArm3D/Camera3D").set("current", true)
+	await get_tree().create_timer(1.0).timeout
+	await _save("hud_minimapa")
+	# mapa em primeira pessoa
+	_player.inventory.add_item(&"hunting_map", 1)
+	_player.use_item(_player.inventory.index_of(&"hunting_map"))
+	await get_tree().create_timer(3.0).timeout
+	await _save("mapa_primeira_pessoa")
+	HuntingMap.current._zoom = true
+	await get_tree().create_timer(1.5).timeout
+	await _save("mapa_primeira_pessoa_perto")
+	HuntingMap.current.close()
+	await get_tree().create_timer(1.0).timeout
 
 
 func _ground(x: float, z: float) -> Vector3:

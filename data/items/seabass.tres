@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/seabass.svg" id="1_reqk8"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_bmiy8"]
+
+[resource]
+script = ExtResource("2_bmiy8")
+id = &"seabass"
+display_name = "Robalo"
+description = "Peixe do mar, de carne branca. Os mercadores da costa pagam bem."
+icon = ExtResource("1_reqk8")
+category = 0
+weight = 1.2
+max_stack = 4
+price = 14
+use_verb = "Comer cru"
+restore_food = 10.0
+world_size = Vector3(0.45, 0.1, 0.12)
+world_color = Color(0.7, 0.72, 0.75, 1)

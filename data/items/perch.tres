@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/perch.svg" id="1_0tv4i"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_yfnju"]
+
+[resource]
+script = ExtResource("2_yfnju")
+id = &"perch"
+display_name = "Perca"
+description = "Peixe pequeno de listras. Fácil de pescar."
+icon = ExtResource("1_0tv4i")
+category = 0
+weight = 0.4
+max_stack = 8
+price = 5
+use_verb = "Comer cru"
+restore_food = 6.0
+world_size = Vector3(0.22, 0.06, 0.07)
+world_color = Color(0.5, 0.55, 0.3, 1)

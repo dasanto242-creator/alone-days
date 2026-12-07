@@ -16,6 +16,14 @@ static func collect(tree: SceneTree) -> Array:
 		out.append({"kind": "quest", "pos": (q as Node3D).global_position, "always": true})
 	for c in tree.get_nodes_in_group("bandit_camps"):
 		out.append({"kind": "camp", "pos": (c as Node3D).global_position, "always": true})
+	# bichos avistados do mirante (marcados por alguns segundos)
+	var now := Time.get_ticks_msec()
+	for a in tree.get_nodes_in_group("animals"):
+		if int(a.get_meta("spotted_until", 0)) > now and not a.is_dead():
+			out.append({"kind": "animal_" + String(a.get("species")), "pos": (a as Node3D).global_position, "always": false})
+	# acampamento de viagem montado
+	if is_instance_valid(TravelCamp.current):
+		out.append({"kind": "tent", "pos": TravelCamp.current.global_position, "always": true})
 	for b in tree.get_nodes_in_group("bandits"):
 		if not b.is_dead() and float(b.get("awareness")) >= 1.0:
 			out.append({"kind": "enemy", "pos": (b as Node3D).global_position, "always": false})
@@ -47,6 +55,19 @@ static func draw_icon(ci: CanvasItem, kind: String, at: Vector2, s: float) -> vo
 		"enemy":
 			ci.draw_circle(at, 5.0 * s, shadow)
 			ci.draw_circle(at, 3.6 * s, Color(0.95, 0.2, 0.15))
+		"animal_deer", "animal_boar", "animal_wolf":
+			var col: Color = {"animal_deer": Color(0.85, 0.65, 0.35), "animal_boar": Color(0.55, 0.42, 0.32),
+				"animal_wolf": Color(0.78, 0.78, 0.8)}[kind]
+			ci.draw_circle(at, 5.5 * s, shadow)
+			ci.draw_circle(at, 4.0 * s, col)
+			if kind == "animal_deer":
+				ci.draw_line(at + Vector2(-2, -3) * s, at + Vector2(-4, -8) * s, col, 1.5 * s)
+				ci.draw_line(at + Vector2(2, -3) * s, at + Vector2(4, -8) * s, col, 1.5 * s)
+		"tent":
+			var tri := PackedVector2Array([at + Vector2(0, -8) * s, at + Vector2(8, 6) * s, at + Vector2(-8, 6) * s])
+			ci.draw_colored_polygon(tri, Color(0.86, 0.78, 0.55))
+			ci.draw_polyline(tri + PackedVector2Array([tri[0]]), shadow, 1.5)
+			ci.draw_line(at + Vector2(0, -8) * s, at + Vector2(0, 6) * s, Color(0.4, 0.3, 0.2), 1.5)
 
 
 ## Seta do jogador (dir = direção na tela).

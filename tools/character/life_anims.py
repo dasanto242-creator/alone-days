@@ -1379,6 +1379,134 @@ def spit_turn(rig):
     bake(rig, "spit_turn", t, cyclic=True, step=2, extra=extra, dirs=dirs)
 
 
+# ================================================================ pesca
+
+def _rod_dirs(up=0.65, back=0.0):
+    """Vara na direita: dedos fecham em volta do cabo, a vara sai pelo polegar (para a frente e
+    para cima; back > 0 joga a ponta para trás, por cima do ombro)."""
+    return {"R": (D(1.0, 0.0, -0.15), D(0.0, -1.0 + back * 1.8, up + back * 0.6)),
+            "L": (D(1.0, 0.1, -0.2), D(0.0, -1.0, up))}
+
+
+def fish_idle(rig):
+    """Esperando o peixe: em pé, vara para a frente e para cima, a direita no cabo junto do quadril,
+    a esquerda mais à frente na vara; balanço leve e respiração."""
+    base = standing(rig)
+    base.update({"rh": V(-0.12, -0.30, 1.1), "lh": V(-0.03, -0.46, 1.2), "rfist": 0.95, "lfist": 0.85,
+                 "lean": 3.0, "hp": 8.0, "tyaw": -8.0})
+    frames = 120
+    t = Keys(base, [(0, {}), (frames, {})])
+
+    def extra(s, f):
+        b = _breath(f, 60)
+        s["rh"] = V(-0.12, -0.30, 1.1 + 0.008 * b)
+        s["lh"] = V(-0.03, -0.46 + 0.01 * math.sin(2 * math.pi * f / frames), 1.2 + 0.01 * b)
+        s["hy"] = 4.0 * math.sin(2 * math.pi * f / frames)
+
+    def dirs(s, f):
+        return _rod_dirs(0.62 + 0.04 * math.sin(2 * math.pi * f / frames))
+    bake(rig, "fish_idle", t, cyclic=True, step=2, extra=extra, dirs=dirs)
+
+
+def fish_reel(rig):
+    """Puxando o peixe: corpo um pouco para trás, vara erguida, a direita girando a manivela do
+    molinete e a esquerda firme lá na frente."""
+    base = standing(rig)
+    base.update({"lh": V(-0.02, -0.5, 1.34), "rfist": 0.95, "lfist": 0.95, "lean": -6.0, "hp": 4.0,
+                 "tyaw": -6.0, "pel": rig.rest_head["root"] + V(0, 0.04, -0.03)})
+    frames = 24
+    t = Keys(base, [(0, {}), (frames, {})])
+
+    def extra(s, f):
+        a = 2 * math.pi * f / frames
+        s["rh"] = V(-0.13, -0.33 + 0.05 * math.cos(a), 1.16 + 0.05 * math.sin(a))
+        s["lh"] = V(-0.02, -0.5, 1.34 + 0.015 * math.sin(a * 2))
+
+    def dirs(s, f):
+        return _rod_dirs(1.15)
+    bake(rig, "fish_reel", t, cyclic=True, step=2, extra=extra, dirs=dirs)
+
+
+def fish_cast(rig):
+    """Lançar: leva a vara para trás por cima do ombro direito, espera um instante e chicoteia
+    para a frente (o anzol voa); depois volta à posição de espera."""
+    base = standing(rig)
+    idle = {"rh": V(-0.12, -0.30, 1.1), "lh": V(-0.03, -0.46, 1.2), "lean": 3.0, "hp": 8.0, "tyaw": -8.0}
+    t = Keys(base, [
+        (0, dict(idle, rfist=0.95, lfist=0.85)),
+        (14, {"rh": V(-0.2, -0.06, 1.52), "lh": V(-0.06, -0.2, 1.4), "lean": -6.0, "tyaw": -24.0, "hp": -4.0}),
+        (20, {"rh": V(-0.21, -0.03, 1.55)}),
+        (27, {"rh": V(-0.1, -0.46, 1.36), "lh": V(0.0, -0.56, 1.3), "lean": 12.0, "tyaw": 10.0, "hp": 10.0}),
+        (34, {"rh": V(-0.11, -0.4, 1.24), "lh": V(-0.02, -0.52, 1.24)}),
+        (54, dict(idle)),
+    ])
+
+    def dirs(s, f):
+        if f < 22:
+            k = min(f / 14.0, 1.0)
+            return _rod_dirs(0.65, back=k)
+        if f < 30:
+            k = 1.0 - (f - 22) / 8.0
+            return _rod_dirs(0.3 + 0.35 * (1 - k), back=max(0.0, k))
+        return _rod_dirs(0.65)
+    bake(rig, "fish_cast", t, step=1, dirs=dirs)
+
+
+def fish_catch(rig):
+    """Pescou: a esquerda ergue o peixe na frente do rosto para olhar, a direita segura a vara."""
+    base = standing(rig)
+    base.update({"rh": V(-0.12, -0.30, 1.1), "rfist": 0.95, "lfist": 0.8, "tyaw": -8.0})
+    t = Keys(base, [
+        (0, {"lh": V(-0.03, -0.46, 1.2), "hp": 8.0}),
+        (16, {"lh": V(0.06, -0.38, 1.46), "hp": -6.0, "hy": 10.0}),
+        (40, {"lh": V(0.07, -0.36, 1.48), "hy": -6.0}),
+        (60, {"lh": V(0.12, -0.2, 1.05), "hp": 6.0, "hy": 0.0}),
+    ])
+
+    def dirs(s, f):
+        d = _rod_dirs(0.6)
+        d["L"] = (D(-0.2, -0.3, -1.0), D(-1.0, 0.0, 0.0))
+        return d
+    bake(rig, "fish_catch", t, step=1, dirs=dirs)
+
+
+# ================================================================ mapa em primeira pessoa
+
+def map_open(rig):
+    """Tira o mapa dobrado da cintura e abre com as duas mãos na frente do rosto."""
+    base = standing(rig)
+    t = Keys(base, [
+        (0, {"lh": None, "rh": None}),
+        (10, {"rh": V(-0.22, -0.02, 0.98), "rfist": 0.8}),
+        (22, {"rh": V(-0.06, -0.36, 1.3), "lh": V(0.06, -0.36, 1.3), "lfist": 0.75, "hp": 14.0}),
+        (36, {"rh": V(-0.2, -0.38, 1.32), "lh": V(0.2, -0.38, 1.32), "hp": 18.0}),
+    ])
+
+    def dirs(s, f):
+        return {"R": (D(0.0, -0.3, 1.0), D(0.3, -1.0, 0.0)), "L": (D(0.0, -0.3, 1.0), D(-0.3, -1.0, 0.0))}
+    bake(rig, "map_open", t, step=1, dirs=dirs)
+
+
+def map_read(rig):
+    """Lendo o mapa aberto: as duas mãos seguram as bordas na frente do peito, a cabeça olha
+    para baixo; respiração e um leve balanço."""
+    base = standing(rig)
+    base.update({"rh": V(-0.2, -0.38, 1.32), "lh": V(0.2, -0.38, 1.32), "rfist": 0.75, "lfist": 0.75, "hp": 18.0})
+    frames = 140
+    t = Keys(base, [(0, {}), (frames, {})])
+
+    def extra(s, f):
+        b = _breath(f, 70)
+        sway = math.sin(2 * math.pi * f / frames)
+        s["rh"] = V(-0.2, -0.38 + 0.01 * sway, 1.32 + 0.01 * b)
+        s["lh"] = V(0.2, -0.38 - 0.01 * sway, 1.32 + 0.01 * b + 0.006 * sway)
+        s["hy"] = 3.0 * sway
+
+    def dirs(s, f):
+        return {"R": (D(0.0, -0.3, 1.0), D(0.3, -1.0, 0.0)), "L": (D(0.0, -0.3, 1.0), D(-0.3, -1.0, 0.0))}
+    bake(rig, "map_read", t, cyclic=True, step=2, extra=extra, dirs=dirs)
+
+
 def create_all(rig):
     for fn in (sit_down, stand_up, sit_idle, sit_rest, sit_talk, sit_cards, sit_sleep, sit_drink, sit_eat,
                sit_wipe_mouth, lie_down, get_up, lie_idle, waiter_order, place_on_table, wipe_table, sweep,
@@ -1386,5 +1514,6 @@ def create_all(rig):
                idle_rain, idle_hot, wave,
                talk_gesture, cheer, laugh, startle, sad_idle, play_lute, hang_laundry, hold_tray, carry_crate,
                shield_head, kneel_work, kneel_inspect, hammer_stake, pull_lever, examine_object, brush_horse,
-               push_heavy, sit_ground, skin_cut, skin_pull, carve_meat, skewer_meat, roast_stick, spit_turn):
+               push_heavy, sit_ground, skin_cut, skin_pull, carve_meat, skewer_meat, roast_stick, spit_turn,
+               fish_idle, fish_reel, fish_cast, fish_catch, map_open, map_read):
         fn(rig)

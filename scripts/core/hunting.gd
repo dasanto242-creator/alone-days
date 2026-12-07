@@ -94,6 +94,8 @@ static func on_skinned(a: Animal) -> void:
 
 
 static func on_kill(a: Animal) -> void:
+	if a.legend != "":
+		SaveGame.request("lendário")
 	var q := Engine.get_main_loop() as SceneTree
 	if q == null:
 		return

@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/roast_fish.svg" id="1_tkkks"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_bnw4p"]
+
+[resource]
+script = ExtResource("2_bnw4p")
+id = &"roast_fish"
+display_name = "Peixe assado"
+description = "Peixe assado no espeto, casquinha dourada."
+icon = ExtResource("1_tkkks")
+category = 0
+weight = 0.5
+max_stack = 5
+price = 9
+use_verb = "Comer"
+restore_food = 30.0
+buff = "farto"
+buff_time = 360.0
+world_size = Vector3(0.3, 0.06, 0.08)
+world_color = Color(0.55, 0.38, 0.18, 1)

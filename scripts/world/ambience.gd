@@ -35,6 +35,7 @@ func _ready() -> void:
 		var m := AudioStreamPlayer.new()
 		m.volume_db = -80.0
 		add_child(m)
+		m.bus = &"Music"
 		_music.append(m)
 
 

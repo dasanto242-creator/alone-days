@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/king_catfish.svg" id="1_a6fpx"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_0xkv0"]
+
+[resource]
+script = ExtResource("2_0xkv0")
+id = &"king_catfish"
+display_name = "Bagre-Rei"
+description = "O peixe lendário do Lago do Norte: barbatanas como remos, bigodes de um palmo. Vale uma fortuna na casa de caça."
+icon = ExtResource("1_a6fpx")
+weight = 4.0
+price = 480
+world_size = Vector3(1.2, 0.25, 0.3)
+world_color = Color(0.25, 0.24, 0.2, 1)

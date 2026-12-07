@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/pike.svg" id="1_ya76r"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_5pyd7"]
+
+[resource]
+script = ExtResource("2_5pyd7")
+id = &"pike"
+display_name = "Lúcio"
+description = "Predador dos lagos, cheio de dentes. Briga muito na linha."
+icon = ExtResource("1_ya76r")
+category = 0
+weight = 1.8
+max_stack = 3
+price = 18
+use_verb = "Comer cru"
+restore_food = 12.0
+world_size = Vector3(0.6, 0.08, 0.1)
+world_color = Color(0.38, 0.45, 0.28, 1)

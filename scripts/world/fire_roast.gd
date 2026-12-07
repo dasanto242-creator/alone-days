@@ -11,8 +11,11 @@ extends Node3D
 ##   5. com a carne pronta no espeto: comer ali mesmo ou guardar na bolsa.
 ## Mexer o direcional ou levar um golpe tira a carne do fogo como estiver.
 
-const RAW_TO_ROAST := {&"venison": &"roast_venison", &"boar_meat": &"roast_boar"}
-const COOK_TIME := {&"venison": 12.0, &"boar_meat": 15.0}
+const RAW_TO_ROAST := {&"venison": &"roast_venison", &"boar_meat": &"roast_boar", &"trout": &"roast_fish",
+	&"salmon": &"roast_fish", &"carp": &"roast_fish", &"perch": &"roast_fish", &"pike": &"roast_fish",
+	&"seabass": &"roast_fish", &"mackerel": &"roast_fish"}
+const COOK_TIME := {&"venison": 12.0, &"boar_meat": 15.0, &"trout": 9.0, &"perch": 8.0, &"mackerel": 9.0,
+	&"carp": 10.0, &"seabass": 10.0, &"salmon": 12.0, &"pike": 12.0}
 const RAW := Color(0.62, 0.15, 0.13)
 const PINK := Color(0.66, 0.32, 0.24)
 const DONE := Color(0.5, 0.26, 0.1)

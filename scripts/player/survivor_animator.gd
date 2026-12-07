@@ -39,7 +39,7 @@ const LOOPING: Array[StringName] = [&"idle", &"walk", &"run", &"sprint", &"crouc
 const POSES: Array[StringName] = [&"sit_idle", &"sit_rest", &"sit_talk", &"sit_cards", &"sit_sleep", &"lie_idle",
 	&"wipe_table", &"sweep", &"stir_pot", &"warm_hands", &"sad_idle", &"play_lute", &"hang_laundry",
 	&"idle_cold", &"idle_rain", &"idle_hot", &"kneel_work", &"hammer_stake", &"brush_horse", &"push_heavy", &"sit_ground",
-	&"skin_cut", &"skin_pull", &"carve_meat", &"roast_stick", &"spit_turn"]
+	&"skin_cut", &"skin_pull", &"carve_meat", &"roast_stick", &"spit_turn", &"fish_idle", &"fish_reel", &"map_read"]
 ## Usos que acontecem sentado/deitado (o IK dos pés fica desligado: os pés não estão no chão firme)
 const POSE_USES: Array[StringName] = [&"sit_down", &"stand_up", &"sit_drink", &"sit_eat", &"sit_wipe_mouth",
 	&"lie_down", &"get_up"]
@@ -58,7 +58,7 @@ const USES: Array[StringName] = [&"drink", &"eat", &"pickup", &"vault", &"climb"
 	&"build_fire", &"mount_dragon", &"dismount_dragon", &"horse_mount", &"horse_dismount", &"drink_river",
 	&"sit_down", &"stand_up", &"sit_drink", &"sit_eat", &"sit_wipe_mouth", &"lie_down", &"get_up", &"waiter_order",
 	&"place_on_table", &"pour_drink", &"rub_hands", &"wipe_face", &"shake_off", &"catch_breath", &"laugh", &"startle",
-	&"kneel_inspect", &"pull_lever", &"examine_object", &"trunk_open", &"skewer_meat"]
+	&"kneel_inspect", &"pull_lever", &"examine_object", &"trunk_open", &"skewer_meat", &"fish_cast", &"fish_catch", &"map_open"]
 const UPPER_BONES := ["spine02", "spine01", "neck", "head", "jaw", "clavicle", "shoulder", "upperarm",
 	"lowerarm", "wrist", "finger"]
 const ACTION_BONES := ["spine04", "spine03"]
@@ -655,6 +655,16 @@ var _held_prop: Node3D
 var _quiver: Node3D
 
 
+## Posição da cabeça (olhos) no mundo.
+func head_position() -> Vector3:
+	if _skel == null:
+		return global_position + Vector3.UP * 1.62
+	var hb := _skel.find_bone("head")
+	if hb < 0:
+		return global_position + Vector3.UP * 1.62
+	return _skel.global_transform * _skel.get_bone_global_pose(hb).origin + Vector3.UP * 0.07
+
+
 func hand_socket(side: String) -> Node3D:
 	return _sockets.get("Socket_Hand_" + side) as Node3D
 
@@ -867,6 +877,16 @@ func _update_tool() -> void:
 	var lp := l.global_position
 	var fwd := -global_basis.z
 	match _tool_kind:
+		&"hunting_map":
+			# pergaminho aberto entre as duas mãos, virado para os olhos (tool_target = olhos)
+			var center := (lp + rp) * 0.5 + Vector3.UP * 0.05
+			var xr := (rp - lp)
+			xr = xr.normalized() if xr.length() > 0.05 else global_basis.x
+			var to_eye := (tool_target - center) if tool_target != Vector3.INF else (Vector3.UP * 0.6 - fwd * 0.3)
+			var zn := to_eye.normalized()
+			xr = (xr - zn * xr.dot(zn)).normalized()
+			var yn := zn.cross(xr)
+			_tool.global_transform = Transform3D(Basis(xr, yn, zn), center)
 		&"broom":
 			# cabo passa pelas duas mãos e vai até o chão
 			var axis := (lp - rp).normalized()
@@ -906,7 +926,7 @@ func _update_tool() -> void:
 			var thumb := r.global_basis.y.normalized()
 			if absf(fingers.dot(thumb)) > 0.95:
 				thumb = Vector3.UP
-			var b := Basis.looking_at(thumb, fingers) if _tool_kind in [&"hammer", &"crate", &"knife"] else Basis.looking_at(fingers, thumb)
+			var b := Basis.looking_at(thumb, fingers) if _tool_kind in [&"hammer", &"crate", &"knife", &"fishing_rod"] else Basis.looking_at(fingers, thumb)
 			if _tool_kind == &"crate":
 				b = Basis(Vector3.UP, global_rotation.y)
 				rp = (rp + lp) * 0.5 + Vector3.DOWN * 0.02 + fwd * 0.02

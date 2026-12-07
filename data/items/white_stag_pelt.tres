@@ -10,6 +10,6 @@ display_name = "Pele do Cervo Branco"
 description = "Pele branca, macia e quente como nenhuma outra. Dizem que quem a veste anda entre os bichos sem ser notado."
 icon = ExtResource("1_a0nx7")
 weight = 2.0
-price = 300
+price = 650
 world_size = Vector3(0.5, 0.05, 0.36)
 world_color = Color(0.95, 0.95, 0.93, 1)

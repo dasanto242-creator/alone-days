@@ -19,8 +19,11 @@ func _ready() -> void:
 	add_to_group("touch_blocker")
 	_quality_button.pressed.connect(GameSettings.cycle_quality)
 	_fps_button.pressed.connect(GameSettings.cycle_fps_limit)
-	Events.quality_changed.connect(func(_level: int) -> void: _refresh_buttons())
-	Events.modal_changed.connect(func(open: bool) -> void: visible = not open)
+	Events.quality_changed.connect(func(_level: int) -> void:
+		_refresh_buttons()
+		visible = GameSettings.show_perf)
+	Events.modal_changed.connect(func(open: bool) -> void: visible = not open and GameSettings.show_perf)
+	visible = GameSettings.show_perf
 	_refresh_buttons()
 
 

@@ -78,13 +78,31 @@ func get_res(path: String) -> Resource:
 	return r
 
 
-func _maybe_warmup() -> void:
+## Chamado pela tela de carregamento depois de abrir o mundo (vindo do menu).
+func warm_world() -> void:
+	warmed = false
 	var scene := get_tree().current_scene
-	# só no jogo de verdade (testes e ferramentas carregam o mundo do jeito deles)
-	if scene == null or scene.scene_file_path != ProjectSettings.get_setting("application/run/main_scene"):
+	if scene == null:
 		warmed = true
 		return
 	await _warmup(scene)
+
+
+func _maybe_warmup() -> void:
+	var scene := get_tree().current_scene
+	# só no jogo de verdade (testes e ferramentas carregam o mundo do jeito deles)
+	if scene == null or scene.scene_file_path != SaveGame.WORLD_SCENE or not _real_game():
+		warmed = true
+		return
+	await _warmup(scene)
+
+
+## O mundo aberto pelo jogo (menu/tela de carregamento, ou direto sem menu), não por testes.
+func _real_game() -> bool:
+	for a in OS.get_cmdline_args():
+		if a.contains("tools/"):
+			return false
+	return true
 
 
 func _warmup(scene: Node) -> void:
@@ -96,6 +114,8 @@ func _warmup(scene: Node) -> void:
 		cam = get_viewport().get_camera_3d()
 	var layer := CanvasLayer.new()
 	layer.layer = 120
+	if is_instance_valid(LoadingScreen.active):
+		layer.visible = false   # a tela de carregamento já cobre tudo
 	var bg := ColorRect.new()
 	bg.color = Color(0.05, 0.05, 0.05)
 	bg.set_anchors_preset(Control.PRESET_FULL_RECT)

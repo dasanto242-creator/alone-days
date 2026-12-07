@@ -22,7 +22,7 @@ static func mat(key: String) -> StandardMaterial3D:
 		"dirty": Color(0.35, 0.28, 0.2), "apple": Color(0.62, 0.12, 0.08), "foam": Color(0.95, 0.92, 0.84),
 		"leather": Color(0.36, 0.22, 0.12), "iron": Color(0.3, 0.3, 0.32), "steel": Color(0.72, 0.72, 0.74),
 		"raw_meat": Color(0.62, 0.15, 0.13), "fat": Color(0.92, 0.86, 0.74), "bone": Color(0.86, 0.82, 0.7),
-		"stick": Color(0.5, 0.38, 0.24),
+		"stick": Color(0.5, 0.38, 0.24), "cork": Color(0.62, 0.48, 0.32), "bamboo": Color(0.7, 0.6, 0.38),
 	}.get(key, Color(0.5, 0.5, 0.5))
 	m.albedo_color = c
 	m.roughness = 0.35 if key in ["tin", "ale", "mead", "water", "stew"] else 0.85
@@ -168,6 +168,13 @@ static func mesh(kind: String) -> ArrayMesh:
 		"stick":
 			# graveto verde descascado (eixo -Z, 1,15 m), ponta afiada
 			parts = [["cyl", "stick", Vector3(0.011, 1.15, 0.013), T(0, 0, -0.575, PI * 0.5)]]
+		"fishing_rod":
+			# vara: cabo de cortiça na mão, molinete embaixo, vara afinando até a ponta (eixo -Z, 2,2 m)
+			parts = [["cyl", "cork", Vector3(0.017, 0.36, 0.017), T(0, 0, 0.04, PI * 0.5)],
+				["cyl", "iron", Vector3(0.035, 0.03, 0.035), Transform3D(Basis(Vector3.FORWARD, PI * 0.5), Vector3(-0.05, 0, 0.08))],
+				["box", "iron", Vector3(0.05, 0.012, 0.012), T(-0.03, 0, 0.08)],
+				["cyl", "bamboo", Vector3(0.008, 1.05, 0.012), T(0, 0, -0.66, PI * 0.5)],
+				["cyl", "bamboo", Vector3(0.004, 0.85, 0.008), T(0, 0, -1.6, PI * 0.5)]]
 		"meat_chunk":
 			parts = [["sph", "raw_meat", Vector3(0.075, 0.09, 0), Transform3D(Basis().scaled(Vector3(1.35, 0.7, 1.0)), Vector3(0, 0.03, 0))],
 				["box", "fat", Vector3(0.12, 0.012, 0.05), T(0.01, 0.055, 0.01)]]
@@ -203,6 +210,28 @@ static func make(kind: String) -> MeshInstance3D:
 static func tool_mesh(kind: StringName) -> Node3D:
 	if kind == &"roast_stick":
 		return roast_stick()
+	if kind == &"hunting_map":
+		# pergaminho de 64 × 46 cm (a textura do mapa vem do HuntingMap) com uma moldura de couro
+		var root := Node3D.new()
+		root.name = "HuntingMapProp"
+		var paper := MeshInstance3D.new()
+		paper.name = "Paper"
+		var q := QuadMesh.new()
+		q.size = Vector2(0.64, 0.457)
+		paper.mesh = q
+		paper.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(paper)
+		var back := MeshInstance3D.new()
+		var bq := QuadMesh.new()
+		bq.size = Vector2(0.65, 0.467)
+		back.mesh = bq
+		back.position = Vector3(0, 0, -0.003)
+		back.rotation.y = PI
+		var bm := StandardMaterial3D.new()
+		bm.albedo_color = Color(0.72, 0.62, 0.45)
+		back.material_override = bm
+		root.add_child(back)
+		return root
 	return make(String(kind))
 
 

@@ -10,6 +10,6 @@ display_name = "Presa de Ferro"
 description = "A presa do javali lendário: dura como metal. Um ferreiro sabe o que fazer com ela."
 icon = ExtResource("1_aci5g")
 weight = 0.8
-price = 260
+price = 520
 world_size = Vector3(0.3, 0.06, 0.06)
 world_color = Color(0.55, 0.55, 0.52, 1)

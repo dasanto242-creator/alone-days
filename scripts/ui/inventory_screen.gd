@@ -343,6 +343,7 @@ func _condition_name(value: float) -> String:
 const HELP := {
 	&"camp_kit": ["Como acampar", "TravelCamp"],
 	&"snare": ["Como armar o laço", "snare"],
+	&"fishing_rod": ["Como pescar", "fishing"],
 	&"venison": ["Como assar", "roast"],
 	&"boar_meat": ["Como assar", "roast"],
 }
@@ -359,6 +360,8 @@ func _on_help() -> void:
 			Events.note_requested.emit("Como armar o laço", SnareTrap.GUIDE)
 		"roast":
 			Events.note_requested.emit("Como assar carne", FireRoast.GUIDE)
+		"fishing":
+			Events.note_requested.emit("Como pescar", Fishing.GUIDE)
 
 
 func _on_primary() -> void:
@@ -378,7 +381,7 @@ func _on_primary() -> void:
 			wh.choose_arrows(d.id)
 			Events.notify.emit("No arco: %s" % d.display_name)
 		_refresh()
-	elif d.id in [&"snare", &"camp_kit"]:
+	elif d.id in [&"snare", &"camp_kit", &"fishing_rod", &"hunting_map"]:
 		close()
 		_player.use_item(_selected_index)
 	elif d.is_usable():

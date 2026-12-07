@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/hunting_map.svg" id="1_11wfm"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_8lr5e"]
+
+[resource]
+script = ExtResource("2_8lr5e")
+id = &"hunting_map"
+display_name = "Mapa de caça"
+description = "Mapa do caçador-mor de Valdoria: onde vivem os cervos, javalis e lobos, os bons pontos de pesca e os lugares dos bichos lendários."
+icon = ExtResource("1_11wfm")
+category = 5
+price = 40
+use_verb = "Abrir o mapa"
+world_size = Vector3(0.25, 0.02, 0.2)
+world_color = Color(0.8, 0.72, 0.55, 1)

@@ -359,7 +359,8 @@ func _build_animal(species: String) -> Node:
 	var visual := _node(Node3D, "Visual", a)
 	var model := (load("res://assets/models/%s/%s.glb" % [species, species]) as PackedScene).instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE) as Node3D
 	model.name = "Model"
-	model.scale = {"deer": Vector3(0.5, 0.64, 0.62), "wolf": Vector3(0.42, 0.47, 0.5), "boar": Vector3(0.6, 0.44, 0.5)}[species]
+	# cervo, lobo e javali têm anatomia própria em tamanho real (tools/character/*_layout.py)
+	model.scale = Vector3.ONE
 	visual.add_child(model)
 	return a
 
@@ -497,7 +498,7 @@ func _build_hud() -> Node:
 	notes.offset_bottom = 200
 
 	var overlay := _node(PanelContainer, "PerformanceOverlay", hud, "res://scripts/diagnostics/performance_overlay.gd") as PanelContainer
-	overlay.position = Vector2(196, 12)
+	overlay.position = Vector2(216, 12)
 	overlay.mouse_filter = Control.MOUSE_FILTER_PASS
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.04, 0.05, 0.04, 0.6)
@@ -522,7 +523,7 @@ func _build_hud() -> Node:
 	# minimapa (canto superior esquerdo) e mapa inteiro
 	var mini := _node(Control, "Minimap", safe, "res://scripts/ui/minimap.gd") as Control
 	mini.position = Vector2(16, 14)
-	mini.size = Vector2(166, 166)
+	mini.size = Vector2(186, 186)
 	var wmap := _node(Control, "WorldMapScreen", hud, "res://scripts/ui/world_map_screen.gd") as Control
 	wmap.set_anchors_preset(Control.PRESET_FULL_RECT)
 	var inv_screen := _node(Control, "InventoryScreen", hud, "res://scripts/ui/inventory_screen.gd") as Control
@@ -539,13 +540,17 @@ func _build_hud() -> Node:
 	note_ui.set_anchors_preset(Control.PRESET_FULL_RECT)
 	# relógio e clima embaixo do minimapa
 	var clock := _node(Label, "Clock", safe, "res://scripts/ui/clock_label.gd") as Label
-	clock.position = Vector2(16, 184)
-	clock.size = Vector2(166, 24)
+	clock.position = Vector2(16, 204)
+	clock.size = Vector2(186, 24)
 	clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	clock.add_theme_font_size_override("font_size", 14)
 	clock.add_theme_color_override("font_color", Color(0.95, 0.93, 0.86))
 	clock.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))
 	clock.add_theme_constant_override("outline_size", 4)
+	# menu de pausa: botão ao lado da mochila (salvar, configurações, menu inicial)
+	var pause := _node(Control, "PauseMenu", safe, "res://scripts/ui/pause_menu.gd") as Control
+	pause.set_anchors_preset(Control.PRESET_FULL_RECT)
+	pause.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var death := _node(Control, "DeathScreen", hud, "res://scripts/ui/death_screen.gd") as Control
 	death.set_anchors_preset(Control.PRESET_FULL_RECT)
 	return hud
@@ -890,6 +895,9 @@ func _setup_world_gen() -> void:
 		[-4.0, 2.0, 1.8, 0.5], [5.5, 3.1, 1.3, 0.9], [-6.0, -4.0, 0.8, 0.8], [8.0, -10.0, 0.8, 0.8],
 		[-3.0, -22.0, 0.8, 0.8], [7.0, 12.0, 0.3, 5.1],
 	]
+	# clareira de cada terreno de caça (mirante, saleiro, cocho: tools/world_places.gd)
+	for z in HuntingGrounds.ZONES:
+		wg.keep_clear.append([z.at.x, z.at.z, 22.0, 26.0])
 	wg.make_materials()
 	var world := Node3D.new()
 	world.name = "WorldTerrain"
@@ -1112,7 +1120,10 @@ const PRICES := {
 	"bread": 2, "wheat": 1, "stolen_goods": 0, "ale": 3, "room_key": 0, "cloak": 45,
 	# caça
 	"boar_meat": 5, "boar_hide": 18, "bones": 2, "antlers": 22, "tusks": 20, "fangs": 12, "leather": 22, "herbs": 2,
-	"white_stag_pelt": 300, "iron_tusk": 260, "elder_pelt": 280,
+	"white_stag_pelt": 650, "iron_tusk": 520, "elder_pelt": 600,
+	# pesca e mapa de caça
+	"fishing_rod": 35, "bait": 1, "trout": 8, "salmon": 22, "carp": 9, "perch": 5, "pike": 18, "seabass": 14,
+	"mackerel": 7, "king_catfish": 480, "roast_fish": 9, "hunting_map": 40,
 	"fur_cloak": 85, "stag_mantle": 420, "elder_cloak": 440, "jacket_fur": 75, "leather_armor_plus": 125,
 	"iron_tusk_shield": 380, "horn_bow": 155, "arrow_broad": 2, "arrow_bodkin": 3, "snare": 12, "camp_kit": 60,
 	"roast_venison": 10, "roast_boar": 12, "burnt_meat": 1, "hunter_stew": 14, "herbal_tea": 6,
@@ -1283,6 +1294,32 @@ func _build_items() -> bool:
 		_item("arrow_bodkin", "Flechas perfurantes", "Ponta fina de aço temperado: atravessa escudo e cota de malha.",
 			C.AMMO, 0.05, 30, W.BOX, Vector3(0.02, 0.02, 0.8), Color(0.5, 0.52, 0.55),
 			{"world_rotation": Vector3(90, 0, 0), "model_from": "arrow"}),
+		_item("fishing_rod", "Vara de pesca", "Vara de bambu com molinete, linha, anzol e boia. Na beira da água, \"Pescar\".",
+			C.TOOL, 1.0, 1, W.BOX, Vector3(1.2, 0.04, 0.04), Color(0.55, 0.42, 0.24),
+			{"use_verb": "Pescar"}),
+		_item("bait", "Minhocas (isca)", "Lata de minhocas. Com isca o peixe morde quase duas vezes mais rápido.",
+			C.MISC, 0.02, 30, W.BOX, Vector3(0.08, 0.06, 0.08), Color(0.45, 0.3, 0.25)),
+		_item("trout", "Truta", "Peixe de rio, de carne rosada. Assada na fogueira é uma delícia.",
+			C.FOOD, 0.6, 5, W.BOX, Vector3(0.3, 0.06, 0.08), Color(0.55, 0.52, 0.42), {"use_verb": "Comer cru", "restore_food": 8.0}),
+		_item("salmon", "Salmão", "Peixe grande que sobe o rio. Raro e bem pago.",
+			C.FOOD, 1.6, 3, W.BOX, Vector3(0.5, 0.1, 0.12), Color(0.75, 0.55, 0.45), {"use_verb": "Comer cru", "restore_food": 12.0}),
+		_item("carp", "Carpa", "Peixe de lago e de brejo, gordo e dourado.",
+			C.FOOD, 1.0, 5, W.BOX, Vector3(0.38, 0.1, 0.12), Color(0.6, 0.48, 0.22), {"use_verb": "Comer cru", "restore_food": 9.0}),
+		_item("perch", "Perca", "Peixe pequeno de listras. Fácil de pescar.",
+			C.FOOD, 0.4, 8, W.BOX, Vector3(0.22, 0.06, 0.07), Color(0.5, 0.55, 0.3), {"use_verb": "Comer cru", "restore_food": 6.0}),
+		_item("pike", "Lúcio", "Predador dos lagos, cheio de dentes. Briga muito na linha.",
+			C.FOOD, 1.8, 3, W.BOX, Vector3(0.6, 0.08, 0.1), Color(0.38, 0.45, 0.28), {"use_verb": "Comer cru", "restore_food": 12.0}),
+		_item("seabass", "Robalo", "Peixe do mar, de carne branca. Os mercadores da costa pagam bem.",
+			C.FOOD, 1.2, 4, W.BOX, Vector3(0.45, 0.1, 0.12), Color(0.7, 0.72, 0.75), {"use_verb": "Comer cru", "restore_food": 10.0}),
+		_item("mackerel", "Cavala", "Peixe do mar, azulado e listrado.",
+			C.FOOD, 0.6, 6, W.BOX, Vector3(0.3, 0.06, 0.08), Color(0.35, 0.5, 0.55), {"use_verb": "Comer cru", "restore_food": 7.0}),
+		_item("king_catfish", "Bagre-Rei", "O peixe lendário do Lago do Norte: barbatanas como remos, bigodes de um palmo. Vale uma fortuna na casa de caça.",
+			C.MISC, 4.0, 1, W.BOX, Vector3(1.2, 0.25, 0.3), Color(0.25, 0.24, 0.2)),
+		_item("roast_fish", "Peixe assado", "Peixe assado no espeto, casquinha dourada.",
+			C.FOOD, 0.5, 5, W.BOX, Vector3(0.3, 0.06, 0.08), Color(0.55, 0.38, 0.18),
+			{"use_verb": "Comer", "restore_food": 30.0, "buff": "farto", "buff_time": 360.0}),
+		_item("hunting_map", "Mapa de caça", "Mapa do caçador-mor de Valdoria: onde vivem os cervos, javalis e lobos, os bons pontos de pesca e os lugares dos bichos lendários.",
+			C.TOOL, 0.1, 1, W.BOX, Vector3(0.25, 0.02, 0.2), Color(0.8, 0.72, 0.55), {"use_verb": "Abrir o mapa"}),
 		_item("snare", "Armadilha de laço", "Laço de couro preso numa estaca. Arme no rastro dos bichos; com carne de isca, eles vêm.",
 			C.TOOL, 0.6, 5, W.BOX, Vector3(0.3, 0.06, 0.06), Color(0.45, 0.32, 0.2),
 			{"use_verb": "Armar"}),

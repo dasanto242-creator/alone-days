@@ -423,6 +423,10 @@ func _run_stage2() -> void:
 	await _run_hunting()
 	await _run_camp()
 	await _run_dungeons()
+	await _run_fishing()
+	await _run_hunter()
+	await _run_menu()
+	await _run_save()
 
 	# --- Morte
 	stats.apply_damage(500.0)
@@ -1053,6 +1057,303 @@ func _run_roast() -> void:
 	_check("Tirar crua: a carne volta para a bolsa", _player.inventory.count_of(&"venison") == raw and FireRoast.current == null)
 	fire.queue_free()
 	_prep_player_keep()
+
+
+# ================================================================ PESCA
+
+## Beira do Lago do Norte, de frente para a água.
+func _shore() -> Array:
+	var c: Vector3 = Fishing.LEGEND.at
+	for k in 16:
+		var a := k * TAU / 16.0
+		var dir := Vector3(cos(a), 0, sin(a))
+		var d := 6.0
+		while d < 160.0 and StillWater.depth_at(c.x + dir.x * d, c.z + dir.z * d) > 0.0:
+			d += 2.0
+		if d >= 160.0:
+			continue
+		var p := _on_ground(c.x + dir.x * (d + 2.5), c.z + dir.z * (d + 2.5))
+		if absf(p.y - c.y) < 3.0:
+			return [p, dir]
+	return []
+
+
+func _run_fishing() -> void:
+	print("\n-- Pesca: lançar, boia, fisgar, puxar com tensão, peixe na mão, assar --")
+	_prep_player()
+	var sh := _shore()
+	_check("Achou a beira do Lago do Norte", not sh.is_empty())
+	if sh.is_empty():
+		return
+	_teleport(sh[0] + Vector3.UP * 0.3, 0.0)
+	var dir: Vector3 = sh[1]
+	_player.rotation.y = atan2(dir.x, dir.z)   # -Z do jogador olha para o lago
+	await _frames(5)
+	var w := Fishing.water_ahead(_player)
+	_check("Água de pescar à frente (%s)" % String(w.get("water", "-")), w.get("water", "") == "lake")
+	_player.inventory.add_item(&"fishing_rod", 1)
+	_player.inventory.add_item(&"bait", 5)
+	_player.rotation.y += PI
+	await _frames(2)
+	_check("De costas para a água não dá para pescar", not _player.use_item(_player.inventory.index_of(&"fishing_rod")))
+	_player.rotation.y -= PI
+	await _frames(2)
+	var ok := _player.use_item(_player.inventory.index_of(&"fishing_rod"))
+	await _frames(3)
+	var f := Fishing.current
+	var rod := _player.animator().tool_node()
+	_check("Lançar: vara na mão e animação de lançar (%s)" % _player.animator().current_use(),
+		ok and f != null and rod != null and _player.animator().current_use() == &"fish_cast" and _player.inventory.count_of(&"bait") == 4)
+	if f == null:
+		return
+	await _until(func() -> bool: return f.state == Fishing.St.WAIT, 5.0)
+	var bob := f.get("_bobber") as Node3D
+	_check("Boia caiu na água e a linha está esticada até ela", f.state == Fishing.St.WAIT and bob.visible
+		and absf(bob.global_position.y - f.level) < 0.3 and _player.animator().current_pose() == &"fish_idle")
+	f.set("_wait", 0.0)
+	await _until(func() -> bool: return f.state == Fishing.St.BITE, 3.0)
+	_check("A boia afunda: \"Fisgar!\"", f.state == Fishing.St.BITE and ChoicePanel.is_showing())
+	ChoicePanel.pick("Fisgar")
+	await _frames(3)
+	_check("Fisgou: briga com o peixe (tensão e botão Puxar)", f.state == Fishing.St.FIGHT and f.get("_pull_btn") != null)
+	# segura até a tensão ficar alta, solta, segura de novo
+	var count0 := 0
+	for id in Fishing.FISH:
+		count0 += _player.inventory.count_of(id)
+	var max_tension := 0.0
+	var t0 := Time.get_ticks_msec()
+	while is_instance_valid(f) and f.state == Fishing.St.FIGHT and Time.get_ticks_msec() - t0 < 60000:
+		var tn: float = f.get("_tension")
+		max_tension = maxf(max_tension, tn)
+		f.set_pulling(tn < 0.6)
+		if _player.animator().current_pose() == &"fish_reel":
+			pass
+		await _frames(2)
+	_check("Girando o molinete sem arrebentar a linha, o peixe chega", is_instance_valid(f) and f.state == Fishing.St.CATCH)
+	await get_tree().create_timer(0.4).timeout
+	_check("Ergue o peixe na mão para olhar (%s)" % _player.animator().current_use(), _player.animator().current_use() == &"fish_catch")
+	await _until(func() -> bool: return Fishing.current == null, 6.0)
+	var count1 := 0
+	for id in Fishing.FISH:
+		count1 += _player.inventory.count_of(id)
+	_check("Peixe guardado na bolsa e recorde anotado", count1 == count0 + 1 and int(Fishing.records.get("count", 0)) >= 1
+		and _player.get("_busy") <= 0.0)
+	# linha arrebenta se puxar demais
+	_player.use_item(_player.inventory.index_of(&"fishing_rod"))
+	await _until(func() -> bool: return Fishing.current != null and Fishing.current.state == Fishing.St.WAIT, 5.0)
+	var f2 := Fishing.current
+	f2.set("_wait", 0.0)
+	await _until(func() -> bool: return f2.state == Fishing.St.BITE, 3.0)
+	ChoicePanel.pick("Fisgar")
+	f2.set_pulling(true)
+	await _until(func() -> bool: return Fishing.current == null, 20.0)
+	_check("Puxando sem parar a linha arrebenta", Fishing.current == null)
+	# assar peixe
+	var any_fish: StringName = &""
+	for id in Fishing.FISH:
+		if id != &"king_catfish" and _player.inventory.count_of(id) > 0:
+			any_fish = id
+	if any_fish == &"":
+		_player.inventory.add_item(&"trout", 1)
+		any_fish = &"trout"
+	_check("Peixe pode ir para o espeto (vira peixe assado)", FireRoast.RAW_TO_ROAST.get(any_fish) == &"roast_fish")
+	_prep_player_keep()
+
+
+# ================================================================ CASA DE CAÇA, MAPA DE CAÇA, MIRANTE
+
+func _run_hunter() -> void:
+	print("\n-- Casa de caça: vender caro, mapa de caça em 1ª pessoa, terrenos de caça, mirante --")
+	_prep_player()
+	var hunter: Shop = null
+	var general: Shop = null
+	for sh in get_tree().get_nodes_in_group("shops"):
+		if (sh as Shop).kind == "hunter":
+			hunter = sh
+		elif (sh as Shop).kind in ["clothes", "food"] and general == null:
+			general = sh
+	_check("Casa de caça na cidade (%s)" % (hunter.shop_title() if hunter else "-"), hunter != null and hunter.is_city)
+	if hunter == null:
+		return
+	var ids: Array = hunter.stock().map(func(e: Array) -> StringName: return e[0])
+	_check("Vende o mapa de caça, a vara e iscas", &"hunting_map" in ids and &"fishing_rod" in ids and &"bait" in ids)
+	_check("Paga bem mais pelos couros (%d contra %d na loja comum)" % [hunter.sell_value(&"deer_hide"), general.sell_value(&"deer_hide")],
+		hunter.sell_value(&"deer_hide") >= general.sell_value(&"deer_hide") * 2)
+	_check("Pele lendária vale uma fortuna lá (%d moedas)" % hunter.sell_value(&"white_stag_pelt"), hunter.sell_value(&"white_stag_pelt") >= 600)
+	_player.inventory.add_item(&"coin", 60)
+	var err := hunter.buy(_player, &"hunting_map", 1)
+	_check("Comprar o mapa de caça (%s)" % (err if err != "" else "ok"), err == "" and _player.inventory.count_of(&"hunting_map") == 1)
+	_player.inventory.add_item(&"white_stag_pelt", 1)
+	var coins := _player.inventory.count_of(&"coin")
+	hunter.sell(_player, _player.inventory.index_of(&"white_stag_pelt"))
+	_check("Vender a pele do Cervo Branco: +%d moedas" % (_player.inventory.count_of(&"coin") - coins), _player.inventory.count_of(&"coin") - coins >= 600)
+	# mapa em primeira pessoa
+	_teleport(_on_ground(-350.0, -300.0), 0.0)
+	await get_tree().create_timer(0.5).timeout
+	var cam0 := get_viewport().get_camera_3d()
+	_player.use_item(_player.inventory.index_of(&"hunting_map"))
+	await _frames(3)
+	var hm := HuntingMap.current
+	_check("Abrir o mapa: tira da cintura e abre (%s)" % _player.animator().current_use(), hm != null and _player.animator().current_use() == &"map_open")
+	await get_tree().create_timer(1.8).timeout
+	var tool := _player.animator().tool_node()
+	var cam := get_viewport().get_camera_3d()
+	var eye := _player.animator().head_position()
+	_check("Primeira pessoa: câmera nos olhos olhando o mapa nas mãos", cam != null and cam.name == "MapCamera"
+		and cam.global_position.distance_to(eye) < 0.4 and tool != null and tool.name == "HuntingMapProp"
+		and _player.animator().current_pose() == &"map_read")
+	if tool:
+		var to_map := (tool.global_position - cam.global_position).normalized()
+		_check("O mapa está na frente da câmera, entre as mãos (%.2f)" % to_map.dot(-cam.global_basis.z), to_map.dot(-cam.global_basis.z) > 0.9
+			and tool.global_position.distance_to(cam.global_position) < 0.8)
+		var paper := tool.get_node("Paper") as MeshInstance3D
+		_check("Desenho do mapa no papel (regiões, lendários, pesca)", (paper.material_override as StandardMaterial3D).albedo_texture is ViewportTexture)
+	hm.close()
+	await get_tree().create_timer(0.9).timeout
+	_check("Guardar o mapa: câmera volta para trás do personagem", get_viewport().get_camera_3d() == cam0 and HuntingMap.current == null
+		and _player.get("_busy") <= 0.0)
+	# terrenos de caça e mirante
+	_check("Cinco terrenos de caça; está na Campina dos Cervos", HuntingGrounds.ZONES.size() == 5
+		and String(HuntingGrounds.zone_at(_player.global_position).get("name", "")) == "Campina dos Cervos")
+	var seats := get_tree().get_nodes_in_group("high_seats")
+	_check("Um mirante de caça em cada terreno (%d)" % seats.size(), seats.size() == 5)
+	var seat: HighSeat = null
+	for hs in seats:
+		if HuntingGrounds.zone_at((hs as Node3D).global_position).get("name", "") == "Campina dos Cervos":
+			seat = hs
+	if seat:
+		var wl := get_tree().root.find_child("Wildlife", true, false) as Wildlife
+		var herd := wl.spawn_deer_at(seat.global_position + Vector3(40, 0, 30), 3)
+		_teleport(seat.to_global(seat.foot) + Vector3.UP * 0.2, 0.0)
+		await _frames(3)
+		var y0 := _player.global_position.y
+		seat.interact(_player)
+		await get_tree().create_timer(1.2).timeout
+		_check("Subir no mirante: lá em cima (%.1f m)" % (_player.global_position.y - y0), _player.global_position.y - y0 > 3.0
+			and seat.get_interaction_prompt() == "Descer do mirante")
+		var marked := WorldMapMarkers.collect(get_tree()).filter(func(m: Dictionary) -> bool: return String(m.kind).begins_with("animal_"))
+		_check("Do alto, os bichos em volta aparecem no minimapa (%d)" % marked.size(), marked.size() >= 3)
+		seat.interact(_player)
+		await get_tree().create_timer(1.2).timeout
+		_check("Descer do mirante", _player.global_position.y - y0 < 1.0)
+		for a in herd:
+			if is_instance_valid(a):
+				a.queue_free()
+	var mini := _hud.find_child("Minimap", true, false) as Minimap
+	_check("Minimapa mostra onde você está (\"%s\")" % mini.call("_place_name"), mini.call("_place_name") == "Campina dos Cervos")
+	_prep_player()
+
+
+# ================================================================ MENU, PAUSA, CONFIGURAÇÕES
+
+func _run_menu() -> void:
+	print("\n-- Menu inicial, configurações, pausa --")
+	_prep_player()
+	var menu := (load("res://scenes/ui/main_menu.tscn") as PackedScene).instantiate() as MainMenu
+	var layer := CanvasLayer.new()
+	layer.layer = 100
+	get_tree().root.add_child(layer)
+	layer.add_child(menu)
+	await _frames(3)
+	_check("Menu inicial: Novo jogo, Configurações, Créditos", menu.find_child("NewGameButton", true, false) != null
+		and menu.find_child("SettingsButton", true, false) != null and menu.find_child("CreditsButton", true, false) != null)
+	_check("Continuar só aparece com jogo salvo", (menu.find_child("ContinueButton", true, false) != null) == SaveGame.has_save())
+	(menu.find_child("SettingsButton", true, false) as Button).pressed.emit()
+	await _frames(2)
+	var sp := menu.find_child("SettingsPanel", true, false) as SettingsPanel
+	_check("Configurações abrem por cima do menu", sp != null)
+	var q0 := GameSettings.quality
+	var target := (q0 + 1) % 3
+	sp.get("_quality_btns")[target].pressed.emit()
+	_check("Trocar o gráfico nas configurações", GameSettings.quality == target)
+	GameSettings.set_quality(q0)
+	var vol0 := GameSettings.music_volume
+	GameSettings.set_volume(GameSettings.master_volume, 0.3)
+	_check("Volume da música no barramento próprio", absf(db_to_linear(AudioServer.get_bus_volume_db(AudioServer.get_bus_index("Music"))) - 0.3) < 0.02)
+	GameSettings.set_volume(GameSettings.master_volume, vol0)
+	sp.close()
+	layer.queue_free()
+	await _frames(2)
+	# pausa
+	var pm := get_tree().get_first_node_in_group("pause_menu") as PauseMenu
+	_check("Botão de menu/pausa no jogo", pm != null and pm.find_child("PauseButton", true, false) != null)
+	pm.open()
+	await _frames(2)
+	_check("Pausa congela o mundo e mostra o menu", get_tree().paused and pm.is_open())
+	pm.close()
+	await _frames(2)
+	_check("Continuar despausa", not get_tree().paused and not pm.is_open())
+	_check("Abertura sem a logo da Godot (imagem do jogo)", ProjectSettings.get_setting("application/boot_splash/image") == "res://assets/ui/splash.png"
+		and ProjectSettings.get_setting("application/run/main_scene") == "res://scenes/ui/main_menu.tscn")
+
+
+# ================================================================ SALVAMENTO
+
+func _run_save() -> void:
+	print("\n-- Salvamento: guarda e restaura jogador, bolsa, mundo, reputação, lendários, baús, acampamento --")
+	_prep_player()
+	SaveGame.delete_save()
+	var spot := _on_ground(-60.0, -90.0)
+	_teleport(spot, 0.0)
+	await _frames(3)
+	_player.inventory.add_item(&"coin", 77)
+	_player.inventory.add_item(&"venison", 2)
+	_player.stats.health = 63.0
+	_player.stats.food = 41.0
+	WorldTime.instance.hour = 17.25
+	WorldTime.instance.day = 6
+	Reputation.deed("bandidos", Vector3.INF, 3)
+	Hunting.killed["iron_tusk"] = true
+	Fishing.records["trout"] = 1.1
+	var site := get_tree().get_first_node_in_group("discovery_sites") as DiscoverySite
+	var was := site.discovered
+	if not was:
+		site.discover()
+	var chest: LootChest = null
+	for c in get_tree().current_scene.find_children("*", "LootChest", true, false):
+		chest = c
+		break
+	chest.call("fill")
+	chest.inventory.stacks.clear()
+	chest.inventory.add_item(&"bandage", 2)
+	SaveGame.enabled = true
+	var ok := SaveGame.save_now("teste")
+	_check("Salvou em user://save.dat", ok and SaveGame.has_save())
+	var sm := SaveGame.summary()
+	_check("Resumo para o menu (dia %d, %s)" % [int(sm.get("day", 0)), String(sm.get("place", ""))], int(sm.get("day", 0)) == 6)
+	# bagunça tudo
+	_teleport(_on_ground(200.0, 200.0), 0.0)
+	_player.inventory.stacks.clear()
+	_player.stats.health = 100.0
+	WorldTime.instance.hour = 9.0
+	WorldTime.instance.day = 1
+	Reputation.deeds.clear()
+	Hunting.killed.clear()
+	Fishing.records.clear()
+	chest.inventory.stacks.clear()
+	site.discovered = false
+	# carrega
+	SaveGame.prepare_continue()
+	SaveGame.apply_pending()
+	await _frames(3)
+	_check("Jogador volta para onde estava", _player.global_position.distance_to(spot) < 1.5)
+	_check("Bolsa restaurada (77 moedas, 2 carnes)", _player.inventory.count_of(&"coin") == 77 and _player.inventory.count_of(&"venison") == 2)
+	_check("Vida e fome restauradas", absf(_player.stats.health - 63.0) < 0.1 and absf(_player.stats.food - 41.0) < 0.1)
+	_check("Hora e dia restaurados", WorldTime.instance.day == 6 and absf(WorldTime.instance.hour - 17.25) < 0.1)
+	_check("Reputação e feitos restaurados", Reputation.deed_count("bandidos") >= 3)
+	_check("Lendário abatido continua abatido; recorde de pesca", Hunting.killed.has("iron_tusk") and float(Fishing.records.get("trout", 0.0)) > 1.0)
+	_check("Lugar descoberto continua descoberto", site.discovered)
+	_check("Baú com o que sobrou dentro", chest.inventory.count_of(&"bandage") == 2)
+	# acampamento salvo volta montado
+	TravelCamp.restore(_player, Transform3D(Basis(), spot + Vector3(4, 0, 0)), true, false)
+	await _frames(3)
+	_check("Acampamento salvo volta montado e aceso", is_instance_valid(TravelCamp.current) and TravelCamp.current.is_ready() and TravelCamp.current.fire_lit())
+	TravelCamp.current.queue_free()
+	TravelCamp.current = null
+	SaveGame.enabled = false
+	SaveGame.delete_save()
+	Hunting.killed.erase("iron_tusk")
+	_prep_player()
 
 
 # ================================================================ ACAMPAMENTO

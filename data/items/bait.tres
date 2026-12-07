@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/bait.svg" id="1_eijel"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_k65to"]
+
+[resource]
+script = ExtResource("2_k65to")
+id = &"bait"
+display_name = "Minhocas (isca)"
+description = "Lata de minhocas. Com isca o peixe morde quase duas vezes mais rápido."
+icon = ExtResource("1_eijel")
+weight = 0.02
+max_stack = 30
+price = 1
+world_size = Vector3(0.08, 0.06, 0.08)
+world_color = Color(0.45, 0.3, 0.25, 1)

@@ -14,7 +14,8 @@ const BANDIT_CAMP := "res://scripts/ai/bandit_camp.gd"
 const PICKUP_SCENE := "res://scenes/world/item_pickup.tscn"
 ## Interiores das cavernas: fora do mapa (ninguém anda por cima) e bem abaixo.
 const CAVE_ORIGIN := Vector3(1500.0, -220.0, 1500.0)
-const STALL_COLORS := {"food": Color(0.72, 0.2, 0.15), "clothes": Color(0.22, 0.34, 0.62), "weapons": Color(0.3, 0.3, 0.32)}
+const STALL_COLORS := {"food": Color(0.72, 0.2, 0.15), "clothes": Color(0.22, 0.34, 0.62), "weapons": Color(0.3, 0.3, 0.32),
+	"hunter": Color(0.24, 0.36, 0.2)}
 const TINTS := [Color(1.0, 0.85, 0.7), Color(0.7, 0.78, 0.95), Color(0.75, 0.9, 0.7), Color(0.95, 0.7, 0.7),
 	Color(0.85, 0.8, 0.95), Color(1.0, 0.95, 0.75), Color(0.65, 0.6, 0.55), Color(0.9, 0.75, 0.55)]
 
@@ -616,6 +617,18 @@ func stall(b: Batch, parent: Node3D, origin: Transform3D, xf: Transform3D, kind:
 			box(b, "wood_dark", Vector3(1.4, 1.6, 0.12), xf * T(0, 0.8, -1.7))   # cavalete com escudos
 			for k in 2:
 				cyl(b, "wood", 0.42, 0.42, 0.06, xf * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(-0.35 + k * 0.7, 1.15, -1.62)), 12)
+		"hunter":
+			# casa de caça: peles penduradas no varal de trás, galhadas e presas no balcão, peixes
+			box(b, "wood_dark", Vector3(2.6, 0.08, 0.08), xf * T(0, 2.0, -1.7))
+			for k in 4:
+				box(b, ["soil", "cream", "wood_dark", "soil"][k], Vector3(0.5, 0.9, 0.04), xf * T(-0.9 + k * 0.6, 1.5, -1.68))
+			for k in 2:
+				for j in 3:
+					cyl(b, "cream", 0.012, 0.018, 0.32, xf * Transform3D(Basis(Vector3.FORWARD, (j - 1) * 0.5).rotated(Vector3.UP, 0.3),
+						Vector3(-0.8 + k * 1.6, 1.22, 0.05)), 5)
+			box(b, "wood", Vector3(0.6, 0.12, 0.35), xf * T(0.0, 1.06, 0.05))
+			for k in 3:
+				box(b, "metal", Vector3(0.36, 0.05, 0.1), xf * T(-0.1 + k * 0.08, 1.15, -0.05 + k * 0.08))
 	var shop := StaticBody3D.new()
 	shop.name = "Shop_" + kind
 	shop.set_script(load(SHOP))
@@ -643,7 +656,7 @@ func stall(b: Batch, parent: Node3D, origin: Transform3D, xf: Transform3D, kind:
 	shop.add_child(cover)
 	var sign := Label3D.new()
 	sign.name = "Sign"
-	sign.text = {"food": "MERCEARIA", "clothes": "ALFAIATE", "weapons": "ARMEIRO"}[kind]
+	sign.text = {"food": "MERCEARIA", "clothes": "ALFAIATE", "weapons": "ARMEIRO", "hunter": "CASA DE CAÇA"}[kind]
 	sign.font_size = 64
 	sign.pixel_size = 0.0045
 	sign.outline_size = 10
@@ -994,6 +1007,7 @@ func build_all(root: Node3D, caves_root: Node3D) -> void:
 	_waterfall_cave(root, caves_root)
 	_roads(root)
 	_hidden_chests(root)
+	_hunting_grounds(root)
 	for k in wg.caves.size():
 		_cave(root, caves_root, k)
 	# masmorras e ruínas antigas (interiores lá embaixo, entradas aqui em cima)
@@ -2639,8 +2653,8 @@ func _city(parent: Node3D, i: int) -> void:
 	fountain(b, T(0, 0, 0))
 	# feira
 	var shops := []
-	var kinds := ["food", "clothes", "weapons"]
-	for k in 3:
+	var kinds := ["food", "clothes", "weapons", "hunter"]
+	for k in 4:
 		var a := PI * 0.25 + k * PI * 0.5
 		var p := Vector2(cos(a), sin(a)) * (pr - 4.5)
 		var yaw := atan2(-p.x, -p.y)
@@ -2975,6 +2989,94 @@ func _hidden_chests(root: Node3D) -> void:
 			continue
 		chest(node, Vector3(x, h - 0.04, z), rng.randf() * TAU, 1 if rng.randf() < 0.45 else 0, "Baú escondido")
 		placed += 1
+
+
+# ================================================================ terrenos de caça
+
+## Em cada terreno de caça (HuntingGrounds.ZONES): mirante de madeira com escada (sobe e vê os
+## bichos), saleiro de pedra, cocho de ração, carcaça velha com ossos e uma trilha de bicho.
+func _hunting_grounds(root: Node3D) -> void:
+	var node := Node3D.new()
+	node.name = "HuntingGrounds"
+	root.add_child(node)
+	for zi in HuntingGrounds.ZONES.size():
+		# um lote por terreno: o alcance de visão conta do centro da malha
+		var b := Batch.new()
+		var z: Dictionary = HuntingGrounds.ZONES[zi]
+		var c: Vector3 = z.at
+		# no meio da clareira do terreno (aberta em build_scenes: keep_clear)
+		var spot := Vector2(c.x, c.z)
+		var h: float = wg.height(spot.x, spot.y)
+		var yaw := float(zi) * 1.3 + 0.4
+		var xf := Transform3D(Basis(Vector3.UP, yaw), Vector3(spot.x, h, spot.y))
+		_high_seat(b, node, xf)
+		# saleiro (pedra com a crosta branca lambida) e cocho a uns 18 m, de frente para o mirante
+		var lick := xf * T(-3.0, 0, -16.0)
+		lick.origin.y = wg.height(lick.origin.x, lick.origin.z)
+		box(b, "stone", Vector3(0.7, 0.45, 0.5), lick * T(0, 0.2, 0), true)
+		box(b, "cream", Vector3(0.62, 0.06, 0.42), lick * T(0, 0.45, 0))
+		var feed := xf * T(5.0, 0, -18.0)
+		feed.origin.y = wg.height(feed.origin.x, feed.origin.z)
+		box(b, "wood_dark", Vector3(1.6, 0.35, 0.5), feed * T(0, 0.35, 0), true)
+		box(b, "crop", Vector3(1.45, 0.12, 0.38), feed * T(0, 0.5, 0))
+		for sx: float in [-0.7, 0.7]:
+			box(b, "wood_dark", Vector3(0.1, 0.4, 0.5), feed * T(sx, 0.18, 0))
+		# carcaça velha: costelas e crânio
+		var bones := xf * T(-9.0, 0, -20.0, rng.randf() * TAU)
+		bones.origin.y = wg.height(bones.origin.x, bones.origin.z)
+		for k in 6:
+			cyl(b, "cream", 0.018, 0.022, 0.42, bones * Transform3D(Basis(Vector3.FORWARD, 1.2).rotated(Vector3.UP, 0.1 * k),
+				Vector3(-0.35 + k * 0.14, 0.12, 0)), 5)
+		box(b, "cream", Vector3(0.16, 0.12, 0.26), bones * T(0.6, 0.06, 0.1))
+		# trilha de bicho: faixa de terra batida passando pelo saleiro
+		for k in 9:
+			var tp := lick * T(-12.0 + k * 3.0, 0, sin(k * 0.8) * 1.5)
+			tp.origin.y = wg.height(tp.origin.x, tp.origin.z) + 0.02
+			box(b, "soil", Vector3(2.8, 0.02, 0.7), tp * T(0, 0, 0, sin(k * 0.8 + 0.4) * 0.5))
+		flush(b, node, "Props%d" % zi, 260.0)
+
+
+func _high_seat(b: Batch, parent: Node3D, xf: Transform3D) -> void:
+	var top := 4.0
+	for sx: float in [-0.75, 0.75]:
+		for sz: float in [-0.75, 0.75]:
+			box(b, "wood_dark", Vector3(0.14, top + 1.2, 0.14), xf * T(sx * 1.08, (top + 1.2) * 0.5, sz * 1.08)
+				* Transform3D(Basis(Vector3(sz, 0, -sx).normalized(), 0.06), Vector3.ZERO), true)
+	box(b, "wood", Vector3(1.8, 0.1, 1.8), xf * T(0, top, 0), true)
+	for k in 4:
+		var bb := Basis(Vector3.UP, k * PI * 0.5)
+		if k == 2:
+			continue   # lado da escada aberto
+		box(b, "wood_dark", Vector3(1.8, 0.08, 0.08), xf * Transform3D(bb, bb * Vector3(0, top + 0.95, -0.88)), true)
+		box(b, "wood", Vector3(1.8, 0.5, 0.04), xf * Transform3D(bb, bb * Vector3(0, top + 0.35, -0.9)))
+	# telhadinho
+	box(b, "roof", Vector3(2.2, 0.06, 2.2), xf * T(0, top + 1.25, 0) * Transform3D(Basis(Vector3.RIGHT, 0.15), Vector3.ZERO))
+	# escada
+	for sx: float in [-0.28, 0.28]:
+		box(b, "wood_dark", Vector3(0.08, top + 0.4, 0.08), xf * T(sx, (top + 0.2) * 0.5, 1.25) * Transform3D(Basis(Vector3.RIGHT, -0.25), Vector3.ZERO))
+	for k in 9:
+		var y := 0.35 + k * 0.45
+		box(b, "wood", Vector3(0.6, 0.05, 0.06), xf * T(0, y, 1.25 - y * 0.25 + 0.5))
+	var seat := StaticBody3D.new()
+	seat.name = "HighSeat"
+	seat.set_script(load("res://scripts/world/high_seat.gd"))
+	seat.set("top", Vector3(0, top + 0.1, 0))
+	seat.set("foot", Vector3(0, 0.2, 2.4))
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(0.9, 1.6, 0.6)
+	cs.shape = bs
+	cs.position = Vector3(0, 0.8, 1.9)
+	seat.add_child(cs)
+	# lá em cima também (para "Descer do mirante")
+	var cs2 := CollisionShape3D.new()
+	var bs2 := BoxShape3D.new()
+	bs2.size = Vector3(0.8, 1.0, 0.5)
+	cs2.shape = bs2
+	cs2.position = Vector3(0, top + 0.6, 0.55)
+	seat.add_child(cs2)
+	seat.transform = xf
+	parent.add_child(seat)
 
 
 # ================================================================ cavernas

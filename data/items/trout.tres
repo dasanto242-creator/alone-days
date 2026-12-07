@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/trout.svg" id="1_rwn0v"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_j4jl3"]
+
+[resource]
+script = ExtResource("2_j4jl3")
+id = &"trout"
+display_name = "Truta"
+description = "Peixe de rio, de carne rosada. Assada na fogueira é uma delícia."
+icon = ExtResource("1_rwn0v")
+category = 0
+weight = 0.6
+max_stack = 5
+price = 8
+use_verb = "Comer cru"
+restore_food = 8.0
+world_size = Vector3(0.3, 0.06, 0.08)
+world_color = Color(0.55, 0.52, 0.42, 1)

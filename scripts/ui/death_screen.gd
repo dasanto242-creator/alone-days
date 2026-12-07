@@ -27,15 +27,40 @@ func _ready() -> void:
 	var button := Button.new()
 	button.name = "RestartButton"
 	button.text = "Recomeçar"
-	button.custom_minimum_size = Vector2(240, 64)
+	button.custom_minimum_size = Vector2(320, 64)
 	button.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	button.add_theme_font_size_override("font_size", 22)
-	button.pressed.connect(func() -> void: get_tree().reload_current_scene())
+	# com salvamento: volta ao último ponto salvo (o jogo salva sozinho); sem: recomeça do zero
+	button.pressed.connect(func() -> void:
+		if SaveGame.enabled and SaveGame.has_save():
+			LoadingScreen.go(get_tree(), true)
+		else:
+			get_tree().reload_current_scene())
 	box.add_child(button)
+	var menu := Button.new()
+	menu.name = "MenuButton"
+	menu.text = "Menu inicial"
+	menu.custom_minimum_size = Vector2(320, 56)
+	menu.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	menu.add_theme_font_size_override("font_size", 20)
+	menu.pressed.connect(func() -> void:
+		SaveGame.enabled = false
+		get_tree().change_scene_to_file(PauseMenu.MENU_SCENE))
+	menu.visible = false
+	box.add_child(menu)
+	_restart = button
+	_menu = menu
 	Events.player_died.connect(_on_player_died)
+
+
+var _restart: Button
+var _menu: Button
 
 
 func _on_player_died() -> void:
 	await get_tree().create_timer(1.2).timeout
+	var saved := SaveGame.enabled and SaveGame.has_save()
+	_restart.text = "Voltar ao último salvamento" if saved else "Recomeçar"
+	_menu.visible = SaveGame.enabled
 	visible = true
 	Events.modal_changed.emit(true)

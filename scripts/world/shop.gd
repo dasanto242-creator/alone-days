@@ -9,6 +9,7 @@ const KINDS := {
 	"weapons": "Ferreiro e armeiro",
 	"tavern": "Taverna",
 	"general": "Mercador ambulante",
+	"hunter": "Casa de caça",
 }
 const STOCKS := {
 	"food": [["bread", 1], ["can_beans", 1], ["cereal_bar", 1], ["soda_can", 1], ["cheese", 1], ["meat_pie", 1],
@@ -19,8 +20,16 @@ const STOCKS := {
 		["war_bow", 1], ["arrow", 10], ["arrow_broad", 10], ["arrow_bodkin", 10], ["snare", 1], ["lockpick", 3]],
 	"tavern": [["bread", 1], ["stew", 1], ["mead", 1], ["ale", 1], ["meat_pie", 1], ["can_beans", 1], ["cheese", 1], ["water_bottle", 1]],
 	"general": [["arrow", 10], ["bandage", 1], ["cereal_bar", 1], ["water_bottle", 1], ["leather_armor", 1], ["bow", 1],
-		["mead", 1], ["firewood", 1], ["camp_kit", 1], ["snare", 1], ["arrow_broad", 10], ["herbs", 2]],
+		["mead", 1], ["firewood", 1], ["camp_kit", 1], ["snare", 1], ["arrow_broad", 10], ["herbs", 2],
+		["fishing_rod", 1], ["bait", 10]],
+	"hunter": [["hunting_map", 1], ["fishing_rod", 1], ["bait", 10], ["arrow_broad", 10], ["arrow_bodkin", 10],
+		["snare", 1], ["camp_kit", 1], ["bow", 1], ["horn_bow", 1], ["fur_cloak", 1]],
 }
+## O que a casa de caça compra caro (85% do valor; lendários pelo valor cheio).
+const HUNT_GOODS := [&"venison", &"boar_meat", &"deer_hide", &"wolf_pelt", &"boar_hide", &"antlers", &"tusks", &"fangs",
+	&"bones", &"leather", &"trout", &"salmon", &"carp", &"perch", &"pike", &"seabass", &"mackerel", &"roast_venison",
+	&"roast_boar", &"roast_fish"]
+const LEGEND_GOODS := [&"white_stag_pelt", &"iron_tusk", &"elder_pelt", &"king_catfish"]
 ## Itens caros só nas lojas da cidade.
 const CITY_ONLY := [&"chainmail", &"steel_sword", &"war_bow", &"iron_shield"]
 
@@ -78,6 +87,17 @@ func buy(player: Node, id: StringName, qty := 1) -> String:
 	return ""
 
 
+## Quanto ESTA loja paga: a casa de caça paga bem mais pelos despojos de caça e pesca.
+func sell_value(id: StringName, durability := 100.0) -> int:
+	if kind == "hunter":
+		var d := Items.get_item(id)
+		if d and id in LEGEND_GOODS:
+			return d.price
+		if d and id in HUNT_GOODS:
+			return maxi(1, floori(d.price * 0.85))
+	return sell_price(id, durability)
+
+
 ## Venda de uma unidade da pilha `index` da mochila.
 func sell(player: Node, index: int) -> int:
 	var inv: Inventory = player.inventory
@@ -86,7 +106,7 @@ func sell(player: Node, index: int) -> int:
 	var s := inv.stacks[index]
 	if s.item_id == &"coin":
 		return 0
-	var value := sell_price(s.item_id, s.durability)
+	var value := sell_value(s.item_id, s.durability)
 	if value <= 0:
 		return 0
 	inv.take_from(index, 1)

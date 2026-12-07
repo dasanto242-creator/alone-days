@@ -10,6 +10,6 @@ display_name = "Pelagem do Lobo Ancião"
 description = "Pelagem negra, longa e grossa. Mais quente que três capas de lã."
 icon = ExtResource("1_3nsw0")
 weight = 2.4
-price = 280
+price = 600
 world_size = Vector3(0.55, 0.06, 0.38)
 world_color = Color(0.12, 0.12, 0.13, 1)

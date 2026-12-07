@@ -87,6 +87,12 @@ func _begin() -> void:
 	away = away.normalized() if away.length() > 0.1 else Vector3.BACK
 	var spot := fire.global_position + away * 1.22
 	spot.y = p.global_position.y
+	# no chão de verdade (encosta): senão o corpo fica no ar ou enterrado e a física empurra
+	var q := PhysicsRayQueryParameters3D.create(spot + Vector3.UP * 1.5, spot + Vector3.DOWN * 3.0, 1)
+	q.exclude = [p.get_rid()]
+	var hit := p.get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty():
+		spot.y = (hit.position as Vector3).y
 	p.create_tween().tween_property(p, "global_position", spot, 0.3).set_trans(Tween.TRANS_SINE)
 	p.rotation.y = atan2(away.x, away.z)
 	var anim := p.animator()
@@ -287,6 +293,9 @@ func take_off() -> void:
 		_drip.emitting = false
 	if _sizzle:
 		_sizzle.stop()
+	if player.stats.is_dead:
+		_end()
+		return
 	if k < 0.45:
 		# crua: tira a carne do espeto e guarda de volta
 		player.inventory.add_item(meat_id, 1, 100.0)

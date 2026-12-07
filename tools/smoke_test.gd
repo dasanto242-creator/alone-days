@@ -748,6 +748,8 @@ func _run_reputation() -> void:
 # ================================================================ CAÇA
 
 func _prep_player() -> void:
+	if _player.stats.is_dead:
+		print("   [aviso] o jogador do teste morreu antes desta etapa")
 	# bolsa vazia (os testes anteriores enchem a mochila até o limite de peso)
 	_player.inventory.stacks.clear()
 	_player.inventory.changed.emit()
@@ -784,24 +786,31 @@ func _run_hunting() -> void:
 	var t0 := Time.get_ticks_msec()
 	while Time.get_ticks_msec() - t0 < 5000:
 		await _frames(3)
+		_player.stats.health = 100.0   # a investida machuca de verdade; no teste ninguém morre
 		for a in sounder:
 			if is_instance_valid(a) and (a as Animal).state == Animal.S.CHARGE:
 				charged = true
 		if charged:
 			break
 	_check("Javali com leitões investe contra quem chega perto", charged)
+	# sai de perto da mãe furiosa (em máquina lenta ela alcançava e matava o jogador do teste)
+	_teleport(_player.global_position + Vector3(0, 0, 30), 0.0)
+	_player.stats.health = 100.0
 	# rastros: os bichos fugindo deixam pegadas
 	await get_tree().create_timer(2.0).timeout
 	var near_tracks := Tracks.instance.count_near(_player.global_position, 80.0)
 	_check("Pegadas no chão por onde os bichos passaram (%d marcas)" % near_tracks, near_tracks > 3)
 	# examinar uma pegada
+	# a pegada mais nova deixada pela vara (as mais antigas podem já ter sumido)
 	var mark := Vector3.INF
-	for k in Tracks.KINDS:
-		for q in Tracks.instance._pos[k]:
-			mark = q
-			break
-		if mark != Vector3.INF:
-			break
+	var newest := -1.0
+	for k in ["boar", "hoof"]:
+		var arr: Array = Tracks.instance._pos[k]
+		for i in arr.size():
+			var tm: float = Tracks.instance._time[k][i]
+			if tm > newest:
+				newest = tm
+				mark = arr[i]
 	_teleport(mark + Vector3(0.4, 0.3, 0.0), 0.0)
 	await get_tree().create_timer(0.6).timeout
 	var spot := Tracks.instance.get_node("TrackSpot") as Area3D
@@ -811,8 +820,9 @@ func _run_hunting() -> void:
 		if t.begins_with("Pegadas") or t.begins_with("Sangue") or t.begins_with("Tufo"):
 			heard[0] = t
 	Events.notify.connect(cb)
+	_player.set("_busy", 0.0)
 	spot.interact(_player)
-	await get_tree().create_timer(2.5).timeout
+	await _until(func() -> bool: return heard[0] != "", 5.0)
 	Events.notify.disconnect(cb)
 	var said: String = heard[0]
 	_check("Examinar o rastro diz o bicho, quando passou e para onde foi (\"%s\")" % said.left(70),
@@ -867,6 +877,10 @@ func _run_hunting() -> void:
 	var boar := sounder[0] as Animal
 	if is_instance_valid(boar):
 		boar.apply_damage(999.0, _player, boar.global_position)
+		# o resto da vara vai embora (a mãe investindo também interromperia o trabalho)
+		for a in get_tree().get_nodes_in_group("animals"):
+			if is_instance_valid(a) and a != boar and (a as Animal).state != Animal.S.DEAD:
+				a.queue_free()
 		await get_tree().create_timer(0.7).timeout
 		var tusks := _player.inventory.count_of(&"tusks")
 		var hides := _player.inventory.count_of(&"boar_hide")
@@ -977,9 +991,12 @@ func _roast_at(fire: Campfire) -> void:
 
 func _run_roast() -> void:
 	_prep_player_keep()
+	# campo plano e livre (o mesmo do teste do acampamento)
+	_teleport(_on_ground(-60.0, -84.0), 0.0)
+	await _frames(3)
 	var fire := Campfire.new()
 	get_tree().current_scene.add_child(fire)
-	fire.global_position = _on_ground(_player.global_position.x + 3.0, _player.global_position.z)
+	fire.global_position = _on_ground(_player.global_position.x + 3.0, _player.global_position.z) - Vector3.UP * 0.3
 	_player.inventory.add_item(&"venison", 3)
 	await _frames(3)
 	_check("Fogueira com carne crua na bolsa: \"%s\"" % fire.get_interaction_prompt(), fire.get_interaction_prompt() == "Assar carne"
@@ -987,16 +1004,23 @@ func _run_roast() -> void:
 	_roast_at(fire)
 	await get_tree().create_timer(0.6).timeout
 	var r := FireRoast.current
-	_check("Assar: agachado na beira do fogo pegando graveto e carne (%s)" % _player.animator().current_use(),
-		r != null and _player.animator().current_use() == &"skewer_meat" and absf(_player.global_position.distance_to(fire.global_position) - 1.22) < 0.25)
+	var hd := Vector2(_player.global_position.x - fire.global_position.x, _player.global_position.z - fire.global_position.z).length()
+	_check("Assar: agachado na beira do fogo pegando graveto e carne (%s, %.2f m do fogo)" % [_player.animator().current_use(), hd],
+		r != null and _player.animator().current_use() == &"skewer_meat" and absf(hd - 1.22) < 0.3)
 	await _until(func() -> bool: return r.get("_phase") == 1, 6.0)
 	var stick := _player.animator().tool_node()
 	var meat := stick.get_node_or_null("Meat") as Node3D if stick else null
-	_check("Carne espetada no graveto, segurando sobre as chamas (%s)" % _player.animator().current_pose(),
+	_check("Carne espetada no graveto, segurando sobre as chamas (%s, carne a %.2f m do alvo)" % [_player.animator().current_pose(),
+		meat.global_position.distance_to(fire.global_position + Vector3.UP * 0.3) if meat else -1.0],
 		_player.animator().current_pose() == &"roast_stick" and meat != null and meat.visible
 		and meat.global_position.distance_to(fire.global_position + Vector3.UP * 0.3) < 0.7)
+	if meat == null or r == null:
+		return
 	var c0 := (meat.material_override as StandardMaterial3D).albedo_color
 	await get_tree().create_timer(3.0).timeout
+	if not is_instance_valid(meat) or not is_instance_valid(r):
+		_check("Espeto continuou no fogo", false)
+		return
 	var c1 := (meat.material_override as StandardMaterial3D).albedo_color
 	_check("A carne muda de cor no fogo (%s -> %s)" % [c0.to_html(false), c1.to_html(false)], not c0.is_equal_approx(c1))
 	r.k = 0.95

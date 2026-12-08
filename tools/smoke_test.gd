@@ -1121,9 +1121,15 @@ func _run_fishing() -> void:
 		ok and f != null and rod != null and _player.animator().current_use() == &"fish_cast" and _player.inventory.count_of(&"bait") == 4)
 	if f == null:
 		return
-	await _until(func() -> bool: return f.state == Fishing.St.WAIT, 5.0)
 	var bob := f.get("_bobber") as Node3D
-	_check("Boia caiu na água e a linha está esticada até ela", f.state == Fishing.St.WAIT and bob.visible
+	# espera a boia assentar (no CI, mais lento, ela ainda estava caindo na hora da conferência)
+	var settled := func() -> bool:
+		return f.state == Fishing.St.WAIT and bob.visible and absf(bob.global_position.y - f.level) < 0.3 \
+			and _player.animator().current_pose() == &"fish_idle"
+	await _until(settled, 6.0)
+	f.set("_wait", 99.0)
+	_check("Boia caiu na água e a linha está esticada até ela (%s, %.2f m, %s)" % [Fishing.St.keys()[f.state],
+		bob.global_position.y - f.level, _player.animator().current_pose()], f.state == Fishing.St.WAIT and bob.visible
 		and absf(bob.global_position.y - f.level) < 0.3 and _player.animator().current_pose() == &"fish_idle")
 	f.set("_wait", 0.0)
 	await _until(func() -> bool: return f.state == Fishing.St.BITE, 3.0)

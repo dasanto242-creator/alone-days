@@ -11,6 +11,9 @@ var _button: Button
 var _status: Label
 
 
+var _layer: CanvasLayer
+
+
 func _ready() -> void:
 	add_to_group("pause_menu")
 	process_mode = Node.PROCESS_MODE_ALWAYS
@@ -32,6 +35,14 @@ func _ready() -> void:
 	_button.add_to_group("touch_blocker")
 	_button.pressed.connect(toggle)
 	add_child(_button)
+	# o painel fica numa camada própria: este nó mora dentro dos controles de toque, que se
+	# escondem quando um menu abre — no celular o menu de pausa sumia junto e o jogo ficava
+	# parado sem nada na tela
+	_layer = CanvasLayer.new()
+	_layer.name = "PauseLayer"
+	_layer.layer = 60
+	_layer.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(_layer)
 	Events.modal_changed.connect(func(open: bool) -> void:
 		if not is_open():
 			_button.visible = not open)
@@ -62,7 +73,7 @@ func open() -> void:
 	_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_panel.add_to_group("touch_blocker")
-	add_child(_panel)
+	_layer.add_child(_panel)
 	var dim := ColorRect.new()
 	dim.color = Color(0, 0, 0, 0.62)
 	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

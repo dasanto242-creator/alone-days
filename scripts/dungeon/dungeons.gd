@@ -55,7 +55,7 @@ static func reveal(nm: String) -> void:
 
 
 static func boss_down(body: Node3D) -> void:
-	var room := body.get_meta("room", null) as Node
+	var room := (body.get_meta("room") if body.has_meta("room") else null) as Node
 	if room == null:
 		return
 	var nm := String(room.get_meta("dungeon", ""))

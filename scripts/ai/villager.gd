@@ -337,6 +337,12 @@ func _physics_process_impl(delta: float) -> void:
 	Prof.end(&"villager.steer")
 	if _job_pose == &"idle_cold" and desired.length_squared() > 0.01:
 		_set_job_pose(&"")   # vai andar: solta os braços
+	# virando para um rumo novo: primeiro gira, depois anda (antes saía de lado/de costas
+	# deslizando enquanto o corpo ainda virava)
+	if desired != Vector3.ZERO and _wary_t <= 0.0:
+		var fw := -_visual.global_basis.z
+		var al := Vector2(fw.x, fw.z).normalized().dot(Vector2(desired.x, desired.z).normalized())
+		speed *= clampf((al + 0.25) / 1.25, 0.08, 1.0)
 	var hv := Vector3(velocity.x, 0, velocity.z).lerp(desired * speed, 1.0 - exp(-8.0 * delta))
 	velocity.x = hv.x
 	velocity.z = hv.z
@@ -347,12 +353,17 @@ func _physics_process_impl(delta: float) -> void:
 	Prof.begin(&"villager.move")
 	_move_cheap(desired, delta)
 	Prof.end(&"villager.move")
-	if desired != Vector3.ZERO:
-		_turn_to(desired, delta, 6.0)
+	if desired != Vector3.ZERO and _wary_t <= 0.0:
+		_turn_to(desired, delta, 9.0)
 	Prof.begin(&"villager.anim")
 	_pose_acc += delta
 	if _detail < 2 or _move_i % 2 == 0:   # longe: escolhe a animação a cada 2 quadros
-		_anim.update_pose(Vector2(velocity.x, velocity.z).length(), 3.4, true, _crouch, _pose_acc)
+		# direção do passo em relação ao corpo: recuando/de lado usa o passo para trás/lado
+		var bx := _visual.global_basis.x
+		var bz := -_visual.global_basis.z
+		var md := Vector2(velocity.x * bx.x + velocity.z * bx.z, velocity.x * bz.x + velocity.z * bz.z)
+		_anim.update_pose(Vector2(velocity.x, velocity.z).length(), 3.4, true, _crouch, _pose_acc,
+			md if md.length() > 0.2 else Vector2(0, 1))
 		_pose_acc = 0.0
 	Prof.end(&"villager.anim")
 	Prof.begin(&"villager.head")
@@ -1187,7 +1198,7 @@ func interact(_actor: Node) -> void:
 			life2.calm_argument()
 		return
 	if role == Role.SHOPKEEPER:
-		var shop := get_meta("shop", null) as Node
+		var shop := (get_meta("shop") if has_meta("shop") else null) as Node
 		if shop:
 			Events.shop_requested.emit(shop)
 			return
@@ -1357,7 +1368,7 @@ func _buy_at_stall() -> void:
 
 ## Banca: fecha no fim da tarde (recolhe a mercadoria e cobre a banca) e abre de manhã.
 func _stall_hours() -> void:
-	var shop := get_meta("shop", null) as Node
+	var shop := (get_meta("shop") if has_meta("shop") else null) as Node
 	if shop == null or indoor or not shop.has_method("set_closed"):
 		return
 	var h := _hour()

@@ -48,6 +48,11 @@ func _ready() -> void:
 		print("kinds ", Tracks.KINDS)
 		get_tree().quit()
 		return
+	if only == "tempestade":
+		await _storm_shots()
+		print("SYS shots: OK")
+		get_tree().quit()
+		return
 	if only == "novos":
 		await _new_things()
 		print("SYS shots: OK")
@@ -338,3 +343,39 @@ func _save(name: String) -> void:
 	var img := get_viewport().get_texture().get_image()
 	img.save_png("res://build/screenshots/sys_%s.png" % name)
 	print("SYS shot ", name)
+
+
+## Tempestade à noite: lá fora e dentro de uma casa (câmera do jogo), com e sem relâmpago.
+func _storm_shots() -> void:
+	var wt := WorldTime.instance
+	wt.hour = 23.2
+	wt.set_weather(WorldTime.W.STORM, true)
+	wt.frozen = true
+	_cam.current = false
+	(get_tree().get_first_node_in_group("camera_rig") as Node).get_node("Yaw/Pitch/SpringArm3D/Camera3D").set("current", true)
+	var zone: Node3D = null
+	for z in get_tree().get_nodes_in_group("indoor_zones"):
+		if String(z.name).begins_with("HomeIndoor"):
+			zone = z as Node3D
+			break
+	var zp := zone.global_position
+	_player.global_position = _ground(zp.x + 25.0, zp.z) + Vector3.UP * 0.3
+	await get_tree().create_timer(9.0).timeout
+	await _save("tempestade_fora")
+	_player.global_position = zp + Vector3.UP * 0.2
+	await get_tree().create_timer(9.0).timeout
+	print("indoor=", _player.get_meta("indoor", false), " roof=", wt.is_roofed())
+	await _save("tempestade_casa")
+	var mist := wt.get("_mist") as Node3D
+	mist.visible = false
+	await get_tree().create_timer(0.3).timeout
+	await _save("tempestade_casa_semnevoa_part")
+	mist.visible = true
+	var env := (get_tree().get_first_node_in_group("world_env") as WorldEnvironment)
+	if env == null:
+		env = _world.find_child("WorldEnvironment", true, false) as WorldEnvironment
+	env.environment.fog_enabled = false
+	await get_tree().create_timer(0.3).timeout
+	await _save("tempestade_casa_semfog")
+	env.environment.fog_enabled = true
+	print("fog dens=", env.environment.fog_density, " col=", env.environment.fog_light_color, " energy=", env.environment.fog_light_energy, " sunscat=", env.environment.fog_sun_scatter, " mode=", env.environment.fog_mode)

@@ -118,11 +118,15 @@ func _physics_process(delta: float) -> void:
 	move_and_slide()
 	if desired != Vector3.ZERO:
 		_face(desired, delta, 6.0)
+	# passada do modelo (lobo de tamanho real, 0,62×): as pernas acompanham o chão, sem deslizar
 	var spd := Vector2(velocity.x, velocity.z).length()
-	if spd > 1.8:
-		_play("trot", spd / 2.6)
-	elif spd > 0.25:
-		_play("walk", spd / 1.0)
+	var k := 0.46 * 0.62
+	if spd > 2.0:
+		_play("gallop", spd / (12.0 * k))
+	elif spd > 0.9:
+		_play("trot", spd / (3.6 * k))
+	elif spd > 0.12:
+		_play("walk", spd / (1.7 * k))
 	elif _state == "sniff":
 		_play("graze", 1.0)
 	else:
@@ -130,7 +134,8 @@ func _physics_process(delta: float) -> void:
 
 
 func _face(dir: Vector3, delta: float, rate: float) -> void:
-	_visual.rotation.y = lerp_angle(_visual.rotation.y, atan2(dir.x, dir.z), 1.0 - exp(-rate * delta))
+	# o modelo olha para -Z (como cervo/lobo/javali): antes andava de costas
+	_visual.rotation.y = lerp_angle(_visual.rotation.y, atan2(-dir.x, -dir.z), 1.0 - exp(-rate * delta))
 
 
 func _pick() -> void:

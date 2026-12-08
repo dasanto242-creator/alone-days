@@ -81,7 +81,7 @@ static func pitch(player: PlayerController) -> bool:
 	var c := TravelCamp.new()
 	c.name = "TravelCamp"
 	player.get_parent().add_child(c)
-	var fwd := -player.global_basis.z
+	var fwd := player.facing()
 	fwd.y = 0.0
 	fwd = fwd.normalized()
 	# a barraca fica à frente, a fogueira entre a barraca e o jogador
@@ -149,7 +149,7 @@ static func _site_problem(player: PlayerController) -> String:
 			return "Dentro da vila não — procure a hospedaria (ou acampe fora dos muros)"
 	var _unused := t
 	# chão: plano o bastante numa área de ~7 × 7 m à frente
-	var fwd := -player.global_basis.z
+	var fwd := player.facing()
 	fwd.y = 0.0
 	fwd = fwd.normalized()
 	var side := fwd.cross(Vector3.UP)
@@ -722,7 +722,7 @@ func sit(player: PlayerController, i: int) -> void:
 	var xf := seat_transform(i)
 	player.global_position = Vector3(xf.origin.x, player.global_position.y, xf.origin.z)
 	var f := global_transform * FIRE - player.global_position
-	player.rotation.y = atan2(-f.x, -f.z)
+	player.face_dir(f)
 	player.call("_lower_weapon")
 	player.animator().set_pose(&"sit_ground")
 	player.set("_busy", 1e6)
@@ -857,9 +857,9 @@ func care_for_horse(player: PlayerController) -> void:
 	if best == null:
 		Events.notify.emit("Nenhum cavalo por perto (assobie para chamar o seu)")
 		return
-	var at := player.global_position + (-player.global_basis.z) * 1.4
+	var at := player.global_position + player.facing() * 1.4
 	best.global_position = Vector3(at.x, best.global_position.y, at.z)
-	best.rotation.y = player.rotation.y + PI * 0.5
+	best.rotation.y = player.facing_yaw() + PI * 0.5
 	player.animator().set_pose(&"brush_horse")
 	player.set("_busy", 6.0)
 	Sfx.play_3d(&"horse_snort", best.global_position + Vector3.UP * 1.5, -2.0)

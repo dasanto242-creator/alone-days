@@ -49,7 +49,7 @@ func _begin() -> void:
 	_view = HuntingMapView.new()
 	_view.size = Vector2(1400, 1000)
 	_view.player_pos = p.global_position
-	var f := -p.global_basis.z
+	var f := p.facing()
 	_view.player_dir = Vector2(f.x, f.z)
 	_vp.add_child(_view)
 	var anim := p.animator()
@@ -94,7 +94,7 @@ func _begin() -> void:
 func _eye() -> Vector3:
 	var anim := player.animator()
 	var head: Vector3 = anim.head_position() if anim.has_method("head_position") else player.global_position + Vector3.UP * 1.62
-	var fwd := -player.global_basis.z
+	var fwd := player.facing()
 	return head + fwd * 0.13 + Vector3.UP * 0.03
 
 
@@ -105,7 +105,7 @@ func _process(delta: float) -> void:
 	_t += delta
 	var anim := player.animator()
 	var tool := anim.tool_node()
-	var target := player.global_position + Vector3.UP * 1.3 - player.global_basis.z * 0.4
+	var target := player.global_position + Vector3.UP * 1.3 + player.facing() * 0.4
 	if tool and anim.current_use() != &"map_open":
 		target = tool.global_position
 	var eye := _eye()

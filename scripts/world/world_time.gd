@@ -48,6 +48,8 @@ var _snowfx: CPUParticles3D
 var _sandfx: CPUParticles3D
 var _leaves: CPUParticles3D
 var _mist: CPUParticles3D
+var _mist_mat: StandardMaterial3D
+var _rain_mat: StandardMaterial3D
 var _rain_snd: AudioStreamPlayer
 var _wind_snd: AudioStreamPlayer
 var _flash := 0.0
@@ -301,6 +303,15 @@ func _apply_light_x(_delta: float, update_sky: bool) -> void:
 		var sand_k := sand if in_desert else 0.0
 		fog_col = fog_col.lerp(Color(0.78, 0.6, 0.4), sand_k * 0.85)
 		_env.fog_light_color = fog_col
+		# névoa rasteira e chuva não têm luz própria: escurecem com a noite (antes brilhavam
+		# cinza-claro no escuro, cobrindo a tela)
+		var lit := clampf(lerpf(1.0, 0.16, night) * (1.0 - overcast * 0.3) + _flash * 0.6, 0.0, 1.0)
+		if _mist_mat:
+			var mc := Color(0.85, 0.88, 0.9).lerp(fog_col, 0.35 + 0.6 * night)
+			_mist_mat.albedo_color = Color(mc.r, mc.g, mc.b, 0.07)
+		if _rain_mat:
+			var rc := Color(0.75, 0.8, 0.88) * lit
+			_rain_mat.albedo_color = Color(rc.r, rc.g, rc.b, lerpf(0.45, 0.3, night))
 		var swamp_mist := 0.0
 		if _player:
 			swamp_mist = Biomes.swamp(_player.global_position) * 0.6
@@ -367,7 +378,8 @@ func _emitter(mesh_size: Vector2, mat: Material, amount: int, life: float, box: 
 func _build_fx() -> void:
 	var q: int = GameSettings.quality
 	var scale: float = [0.35, 0.65, 1.0][q]
-	_precip = _emitter(Vector2(0.02, 0.7), _drop_material(Color(0.75, 0.8, 0.88, 0.45), true), int(900 * scale), 0.9,
+	_rain_mat = _drop_material(Color(0.75, 0.8, 0.88, 0.45), true)
+	_precip = _emitter(Vector2(0.02, 0.7), _rain_mat, int(900 * scale), 0.9,
 		Vector3(16, 1, 16))
 	_precip.direction = Vector3(0, -1, 0)
 	_precip.spread = 4.0
@@ -400,7 +412,12 @@ func _build_fx() -> void:
 	_leaves.angular_velocity_min = -360.0
 	_leaves.angular_velocity_max = 360.0
 	# bancos de névoa rente ao chão (neblina, pântano, amanhecer)
-	_mist = _emitter(Vector2(12, 7), _drop_material(Color(0.85, 0.88, 0.9, 0.07), false), int(28 * scale) + 6, 14.0,
+	_mist_mat = _drop_material(Color(0.85, 0.88, 0.9, 0.07), false)
+	# some perto da câmera: um banco de névoa colado na lente vira uma parede cinza
+	_mist_mat.distance_fade_mode = BaseMaterial3D.DISTANCE_FADE_PIXEL_ALPHA
+	_mist_mat.distance_fade_min_distance = 2.0
+	_mist_mat.distance_fade_max_distance = 9.0
+	_mist = _emitter(Vector2(12, 7), _mist_mat, int(28 * scale) + 6, 14.0,
 		Vector3(40, 1.2, 40))
 	_mist.direction = Vector3(1, 0, 0.2)
 	_mist.spread = 40.0
@@ -445,6 +462,8 @@ func warmup_fx(on: bool) -> void:
 	var cam := get_viewport().get_camera_3d()
 	for p: CPUParticles3D in [_precip, _snowfx, _sandfx, _leaves, _mist]:
 		p.emitting = on
+		if on:
+			p.visible = true
 		if on and cam:
 			p.global_position = cam.global_transform * Vector3(0, 0, -6)
 	_bolt.visible = on
@@ -481,6 +500,17 @@ func _update_fx(delta: float, in_desert: bool, _high: bool, sand_k: float) -> vo
 		mist_k = maxf(mist_k, dawn * 0.7)
 	_mist.global_position = Vector3(cp.x, (_player.global_position.y if _player else cp.y) + 0.6, cp.z)
 	_mist.emitting = mist_k > 0.3
+	# as partículas acompanham a câmera e vivem 14 s: sem esconder, a névoa de fora entrava
+	# junto em casa/caverna e virava um véu cinza claro lá dentro (pior à noite na tempestade)
+	var sheltered := indoor or roofed
+	_mist.visible = not sheltered
+	_precip.visible = not sheltered
+	_snowfx.visible = not sheltered
+	_sandfx.visible = not sheltered
+	if sheltered and _was_sheltered == false:
+		_mist.restart()
+		_mist.emitting = false
+	_was_sheltered = sheltered
 	# sons
 	var heard := r if not roofed else (0.0 if (indoor or in_desert) else rain * 0.35)
 	var rain_db := linear_to_db(maxf(heard * (1.0 - snow * 0.8), 0.0001)) - 4.0
@@ -497,6 +527,7 @@ func _update_fx(delta: float, in_desert: bool, _high: bool, sand_k: float) -> vo
 
 
 var _region_was := ""
+var _was_sheltered := false
 var _roof_t := 0.0
 var _indoor_k := 0.0
 var _sun_snap := true

@@ -79,7 +79,7 @@ func _process(delta: float) -> void:
 		playtime += delta
 	if p.global_position.y > -50.0 and not p.stats.is_dead:
 		_surface_pos = p.global_position
-		_surface_yaw = p.rotation.y
+		_surface_yaw = p.facing_yaw()
 	_t += delta
 	if _queued != "" and _t > 2.0:
 		save_now(_queued)
@@ -145,7 +145,7 @@ func collect() -> Dictionary:
 		return {}
 	var tree := get_tree()
 	var pos := p.global_position
-	var yaw := p.rotation.y
+	var yaw := p.facing_yaw()
 	if pos.y < -50.0 and _surface_pos != Vector3.INF:
 		pos = _surface_pos   # em caverna: volta para a entrada
 		yaw = _surface_yaw
@@ -238,22 +238,24 @@ func _collect_objects(tree: SceneTree) -> Dictionary:
 	for n in tree.get_nodes_in_group("cave_doors"):
 		if (n as Node).get_meta("discovered", false):
 			out[String(root.get_path_to(n))] = {"discovered": true}
-	for n in root.find_children("*", "LootChest", true, false):
+	for n in tree.get_nodes_in_group("loot_chests"):
 		var ch := n as LootChest
-		if ch.get("_filled"):
+		if ch and ch.get("_filled"):
 			out[String(root.get_path_to(ch))] = {"filled": true, "inv": ch.inventory.to_dict(), "key": String(ch.get("key_item"))}
-	for n in root.find_children("*", "DungeonDoor", true, false):
-		if (n as DungeonDoor).opened and not gates.has(n):
+	for n in tree.get_nodes_in_group("dungeon_doors"):
+		if n is DungeonDoor and (n as DungeonDoor).opened and not gates.has(n):
 			out[String(root.get_path_to(n))] = {"opened": true}
-	for n in root.find_children("*", "DungeonLever", true, false):
+	for n in tree.get_nodes_in_group("dungeon_levers"):
 		var lv := n as DungeonLever
-		if lv.pulled or not lv.hidden:
+		if lv and (lv.pulled or not lv.hidden):
 			out[String(root.get_path_to(lv))] = {"pulled": lv.pulled, "hidden": lv.hidden}
-	for n in root.find_children("*", "PressureTrap", true, false):
+	for n in tree.get_nodes_in_group("traps"):
 		var tp := n as PressureTrap
-		if not tp.armed or tp.revealed:
+		if tp and (not tp.armed or tp.revealed):
 			out[String(root.get_path_to(tp))] = {"armed": tp.armed, "revealed": tp.revealed}
-	for n in root.find_children("*", "SymbolPillar", true, false):
+	for n in tree.get_nodes_in_group("symbol_pillars"):
+		if not n is SymbolPillar:
+			continue
 		out[String(root.get_path_to(n))] = {"face": int(n.get("face"))}
 	for n in tree.get_nodes_in_group("dungeon_rooms"):
 		var room := n as DungeonRoom
@@ -338,7 +340,7 @@ func apply(d: Dictionary) -> void:
 	# jogador
 	var pd: Dictionary = d.get("player", {})
 	p.global_position = pd.get("pos", p.global_position)
-	p.rotation.y = float(pd.get("yaw", 0.0))
+	p.set_facing_yaw(float(pd.get("yaw", 0.0)))
 	p.velocity = Vector3.ZERO
 	p.set("_last_step_pos", p.global_position)
 	p.set("_air_peak_y", p.global_position.y)
@@ -364,7 +366,7 @@ func apply(d: Dictionary) -> void:
 	if d.has("horse"):
 		var h := root.get_node_or_null(NodePath(String(d["horse"]))) as Node3D
 		if h:
-			h.global_position = p.global_position + p.global_basis.x * -1.6
+			h.global_position = p.global_position + p.facing().cross(Vector3.UP).normalized() * -1.6
 	# contrato
 	var q: Dictionary = d.get("quests", {})
 	Quests.reputation = q.get("reputation", {})

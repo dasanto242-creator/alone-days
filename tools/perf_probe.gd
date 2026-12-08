@@ -40,6 +40,18 @@ func _ready() -> void:
 	wt.set_weather(WorldTime.W.CLEAR, true)
 	_place(PATH[0])
 	await get_tree().create_timer(4.0).timeout
+	if OS.get_environment("PERF_WARM") == "1":
+		# como no jogo: aquece os shaders atrás da tela de carregamento
+		var t := Time.get_ticks_msec()
+		await Preloader.call("_warmup", _world)
+		print("PERF warmup %d ms" % (Time.get_ticks_msec() - t))
+		await get_tree().create_timer(1.0).timeout
+	var off := OS.get_environment("PERF_OFF")   # nós para desligar (bisseção de engasgos)
+	for nm in off.split(",", false):
+		var n := _world.find_child(nm, true, false)
+		print("PERF off ", nm, " ", n)
+		if n:
+			n.process_mode = Node.PROCESS_MODE_DISABLED
 	Prof.enabled = true
 	Prof.take()
 	_last_us = Time.get_ticks_usec()
@@ -94,6 +106,11 @@ func _process(_delta: float) -> void:
 		"dn": nodes - _last_nodes,
 		"pos": _player.global_position,
 		"hour": WorldTime.instance.hour,
+		"proc": Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
+		"phys": Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
+		"res": Performance.get_monitor(Performance.OBJECT_RESOURCE_COUNT),
+		"pipe": Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_SURFACE) + Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_DRAW)
+			+ Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_SPECIALIZATION) + Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_MESH),
 	})
 	_last_us = now
 	_last_nodes = nodes
@@ -127,8 +144,10 @@ func _report() -> void:
 		var top := ""
 		for k in pk.slice(0, 4):
 			top += " %s=%.1f" % [k, f.prof[k] / 1000.0]
-		print("PERF slow #%d %.1fms (med %.1f) h=%.2f pos=(%d,%d) nodes%+d draws=%d tris=%dk |%s" % [
-			i, f.ms, med, f.hour, f.pos.x, f.pos.z, f.dn, f.draws, f.tris / 1000, top])
+		var nx: Dictionary = _frames[mini(i + 1, _frames.size() - 1)]
+		print("PERF slow #%d %.1fms (med %.1f) h=%.2f pos=(%d,%d) nodes%+d draws=%d tris=%dk proc=%.0f/%.0f phys=%.0f/%.0f res%+d pipe=%d/%d |%s" % [
+			i, f.ms, med, f.hour, f.pos.x, f.pos.z, f.dn, f.draws, f.tris / 1000, f.proc, nx.proc, f.phys, nx.phys,
+			int(nx.res - f.res), int(f.pipe), int(nx.pipe), top])
 	get_tree().quit()
 
 

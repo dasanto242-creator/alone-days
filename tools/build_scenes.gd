@@ -1123,9 +1123,9 @@ const PRICES := {
 	"white_stag_pelt": 650, "iron_tusk": 520, "elder_pelt": 600,
 	# pesca e mapa de caça
 	"fishing_rod": 35, "bait": 1, "trout": 8, "salmon": 22, "carp": 9, "perch": 5, "pike": 18, "seabass": 14,
-	"mackerel": 7, "king_catfish": 480, "roast_fish": 9, "hunting_map": 40,
+	"mackerel": 7, "king_catfish": 480, "roast_fish": 9, "hunting_map": 10,
 	"fur_cloak": 85, "stag_mantle": 420, "elder_cloak": 440, "jacket_fur": 75, "leather_armor_plus": 125,
-	"iron_tusk_shield": 380, "horn_bow": 155, "arrow_broad": 2, "arrow_bodkin": 3, "snare": 12, "camp_kit": 60,
+	"iron_tusk_shield": 380, "horn_bow": 155, "arrow_broad": 2, "arrow_bodkin": 3, "snare": 12, "camp_kit": 15,
 	"roast_venison": 10, "roast_boar": 12, "burnt_meat": 1, "hunter_stew": 14, "herbal_tea": 6,
 	# ruínas
 	"old_key": 0, "relic_crown": 0, "relic_seal": 500, "relic_tablet": 350, "relic_idol": 420, "ancient_blade": 260,

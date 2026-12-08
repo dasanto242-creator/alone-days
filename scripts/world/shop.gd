@@ -195,7 +195,7 @@ func interact_alt(actor: Node) -> void:
 ## O vendedor desta banca (testemunha principal do furto).
 func _keeper() -> Node:
 	for v in get_tree().get_nodes_in_group("villagers"):
-		if v.get_meta("shop", null) == self:
+		if (v.get_meta("shop") if v.has_meta("shop") else null) == self:
 			return v
 	return null
 

@@ -13,6 +13,7 @@ var _handle: Node3D
 
 
 func _ready() -> void:
+	add_to_group("dungeon_levers")
 	collision_layer = 4
 	_handle = get_node_or_null("Handle") as Node3D
 

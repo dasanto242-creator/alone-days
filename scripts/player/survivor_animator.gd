@@ -313,9 +313,9 @@ func update_pose(ground_speed: float, _max_speed: float, grounded: bool, crouchi
 		var n: Vector3 = DIRECTIONAL_SPEED[target]
 		var w := absf(move_dir.x) + absf(move_dir.y)
 		var nominal := (absf(move_dir.y) * (n.x if move_dir.y > 0.0 else n.y) + absf(move_dir.x) * n.z) / w
-		scale = clampf(ground_speed / nominal, 0.55, 1.75)
+		scale = clampf(ground_speed / nominal, 0.4, 1.75)
 	elif NOMINAL_SPEED.has(target):
-		scale = clampf(ground_speed / NOMINAL_SPEED[target], 0.55, 1.75)
+		scale = clampf(ground_speed / NOMINAL_SPEED[target], 0.4, 1.75)
 	_set_loco(target)
 	_tree.set("parameters/loco_speed/scale", scale)
 	if _feet:

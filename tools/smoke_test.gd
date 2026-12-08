@@ -935,6 +935,14 @@ func _run_hunting() -> void:
 	d2.interact(_player)
 	await _until(func() -> bool: return (d2.get_node("Skinning") as Skinning).is_done(), 30.0)
 	_check("Continuar esfolando termina o trabalho (carne de cervo na bolsa)", _player.inventory.count_of(&"venison") >= ven + 2)
+	# depois de esfolar, andar para frente: o corpo vira para onde anda (antes ficava de lado)
+	Input.action_press("move_forward")
+	await get_tree().create_timer(0.9).timeout
+	var hv := Vector3(_player.velocity.x, 0, _player.velocity.z)
+	var ang := rad_to_deg(hv.normalized().angle_to(_player.facing())) if hv.length() > 0.5 else 180.0
+	Input.action_release("move_forward")
+	_check("Depois de esfolar anda de frente (desvio %.0f°, giro da raiz %.2f)" % [ang, _player.rotation.y],
+		ang < 20.0 and _player.rotation.y == 0.0)
 	# assar no espeto de mão numa fogueira
 	await _run_roast()
 	# lendário
@@ -1087,16 +1095,16 @@ func _run_fishing() -> void:
 		return
 	_teleport(sh[0] + Vector3.UP * 0.3, 0.0)
 	var dir: Vector3 = sh[1]
-	_player.rotation.y = atan2(dir.x, dir.z)   # -Z do jogador olha para o lago
+	_player.face_dir(-dir)   # olhando para o lago
 	await _frames(5)
 	var w := Fishing.water_ahead(_player)
 	_check("Água de pescar à frente (%s)" % String(w.get("water", "-")), w.get("water", "") == "lake")
 	_player.inventory.add_item(&"fishing_rod", 1)
 	_player.inventory.add_item(&"bait", 5)
-	_player.rotation.y += PI
+	_player.set_facing_yaw(_player.facing_yaw() + PI)
 	await _frames(2)
 	_check("De costas para a água não dá para pescar", not _player.use_item(_player.inventory.index_of(&"fishing_rod")))
-	_player.rotation.y -= PI
+	_player.set_facing_yaw(_player.facing_yaw() - PI)
 	await _frames(2)
 	var ok := _player.use_item(_player.inventory.index_of(&"fishing_rod"))
 	await _frames(3)
@@ -1277,10 +1285,26 @@ func _run_menu() -> void:
 	# pausa
 	var pm := get_tree().get_first_node_in_group("pause_menu") as PauseMenu
 	_check("Botão de menu/pausa no jogo", pm != null and pm.find_child("PauseButton", true, false) != null)
+	# como no celular: controles de toque ligados (o menu de pausa mora dentro deles)
+	var mc := get_tree().root.find_child("MobileControls", true, false) as Control
+	var mc_was := mc.visible
+	mc.call("set_enabled", true)
 	pm.open()
 	await _frames(2)
-	_check("Pausa congela o mundo e mostra o menu", get_tree().paused and pm.is_open())
+	var pp := pm.find_child("PausePanel", true, false) as Control
+	_check("Pausa congela o mundo e mostra o menu (na tela, mesmo com os controles de toque escondidos)",
+		get_tree().paused and pm.is_open() and pp != null and pp.is_visible_in_tree() and not mc.visible)
+	pm.call("_settings")
+	await _frames(3)
+	var cfg_sp := pm.find_child("SettingsPanel", true, false) as Control
+	var cfg_panel: Control = cfg_sp.find_children("*", "PanelContainer", true, false)[0] if cfg_sp else null
+	_check("Configurações pela pausa aparecem no meio da tela", cfg_sp != null and cfg_sp.is_visible_in_tree() and cfg_panel != null
+		and cfg_panel.get_global_rect().get_center().distance_to(cfg_sp.get_global_rect().get_center()) < 40.0)
+	if cfg_sp:
+		cfg_sp.queue_free()
 	pm.close()
+	mc.call("set_enabled", true)
+	mc.visible = mc_was
 	await _frames(2)
 	_check("Continuar despausa", not get_tree().paused and not pm.is_open())
 	_check("Abertura sem a logo da Godot (imagem do jogo)", ProjectSettings.get_setting("application/boot_splash/image") == "res://assets/ui/splash.png"
@@ -1372,7 +1396,7 @@ func _run_camp() -> void:
 	_player.inventory.add_item(&"firewood", 3)
 	var ok := false
 	for yaw in [0.0, 1.6, 3.1, 4.7]:
-		_player.rotation.y = yaw
+		_player.set_facing_yaw(yaw)
 		await _frames(2)
 		if _player.use_item(_player.inventory.index_of(&"camp_kit")):
 			ok = true

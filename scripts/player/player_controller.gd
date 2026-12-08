@@ -158,6 +158,10 @@ func _physics_process(delta: float) -> void:
 
 
 func _physics_process_impl(delta: float) -> void:
+	# o corpo (raiz) nunca gira: quem vira é o Visual. Se algo girou a raiz (querendo virar o
+	# jogador para lá), o Visual assume esse rumo, senão o boneco anda de lado.
+	if rotation.y != 0.0 and _visual:
+		set_facing_yaw(rotation.y)
 	_update_combat_ready(delta)
 	if _rest_stage != "":
 		_rest_process(delta)
@@ -1137,6 +1141,24 @@ func camera_rig() -> CameraRig:
 ## Direção para onde o corpo está virado.
 func facing() -> Vector3:
 	return -_visual.global_basis.z
+
+
+## Ângulo (yaw) para onde o corpo está virado.
+func facing_yaw() -> float:
+	return _visual.global_rotation.y if _visual else rotation.y
+
+
+## Vira o corpo na hora para o ângulo dado (a raiz do jogador fica sempre sem giro).
+func set_facing_yaw(yaw: float) -> void:
+	rotation.y = 0.0
+	if _visual:
+		_visual.rotation.y = wrapf(yaw, -PI, PI)
+
+
+## Vira o corpo na hora para olhar na direção (só o plano conta).
+func face_dir(dir: Vector3) -> void:
+	if Vector2(dir.x, dir.z).length() > 0.001:
+		set_facing_yaw(atan2(-dir.x, -dir.z))
 
 
 ## Vira o corpo instantaneamente para a direção da câmera (ao atirar).

@@ -97,7 +97,7 @@ func _begin() -> void:
 	if not hit.is_empty():
 		spot.y = (hit.position as Vector3).y
 	p.create_tween().tween_property(p, "global_position", spot, 0.3).set_trans(Tween.TRANS_SINE)
-	p.rotation.y = atan2(away.x, away.z)
+	p.set_facing_yaw(atan2(away.x, away.z))
 	var anim := p.animator()
 	anim.look_at_point(fire.global_position + Vector3.UP * 0.3)
 	var length := anim.play_use(&"skewer_meat")

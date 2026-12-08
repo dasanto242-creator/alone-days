@@ -137,7 +137,7 @@ func _warmup(scene: Node) -> void:
 	holder.position = Vector3(0, -1.0, -5.0)
 	var x := -3.0
 	for p in ["res://scenes/characters/villager.tscn", "res://scenes/characters/bandit.tscn",
-			"res://scenes/characters/deer.tscn", "res://scenes/characters/wolf.tscn",
+			"res://scenes/characters/deer.tscn", "res://scenes/characters/wolf.tscn", "res://scenes/characters/boar.tscn",
 			"res://scenes/world/wagon.tscn", "res://assets/models/horse/horse.glb",
 			"res://scenes/world/item_pickup.tscn"]:
 		var ps := get_res(p) as PackedScene

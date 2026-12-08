@@ -86,6 +86,8 @@ func _process_impl(delta: float) -> void:
 			if String(a).ends_with(want):
 				if _anim.current_animation != a:
 					_anim.play(a, 0.3)
+				# passo do cavalo dura 1,7 m/s: na velocidade da carroça as patas acompanham o chão
+				_anim.speed_scale = speed / 1.7 if moving else 1.0
 				break
 
 

@@ -84,7 +84,7 @@ var _hand_fish: Node3D
 static func water_ahead(p: PlayerController) -> Dictionary:
 	if p.global_position.y < -50.0:
 		return {}
-	var fwd := -p.global_basis.z
+	var fwd := p.facing()
 	fwd.y = 0.0
 	fwd = fwd.normalized()
 	var river := p.get_tree().get_first_node_in_group("river") as River
@@ -141,7 +141,7 @@ func _begin() -> void:
 	p.set("_busy", 1e6)
 	var to := target - p.global_position
 	to.y = 0.0
-	p.rotation.y = atan2(-to.x, -to.z)
+	p.face_dir(to)
 	bait = p.inventory.count_of(&"bait") > 0
 	if bait:
 		p.inventory.consume(&"bait", 1)

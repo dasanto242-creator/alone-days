@@ -82,7 +82,7 @@ func begin(p: PlayerController) -> bool:
 	_base = spot
 	var tw := p.create_tween()
 	tw.tween_property(p, "global_position", spot, 0.35).set_trans(Tween.TRANS_SINE)
-	p.rotation.y = atan2(-_fwd.x, -_fwd.z)
+	p.set_facing_yaw(atan2(-_fwd.x, -_fwd.z))
 	p.animator().look_at_point(animal.global_position + Vector3.UP * 0.2)
 	if stage == St.APPROACH:
 		_enter(St.CUT)
@@ -412,7 +412,7 @@ func _next_pickup() -> void:
 	var to := target - player.global_position
 	to.y = 0.0
 	if to.length() > 0.05:
-		player.rotation.y = atan2(-to.x, -to.z)
+		player.face_dir(to)
 	var length := anim.play_use(&"pickup")
 	if length <= 0.0:
 		length = 1.0

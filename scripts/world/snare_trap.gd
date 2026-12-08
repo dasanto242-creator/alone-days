@@ -35,10 +35,10 @@ static func place(player: PlayerController) -> bool:
 	var t := SnareTrap.new()
 	t.name = "Snare"
 	player.get_parent().add_child(t)
-	var fwd := -player.global_basis.z
+	var fwd := player.facing()
 	fwd.y = 0.0
 	t.global_position = player.global_position + fwd.normalized() * 0.7
-	t.rotation.y = player.rotation.y
+	t.rotation.y = player.facing_yaw()
 	# trabalho no chão: ajoelha, bate a estaca, arma o laço
 	player.animator().set_pose(&"hammer_stake")
 	player.set("_busy", 3.2)

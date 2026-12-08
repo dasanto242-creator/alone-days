@@ -160,10 +160,36 @@ func _set_state(s: S) -> void:
 	_t = 0.0
 
 
+var _lod_every := 1       # passos de física por atualização (longe do jogador: menos)
+var _lod_i := randi() % 6
+var _lod_acc := 0.0
+var _lod_k := 1.0
+
+
 func _physics_process(delta: float) -> void:
+	# longe e calmo: pensa e anda a cada 2-3 passos com o tempo somado (os terrenos de caça
+	# juntam muitos bichos; cada um a 60 passos/s pesava no celular e dava engasgos)
+	_lod_i += 1
+	if _lod_every > 1 and _lod_i % _lod_every != 0:
+		_lod_acc += delta
+		return
+	_lod_k = (delta + _lod_acc) / maxf(delta, 0.0001)
+	delta += _lod_acc
+	_lod_acc = 0.0
 	Prof.begin(&"animal")
 	_physics_process_impl(delta)
 	Prof.end(&"animal")
+
+
+## move_and_slide com o tempo somado dos passos pulados.
+func _slide() -> void:
+	if _lod_k <= 1.01:
+		move_and_slide()
+		return
+	var v := velocity
+	velocity = v * _lod_k
+	move_and_slide()
+	velocity = velocity / _lod_k
 
 
 func _physics_process_impl(delta: float) -> void:
@@ -174,10 +200,12 @@ func _physics_process_impl(delta: float) -> void:
 	if state == S.DEAD:
 		if not is_on_floor():
 			velocity = Vector3(0, velocity.y - _gravity * delta, 0)
-			move_and_slide()
+			_slide()
 		return
 	var to_p := _player.global_position - global_position
 	var dist := Vector2(to_p.x, to_p.z).length()
+	var busy := state in [S.HUNT, S.CHARGE, S.ATTACK, S.FLEE, S.TRAPPED] or _bleed > 0.0
+	_lod_every = 1 if (dist < 38.0 or busy) else (2 if dist < 65.0 else 3)
 	var asleep := dist > 95.0 and state not in [S.HUNT, S.CHARGE]
 	if asleep != _asleep:
 		_asleep = asleep
@@ -354,7 +382,7 @@ func _physics_process_impl(delta: float) -> void:
 		velocity.y -= _gravity * delta
 	else:
 		velocity.y = -0.5
-	move_and_slide()
+	_slide()
 	if desired != Vector3.ZERO:
 		_face(desired, delta, 5.0)
 		var k: float = float({"deer": 0.62, "wolf": 0.46, "boar": 0.5}[species]) * (_visual.scale.y if legend != "" or young else 1.0)

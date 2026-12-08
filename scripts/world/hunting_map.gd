@@ -17,6 +17,8 @@ var _zoom := false
 var _t := 0.0
 var _closing := false
 var _ready_to_look := false
+var _hidden := {}        # malha da cabeça -> camadas originais
+const HIDE_LAYER := 1 << 19
 
 
 static func open(p: PlayerController) -> bool:
@@ -72,16 +74,24 @@ func _begin() -> void:
 				m.roughness = 0.9
 				m.cull_mode = BaseMaterial3D.CULL_DISABLED
 				paper.material_override = m
-			tool.scale = Vector3(0.25, 1.0, 1.0)
-			create_tween().tween_property(tool, "scale", Vector3.ONE, length * 0.5).set_trans(Tween.TRANS_SINE)
+			anim.tool_open = 0.0
+			create_tween().tween_property(anim, "tool_open", 1.0, length * 0.5).set_trans(Tween.TRANS_SINE)
 		Sfx.play_3d(&"cloth_flap", p.global_position + Vector3.UP * 1.3, -4.0))
 	# câmera em primeira pessoa
 	_old_cam = get_viewport().get_camera_3d()
 	_cam = Camera3D.new()
 	_cam.name = "MapCamera"
-	_cam.fov = 58.0
+	_cam.fov = 63.0
 	_cam.near = 0.02
 	_cam.far = 400.0
+	# na leitura não se vê a própria cabeça: cabelo e olhos vão para uma camada que esta câmera
+	# não desenha (antes uma franja de cabelo escura cobria a parte de baixo da tela)
+	_cam.cull_mask = 0xFFFFF & ~HIDE_LAYER
+	for nm in ["HairCards", "Eyes"]:
+		var mi := player.find_child(nm, true, false) as VisualInstance3D
+		if mi:
+			_hidden[mi] = mi.layers
+			mi.layers = HIDE_LAYER
 	add_child(_cam)
 	if _old_cam:
 		_cam.global_transform = _old_cam.global_transform
@@ -95,7 +105,7 @@ func _eye() -> Vector3:
 	var anim := player.animator()
 	var head: Vector3 = anim.head_position() if anim.has_method("head_position") else player.global_position + Vector3.UP * 1.62
 	var fwd := player.facing()
-	return head + fwd * 0.13 + Vector3.UP * 0.03
+	return head + fwd * 0.16 + Vector3.UP * 0.02
 
 
 func _process(delta: float) -> void:
@@ -106,15 +116,20 @@ func _process(delta: float) -> void:
 	var anim := player.animator()
 	var tool := anim.tool_node()
 	var target := player.global_position + Vector3.UP * 1.3 + player.facing() * 0.4
+	var up := Vector3.UP
 	if tool and anim.current_use() != &"map_open":
 		target = tool.global_position
+		# o "em cima" da câmera é o do papel: mapa reto na tela (antes ficava torto ao aproximar)
+		up = tool.global_basis.y.normalized()
+		# mira um pouco abaixo do centro: o mapa inteiro fica acima dos botões
+		target -= up * 0.018
 	var eye := _eye()
 	if _closing:
 		return
 	anim.tool_target = eye
 	# câmera nos olhos, olhando o mapa (aproximar: chega mais perto dele)
 	var from := eye.lerp(target, 0.45 if _zoom else 0.0)
-	var want := Transform3D(Basis.looking_at(target - from, Vector3.UP), from)
+	var want := Transform3D(Basis.looking_at(target - from, up), from)
 	var k := 1.0 - exp(-delta * 6.0)
 	_cam.global_transform = _cam.global_transform.interpolate_with(want, k)
 	var mv := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
@@ -170,7 +185,7 @@ func close() -> void:
 	var tool := anim.tool_node()
 	Sfx.play_3d(&"cloth_flap", player.global_position + Vector3.UP * 1.3, -6.0)
 	if tool:
-		create_tween().tween_property(tool, "scale", Vector3(0.2, 1.0, 1.0), 0.3)
+		create_tween().tween_property(anim, "tool_open", 0.0, 0.3)
 	var tw := create_tween()
 	if _old_cam and is_instance_valid(_old_cam):
 		tw.tween_property(_cam, "global_transform", _old_cam.global_transform, 0.45).set_trans(Tween.TRANS_SINE)
@@ -185,6 +200,12 @@ func close() -> void:
 
 
 func _cleanup() -> void:
+	for mi in _hidden:
+		if is_instance_valid(mi):
+			(mi as VisualInstance3D).layers = _hidden[mi]
+	_hidden.clear()
+	if is_instance_valid(player):
+		player.animator().tool_open = 1.0
 	if current == self:
 		current = null
 	queue_free()

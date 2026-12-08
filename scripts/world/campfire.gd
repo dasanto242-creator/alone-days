@@ -27,6 +27,8 @@ var fuel := 300.0
 ## Fogueira de acampamento: nunca apaga sozinha.
 @export var endless := false
 var lit := true
+## Fogueira do acampamento: reacende sem lenha (o kit traz a acendalha).
+var free_relight := false
 
 var _flames: GPUParticles3D
 var _core: GPUParticles3D
@@ -145,6 +147,12 @@ func interact(actor: Node) -> void:
 
 
 func _add_wood(actor: Node) -> void:
+	if not lit and free_relight:
+		if actor is PlayerController:
+			(actor as PlayerController).animator().play_use(&"build_fire")
+		add_fuel(seconds_per_log * 4.0)
+		Events.notify.emit("Fogueira acesa")
+		return
 	var inv: Inventory = actor.get("inventory")
 	if inv == null or inv.count_of(&"firewood") <= 0:
 		Events.notify.emit("Precisa de lenha")

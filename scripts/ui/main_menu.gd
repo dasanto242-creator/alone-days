@@ -118,6 +118,7 @@ func _build_buttons() -> void:
 		_button("Continuar", info, func() -> void: _play(true), "ContinueButton")
 	_button("Novo jogo", "", _new_game, "NewGameButton")
 	_button("Configurações", "", func() -> void: SettingsPanel.open_over(self), "SettingsButton")
+	_button("Novidades (v%s)" % ProjectSettings.get_setting("application/config/version", ""), "", _news, "NewsButton")
 	_button("Créditos", "", _credits, "CreditsButton")
 	if not OS.has_feature("web"):
 		_button("Sair", "", func() -> void: get_tree().quit(), "QuitButton")
@@ -160,6 +161,84 @@ func _new_game() -> void:
 		{"text": "Sim, começar de novo", "cb": func() -> void: _play(false)},
 		{"text": "Não, voltar", "cb": func() -> void: pass},
 	])
+
+
+## O que mudou em cada versão (a mais nova em cima).
+const NEWS := [
+	["0.4.0", [
+		"Mapa de caça seguro com as duas mãos, inteiro na tela, sem o cabelo na frente",
+		"Minimapa mais nítido (estradas contornadas, casas), maior e com o nome das vilas",
+		"Fogueira do acampamento acende sozinha, sem lenha (e reacende sem lenha)",
+		"O machado corta qualquer árvore do mapa, não só as do começo",
+		"Número da versão no menu e nesta tela de novidades",
+	]],
+	["0.3.0", [
+		"Corrigido: andar torto depois de esfolar, assar, pescar ou acampar",
+		"Corrigido: névoa cinza clara na tempestade, principalmente dentro das casas",
+		"Corrigido: moradores deslizando e cachorros das vilas andando de costas",
+		"Corrigido: menu de pausa travava a tela no celular",
+		"Menos engasgos: salvamento automático 90× mais rápido, bichos longe pesam menos",
+		"Lúcio e bagre-rei agora dá para pescar; acampamento 15 moedas, mapa de caça 10",
+	]],
+	["0.2.0", [
+		"Pesca, casa de caça, mapa de caça em primeira pessoa e peles lendárias",
+		"Cervo, lobo e javali novos; terrenos de caça com mirante",
+		"Salvamento automático, menu inicial com configurações e carregamento rápido",
+	]],
+	["0.1.0", [
+		"Reputação, acampamento, caça, masmorras, esfolar e assar",
+	]],
+]
+
+
+func _news() -> void:
+	var dim := ColorRect.new()
+	dim.name = "NewsPanel"
+	dim.color = Color(0, 0, 0, 0.6)
+	add_child(dim)
+	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var center := CenterContainer.new()
+	dim.add_child(center)
+	center.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	var panel := PanelContainer.new()
+	panel.add_theme_stylebox_override("panel", UiTheme.box(Color(0.07, 0.07, 0.065, 0.97), 10, GOLD * Color(1, 1, 1, 0.45), 22.0))
+	panel.custom_minimum_size = Vector2(820, 0)
+	center.add_child(panel)
+	var col := VBoxContainer.new()
+	col.add_theme_constant_override("separation", 12)
+	panel.add_child(col)
+	var title := Label.new()
+	title.text = "Novidades"
+	title_font(title, 34, true)
+	title.add_theme_color_override("font_color", GOLD)
+	col.add_child(title)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(0, 470)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	col.add_child(scroll)
+	var text := RichTextLabel.new()
+	text.bbcode_enabled = true
+	text.fit_content = true
+	text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	text.add_theme_font_size_override("normal_font_size", 21)
+	text.add_theme_font_size_override("bold_font_size", 24)
+	var bb := ""
+	for v: Array in NEWS:
+		bb += "[b][color=#e0bf6e]Versão %s[/color][/b]\n" % v[0]
+		for line: String in v[1]:
+			bb += "  •  %s\n" % line
+		bb += "\n"
+	text.text = bb
+	scroll.add_child(text)
+	var close := Button.new()
+	close.text = "Fechar"
+	close.custom_minimum_size = Vector2(220, 56)
+	close.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	close.add_theme_font_size_override("font_size", 22)
+	close.pressed.connect(func() -> void:
+		Sfx.play_2d(&"ui_click", -4.0)
+		dim.queue_free())
+	col.add_child(close)
 
 
 func _credits() -> void:

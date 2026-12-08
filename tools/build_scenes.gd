@@ -498,7 +498,10 @@ func _build_hud() -> Node:
 	notes.offset_bottom = 200
 
 	var overlay := _node(PanelContainer, "PerformanceOverlay", hud, "res://scripts/diagnostics/performance_overlay.gd") as PanelContainer
-	overlay.position = Vector2(216, 12)
+	# no meio do topo: não cobre mais o minimapa (no celular a área segura empurra o minimapa)
+	overlay.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	overlay.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	overlay.position = Vector2(-170, 8)
 	overlay.mouse_filter = Control.MOUSE_FILTER_PASS
 	var style := StyleBoxFlat.new()
 	style.bg_color = Color(0.04, 0.05, 0.04, 0.6)
@@ -523,7 +526,7 @@ func _build_hud() -> Node:
 	# minimapa (canto superior esquerdo) e mapa inteiro
 	var mini := _node(Control, "Minimap", safe, "res://scripts/ui/minimap.gd") as Control
 	mini.position = Vector2(16, 14)
-	mini.size = Vector2(186, 186)
+	mini.size = Vector2(212, 212)
 	var wmap := _node(Control, "WorldMapScreen", hud, "res://scripts/ui/world_map_screen.gd") as Control
 	wmap.set_anchors_preset(Control.PRESET_FULL_RECT)
 	var inv_screen := _node(Control, "InventoryScreen", hud, "res://scripts/ui/inventory_screen.gd") as Control
@@ -540,8 +543,8 @@ func _build_hud() -> Node:
 	note_ui.set_anchors_preset(Control.PRESET_FULL_RECT)
 	# relógio e clima embaixo do minimapa
 	var clock := _node(Label, "Clock", safe, "res://scripts/ui/clock_label.gd") as Label
-	clock.position = Vector2(16, 204)
-	clock.size = Vector2(186, 24)
+	clock.position = Vector2(16, 230)
+	clock.size = Vector2(212, 24)
 	clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	clock.add_theme_font_size_override("font_size", 14)
 	clock.add_theme_color_override("font_color", Color(0.95, 0.93, 0.86))
@@ -656,6 +659,7 @@ func _build_sandbox() -> Node:
 		cv.set("route_name", r[0])
 		cv.set("start_at", [0.15, 0.55, 0.35, 0.8][k % 4])
 	_bake_world_map()
+	_bake_world_map(2048, "res://assets/textures/ui/minimap.png", true)
 	_save(places_root, PLACES_SCENE)
 	_save(caves_root, CAVES_SCENE)
 	root.add_child((load(PLACES_SCENE) as PackedScene).instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE))
@@ -769,8 +773,8 @@ func _merged_boxes(boxes: Array) -> ArrayMesh:
 ## Mapa do mundo (1024 x 1024 px, 2 m por pixel) desenhado a partir do terreno: relevo sombreado,
 ## grama, mata, rocha, neve, rio, estradas, pontes, vilas, cidade, ruínas e cavernas.
 ## Usado no minimapa e no mapa inteiro.
-func _bake_world_map() -> void:
-	var n := 1024
+## O minimapa usa uma versão 2048 (≈1 m por pixel) com estradas contornadas: de perto não borra.
+func _bake_world_map(n := 1024, path := "res://assets/textures/ui/world_map.png", crisp := false) -> void:
 	var img := Image.create(n, n, false, Image.FORMAT_RGB8)
 	var half := WorldGen.SIZE * 0.5
 	var px := WorldGen.SIZE / n
@@ -821,6 +825,13 @@ func _bake_world_map() -> void:
 				col = col.lerp(Color(0.42, 0.38, 0.28), 0.6)
 			img.set_pixel(i, j, Color(col.r * shade, col.g * shade, col.b * shade))
 	var road := Color(0.66, 0.53, 0.35)
+	if crisp:
+		# contorno escuro primeiro: a estrada se destaca do mato no minimapa
+		_map_rect(img, Rect2(-15.3, -88.8, 6.6, 177.6), Color(0.32, 0.25, 0.16))
+		for line: PackedVector2Array in wp.map_roads:
+			for p in line:
+				_map_dot(img, p, 3.2, Color(0.32, 0.25, 0.16))
+		road = Color(0.78, 0.66, 0.46)
 	_map_rect(img, Rect2(-14.5, -88.0, 5.0, 176.0), road)
 	for line: PackedVector2Array in wp.map_roads:
 		for p in line:
@@ -839,7 +850,7 @@ func _bake_world_map() -> void:
 	for sp: Vector3 in wp.camp_spots:
 		_map_rect(img, Rect2(sp.x - 5.0, sp.z - 4.5, 10.0, 9.0), Color(0.55, 0.47, 0.36))
 	img.generate_mipmaps()
-	img.save_png("res://assets/textures/ui/world_map.png")
+	img.save_png(path)
 
 
 func _map_px(p: Vector2, img: Image) -> Vector2:

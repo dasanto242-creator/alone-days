@@ -68,14 +68,39 @@ jobs:
       - name: Testes automáticos
         run: ~/godot/godot --headless --path . res://tools/smoke_test.tscn
 
-      - name: Chave de assinatura (debug)
-        run: keytool -genkeypair -keystore "$RUNNER_TEMP/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+      - name: Chave de assinatura
+        # Chave FIXA guardada nos segredos do repositório (ANDROID_KEYSTORE_B64 e ANDROID_KEYSTORE_PASS):
+        # todo APK sai com a mesma assinatura e o celular atualiza por cima sem perder o save.
+        # Sem os segredos, cria uma chave descartável (aí precisa desinstalar para atualizar).
+        env:
+          KS_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
+        run: |
+          if [ -n "$KS_B64" ] && [ -n "$KS_PASS" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/debug.keystore"
+            echo "KS_ALIAS=alonedays" >> "$GITHUB_ENV"
+            echo "KS_PASS=$KS_PASS" >> "$GITHUB_ENV"
+            echo "Chave fixa do repositório"
+          else
+            keytool -genkeypair -keystore "$RUNNER_TEMP/debug.keystore" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            echo "KS_ALIAS=androiddebugkey" >> "$GITHUB_ENV"
+            echo "KS_PASS=android" >> "$GITHUB_ENV"
+            echo "::warning::Sem chave fixa (segredos ANDROID_KEYSTORE_B64/ANDROID_KEYSTORE_PASS): o APK não atualiza por cima do anterior"
+          fi
+
+      - name: Versão do APK
+        # código da versão sempre maior a cada build (o Android só atualiza por cima com código >=);
+        # o nome (ex. 0.4.0) vem de project.godot
+        run: |
+          VER=$(sed -n 's/^config\/version="\(.*\)"/\1/p' project.godot)
+          sed -i "s/^version\/code=.*/version\/code=${{ github.run_number }}/; s/^version\/name=.*/version\/name=\"$VER\"/" export_presets.cfg
+          grep -n "^version/" export_presets.cfg
 
       - name: Exportar APK
         env:
           GODOT_ANDROID_KEYSTORE_DEBUG_PATH: ${{ runner.temp }}/debug.keystore
-          GODOT_ANDROID_KEYSTORE_DEBUG_USER: androiddebugkey
-          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: android
+          GODOT_ANDROID_KEYSTORE_DEBUG_USER: ${{ env.KS_ALIAS }}
+          GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD: ${{ env.KS_PASS }}
         run: |
           mkdir -p build
           ~/godot/godot --headless --path . --export-debug "Android" build/AloneDays.apk

@@ -8,9 +8,11 @@ extends Control
 ## Tocar abre o mapa inteiro.
 
 const MAP_PATH := "res://assets/textures/ui/world_map.png"
+## Versão 2048 px (≈1 m por pixel, estradas contornadas) só para o minimapa: de perto não borra.
+const MINI_PATH := "res://assets/textures/ui/minimap.png"
 const WORLD := 2304.0
-const RANGE := 70.0          # metros do centro até a borda (a pé)
-const RANGE_RIDING := 130.0
+const RANGE := 62.0          # metros do centro até a borda (a pé)
+const RANGE_RIDING := 120.0
 
 var _range := RANGE
 var _place := ""
@@ -29,8 +31,11 @@ func _ready() -> void:
 	_map = TextureRect.new()
 	_map.set_anchors_preset(Control.PRESET_FULL_RECT)
 	_map.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_map.texture = load(MAP_PATH)
+	_map.texture = load(MINI_PATH) if ResourceLoader.exists(MINI_PATH) else load(MAP_PATH)
 	_map.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	# o mapa fica ATRÁS do desenho do minimapa (seta, N/L/S/O, vilas, marcadores); antes o filho
+	# era desenhado por cima e escondia tudo: só aparecia o verde
+	_map.show_behind_parent = true
 	_mat = ShaderMaterial.new()
 	_mat.shader = load("res://shaders/minimap.gdshader")
 	_mat.set_shader_parameter("map_tex", _map.texture)
@@ -130,6 +135,11 @@ func _draw() -> void:
 		if kind in ["city", "village", "hamlet"]:
 			draw_rect(Rect2(at - Vector2(4, 4), Vector2(8, 8)), Color(0.95, 0.88, 0.65))
 			draw_rect(Rect2(at - Vector2(4, 4), Vector2(8, 8)), Color(0, 0, 0, 0.7), false, 1.5)
+			# nome da vila ao lado (quando está dentro do círculo)
+			var nm_v := String(n.get("place_name")) if n.get("place_name") else ""
+			if nm_v != "" and at.distance_to(size * 0.5) < r * 0.75:
+				draw_string_outline(font, at + Vector2(7, 4), nm_v, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, 4, Color(0, 0, 0, 0.75))
+				draw_string(font, at + Vector2(7, 4), nm_v, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1.0, 0.95, 0.8))
 		elif kind == "cave":
 			draw_colored_polygon(PackedVector2Array([at + Vector2(0, -5), at + Vector2(5, 4), at + Vector2(-5, 4)]), Color(0.15, 0.12, 0.12))
 		else:
@@ -143,8 +153,14 @@ func _draw() -> void:
 		WorldMapMarkers.draw_icon(self, m.kind, at2, 1.0)
 		if m.kind == "quest" and dist2 > _range * 0.86:
 			draw_string(font, at2 + Vector2(-14, 20), "%d m" % int(dist2), HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1, 0.9, 0.5))
-	# moldura: anel com N, L, S, O girando com a câmera
-	draw_arc(size * 0.5, r - 1.0, 0, TAU, 64, Color(0.15, 0.12, 0.08, 0.9), 3.0)
+	# moldura: anel de bronze duplo com N, L, S, O girando com a câmera
+	draw_arc(size * 0.5, r - 1.5, 0, TAU, 72, Color(0.12, 0.09, 0.05, 0.95), 4.0)
+	draw_arc(size * 0.5, r - 4.5, 0, TAU, 72, Color(0.78, 0.62, 0.36, 0.9), 1.6)
+	# marquinhas a cada 30°
+	for i in 12:
+		var a := float(i) / 12.0 * TAU - _yaw()
+		var v := Vector2(sin(a), -cos(a))
+		draw_line(size * 0.5 + v * (r - 9.0), size * 0.5 + v * (r - 5.0), Color(0.85, 0.75, 0.5, 0.8), 1.4)
 	for i in 4:
 		var dirv := [Vector3(0, 0, -1), Vector3(1, 0, 0), Vector3(0, 0, 1), Vector3(-1, 0, 0)][i] as Vector3
 		var lp := _to_local(me + dirv * _range * 5.0, true)
@@ -154,7 +170,7 @@ func _draw() -> void:
 	# nome do lugar, numa faixa embaixo
 	if _place != "":
 		var w := font.get_string_size(_place, HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
-		var band := Rect2(Vector2(size.x * 0.5 - w * 0.5 - 8, size.y - 30), Vector2(w + 16, 20))
+		var band := Rect2(Vector2(size.x * 0.5 - w * 0.5 - 8, size.y - 56), Vector2(w + 16, 20))
 		draw_rect(band, Color(0, 0, 0, 0.6))
 		draw_string(font, band.position + Vector2(8, 15), _place, HORIZONTAL_ALIGNMENT_LEFT, -1, 13, Color(0.95, 0.9, 0.75))
 	# jogador: seta no centro apontando para onde o corpo está virado

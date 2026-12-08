@@ -1216,10 +1216,26 @@ func _run_hunter() -> void:
 			and tool.global_position.distance_to(cam.global_position) < 0.8)
 		var paper := tool.get_node("Paper") as MeshInstance3D
 		_check("Desenho do mapa no papel (regiões, lendários, pesca)", (paper.material_override as StandardMaterial3D).albedo_texture is ViewportTexture)
+		# cada mão numa borda do papel (antes o papel era bem mais largo que as mãos)
+		var an := _player.animator()
+		var lp: Vector3 = an.hand_socket("L").global_position
+		var rp: Vector3 = an.hand_socket("R").global_position
+		var half_w := 0.32 * tool.global_basis.x.length()
+		var edge_l := absf((lp - tool.global_position).dot(tool.global_basis.x.normalized())) - half_w
+		var edge_r := absf((rp - tool.global_position).dot(tool.global_basis.x.normalized())) - half_w
+		_check("As mãos seguram as bordas do mapa (folga %.2f / %.2f m)" % [edge_l, edge_r], absf(edge_l) < 0.06 and absf(edge_r) < 0.06)
+		var hair := _player.find_child("HairCards", true, false) as VisualInstance3D
+		_check("Lendo o mapa não se vê o próprio cabelo", hair != null and (cam.cull_mask & hair.layers) == 0)
 	hm.close()
 	await get_tree().create_timer(0.9).timeout
 	_check("Guardar o mapa: câmera volta para trás do personagem", get_viewport().get_camera_3d() == cam0 and HuntingMap.current == null
 		and _player.get("_busy") <= 0.0)
+	var hair2 := _player.find_child("HairCards", true, false) as VisualInstance3D
+	_check("Guardou o mapa: cabelo volta a aparecer", hair2 != null and (hair2.layers & 1) != 0)
+	var mini2 := _hud.find_child("Minimap", true, false) as Control
+	var mtr := mini2.get_child(0) as TextureRect
+	_check("Minimapa: o mapa fica atrás da seta, N/L/S/O e marcadores", mtr != null and mtr.show_behind_parent
+		and (mtr.texture as Texture2D).get_width() == 2048)
 	# terrenos de caça e mirante
 	_check("Cinco terrenos de caça; está na Campina dos Cervos", HuntingGrounds.ZONES.size() == 5
 		and String(HuntingGrounds.zone_at(_player.global_position).get("name", "")) == "Campina dos Cervos")
@@ -1263,6 +1279,16 @@ func _run_menu() -> void:
 	get_tree().root.add_child(layer)
 	layer.add_child(menu)
 	await _frames(3)
+	var news_b := menu.find_child("NewsButton", true, false) as Button
+	_check("Menu inicial: Novidades com a versão (%s)" % (news_b.text if news_b else ""), news_b != null
+		and news_b.text.contains(String(ProjectSettings.get_setting("application/config/version"))))
+	if news_b:
+		news_b.pressed.emit()
+		await _frames(2)
+		var np := menu.find_child("NewsPanel", true, false)
+		_check("Novidades abre a lista do que mudou", np != null)
+		if np:
+			np.queue_free()
 	_check("Menu inicial: Novo jogo, Configurações, Créditos", menu.find_child("NewGameButton", true, false) != null
 		and menu.find_child("SettingsButton", true, false) != null and menu.find_child("CreditsButton", true, false) != null)
 	_check("Continuar só aparece com jogo salvo", (menu.find_child("ContinueButton", true, false) != null) == SaveGame.has_save())
@@ -1393,7 +1419,7 @@ func _run_camp() -> void:
 		_player.inventory.add_item(&"backpack", 1)
 		_player.inventory.equip(_player.inventory.index_of(&"backpack"))
 	_player.inventory.add_item(&"camp_kit", 1)
-	_player.inventory.add_item(&"firewood", 3)
+	_player.inventory.consume(&"firewood", _player.inventory.count_of(&"firewood"))   # sem lenha nenhuma
 	var ok := false
 	for yaw in [0.0, 1.6, 3.1, 4.7]:
 		_player.set_facing_yaw(yaw)
@@ -1409,7 +1435,10 @@ func _run_camp() -> void:
 	_check("Montagem por etapas: ajoelhado batendo estacas, barraca ainda não pronta (%s)" % _player.animator().current_pose(),
 		_player.animator().current_pose() == &"hammer_stake" and not camp.is_ready())
 	await get_tree().create_timer(11.5).timeout
-	_check("Acampamento pronto: barraca, catre, trempe, tocos e fogueira acesa", camp.is_ready() and camp.fire_lit() and camp.cot() != null)
+	_check("Acampamento pronto: barraca, catre, trempe, tocos e fogueira acesa SEM lenha", camp.is_ready() and camp.fire_lit() and camp.cot() != null)
+	camp.fire.extinguish()
+	camp.fire.interact(_player)
+	_check("Fogueira do acampamento reacende sem lenha", camp.fire_lit())
 	# cozinhar lombo no espeto
 	_player.set("_busy", 0.0)
 	_player.inventory.add_item(&"venison", 1)
@@ -2103,6 +2132,40 @@ func _run_parkour_axe() -> void:
 	_check("Árvore tomba (inclinação %.0f°)" % tilt, tilt > 70.0)
 	_check("Tronco caído não bloqueia a passagem (só o toco)",
 		((tree_node.get_node("Collision") as CollisionShape3D).shape as CylinderShape3D).height < 0.5)
+	# --- qualquer árvore do mapa (antes só as do bosque do começo caíam)
+	var tpx := TreePhysics.instance
+	var far_t = null
+	for cell in tpx.get("_grid").values():
+		for t in cell:
+			if not t.broken and t.shape != null and Vector2(t.base.origin.x, t.base.origin.z).length() > 350.0:
+				far_t = t
+				break
+		if far_t != null:
+			break
+	_check("Árvore da floresta longe do começo (com tronco sólido)", far_t != null)
+	if far_t != null:
+		var o2: Vector3 = far_t.base.origin
+		var stand := o2 + Vector3(0, 0.05, 1.05)
+		var wood0 := 0
+		for node in world.find_children("*", "RigidBody3D", true, false):
+			if node is ItemPickup and (node as Node3D).global_position.distance_to(o2) < 14.0:
+				wood0 += 1
+		for i in 10:
+			if far_t.broken:
+				break
+			stats.stamina = 100.0
+			_teleport(stand, 0.0)
+			_player.set_facing_yaw(0.0)
+			await _tap_action("attack")
+			await get_tree().create_timer(1.3).timeout
+		_check("Machado derruba árvore em qualquer lugar do mapa (%d golpes)" % far_t.hits, far_t.broken)
+		await get_tree().create_timer(2.8).timeout
+		var wood1 := 0
+		for node in world.find_children("*", "RigidBody3D", true, false):
+			if node is ItemPickup and (node as ItemPickup).item_id == &"firewood" and (node as Node3D).global_position.distance_to(o2) < 14.0:
+				wood1 += 1
+		_check("Árvore da floresta tomba, solta lenha (%d) e deixa o toco" % wood1, wood1 >= 3 and is_instance_valid(far_t.stump)
+			and far_t.shape.disabled)
 	weapons.set_wielded(-1, false)
 	# volta a espada para a cintura (o machado vai para a mochila)
 	weapons.select_entry(1)
@@ -2819,7 +2882,8 @@ func _run_places() -> void:
 	_check("Terreno de 2,3 km (%d pontos de altura por lado)" % (hm.shape as HeightMapShape3D).map_width,
 		(hm.shape as HeightMapShape3D).map_width == 1153)
 	var tex := load(Minimap.MAP_PATH) as Texture2D
-	_check("Mapa desenhado em 1024 px", tex.get_width() == 1024)
+	var mtex := load(Minimap.MINI_PATH) as Texture2D
+	_check("Mapa desenhado em 1024 px e minimapa em 2048 px (nítido de perto)", tex.get_width() == 1024 and mtex.get_width() == 2048)
 	var towns := get_tree().get_nodes_in_group("settlements")
 	_check("Vilas, aldeia, porto, oásis, Alvaneve na neve e uma cidade (%d)" % towns.size(), towns.size() == 7
 		and towns.any(func(t: Node) -> bool: return t.get("kind") == "city"))

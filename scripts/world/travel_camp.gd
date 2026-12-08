@@ -4,7 +4,7 @@ extends Node3D
 ##
 ## Montagem de verdade, em etapas, com o corpo trabalhando (nada aparece pronto):
 ##   1. larga a bolsa no chão; 2. ajoelha e bate as quatro estacas (marreta); 3. levanta a lona
-##   da barraca com os braços; 4. arma a roda de pedras e acende a fogueira (3 lenhas); 5. arruma a
+##   da barraca com os braços; 4. arma a roda de pedras e acende a fogueira (sem lenha: acendalha do kit); 5. arruma a
 ##   catre dentro da barraca, a trempe com a panela e o espeto, o cavalete das armas e os tocos.
 ## No acampamento:
 ##   - Barraca: "Dormir na barraca" (catre de campanha: deita, escolhe as horas; a noite pode ser
@@ -45,8 +45,8 @@ var _night_done := {}        # dia -> quantos acontecimentos já houve
 # ---------------------------------------------------------------- montar
 
 const GUIDE := """O que precisa
-• O kit de acampamento (vende no armazém e no alfaiate, 60 moedas). Ele vai na mochila.
-• 3 lenhas para a fogueira (corte árvores com o machado, ou compre no armazém). Sem lenha o acampamento fica pronto, mas com a fogueira apagada.
+• O kit de acampamento (vende no armazém, no alfaiate e na casa de caça, 15 moedas). Ele vai na mochila.
+• Não precisa de lenha: o kit traz acendalha e a fogueira já acende sozinha. Lenha só serve para o fogo durar mais.
 
 Onde montar
 • Fora das vilas e cidades (dentro dos muros, use a hospedaria).
@@ -217,12 +217,9 @@ func _build_sequence() -> void:
 		_part("ring", _stone_ring()))
 	_after(10.8, func() -> void:
 		anim.set_pose(&"")
-		if p.inventory.count_of(&"firewood") >= 3:
-			anim.play_use(&"build_fire")
-			p.inventory.consume(&"firewood", 3)
-			_after(1.6, func() -> void: _light_fire())
-		else:
-			Events.notify.emit("Sem lenha (3) a fogueira fica apagada: corte lenha e acenda depois."))
+		# o kit traz acendalha e uns gravetos: a fogueira já acende sozinha, sem lenha
+		anim.play_use(&"build_fire")
+		_after(1.6, func() -> void: _light_fire()))
 	# 5. catre, trempe, espeto, cavalete, tocos
 	_after(12.6, func() -> void:
 		_part("cot", _cot())
@@ -292,7 +289,8 @@ func _light_fire() -> void:
 	fire.name = "CampFire"
 	add_child(fire)
 	fire.position = FIRE
-	fire.fuel = fire.seconds_per_log * 3.0
+	fire.fuel = fire.seconds_per_log * 4.0
+	fire.free_relight = true
 	Events.notify.emit("Fogueira acesa")
 
 
@@ -588,14 +586,11 @@ func fire_lit() -> bool:
 func light_fire(player: PlayerController) -> bool:
 	if fire_lit():
 		return true
-	if player.inventory.count_of(&"firewood") < 3:
-		Events.notify.emit("Precisa de 3 lenhas para acender")
-		return false
-	player.inventory.consume(&"firewood", 3)
+	# reacende sem lenha (acendalha do kit)
 	var len := player.animator().play_use(&"build_fire")
 	player.set("_busy", len)
 	if is_instance_valid(fire):
-		_after(len * 0.8, func() -> void: fire.add_fuel(fire.seconds_per_log * 3.0))
+		_after(len * 0.8, func() -> void: fire.add_fuel(fire.seconds_per_log * 4.0))
 	else:
 		_after(len * 0.8, _light_fire)
 	return true
@@ -643,8 +638,7 @@ func _needs_text(needs: Dictionary) -> String:
 func show_cook_menu(player: PlayerController) -> void:
 	if not fire_lit():
 		ChoicePanel.show_choices("A fogueira está apagada", [
-			{"text": "Acender a fogueira (3 lenhas)", "disabled": player.inventory.count_of(&"firewood") < 3,
-				"cb": func() -> void: light_fire(player)},
+			{"text": "Acender a fogueira", "cb": func() -> void: light_fire(player)},
 			{"text": "Voltar"}], false)
 		return
 	if not _cooking.is_empty():

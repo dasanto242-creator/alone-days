@@ -12,6 +12,11 @@ const CELL := 8.0
 const TRUNK_R := 0.4
 const CANOPY_R := 2.1
 const BREAK_SPEED := 11.0
+const CHOP_HITS := 6          # golpes de machado (força 1) para derrubar
+const REGROW_TIME := 420.0    # a árvore cortada volta a crescer
+
+static var instance: TreePhysics
+const FOREST_COLLISION := preload("res://scripts/world/forest_collision.gd")
 
 class TreeRef:
 	var mmi: MultiMeshInstance3D
@@ -23,15 +28,24 @@ class TreeRef:
 	var broken := false
 	var shape: CollisionShape3D
 	var creak := 0.0
+	var hits := 0
+	var stump: Node3D
 
 var _grid := {}                    # Vector2i -> Array[TreeRef]
 var _active: Array = []            # árvores balançando agora
 var _forest: Node3D
+var _hint_t := 0.0
 
 
 func _ready() -> void:
+	instance = self
 	_forest = get_parent() as Node3D
 	_index.call_deferred()
+
+
+func _exit_tree() -> void:
+	if instance == self:
+		instance = null
 
 
 func _index() -> void:
@@ -44,6 +58,9 @@ func _index() -> void:
 		var body := chunk.get_node_or_null("Collision")
 		if body == null:
 			continue
+		# troncos recebem golpes de machado (cortar qualquer árvore do mapa)
+		if body.get_script() == null:
+			body.set_script(FOREST_COLLISION)
 		for c in body.get_children():
 			var cs := c as CollisionShape3D
 			if cs and cs.shape is CylinderShape3D:
@@ -51,9 +68,11 @@ func _index() -> void:
 	for cell in near.get_children():
 		for c in cell.get_children():
 			var mmi := c as MultiMeshInstance3D
-			if mmi == null or not (c.name.begins_with("Pines") or c.name.begins_with("Oaks")):
+			if mmi == null or not (c.name.begins_with("Pines") or c.name.begins_with("Oaks") or c.name.begins_with("Dead")):
 				continue
 			var h := 9.5 if c.name.ends_with("0") else 12.5
+			if c.name.begins_with("Dead"):
+				h = 7.0
 			var xforms: Array = mmi.get_meta("xforms", [])
 			for i in mmi.multimesh.instance_count:
 				var t := TreeRef.new()
@@ -75,6 +94,7 @@ func _physics_process(delta: float) -> void:
 
 
 func _physics_process_impl(delta: float) -> void:
+	_hint_t = maxf(_hint_t - delta, 0.0)
 	for d in get_tree().get_nodes_in_group("dragons"):
 		var dragon := d as Dragon
 		if dragon and dragon.state != Dragon.State.LYING:
@@ -257,3 +277,202 @@ func _leaves(at: Vector3, dir: Vector2, amount: int) -> void:
 	p.global_position = at
 	p.emitting = true
 	get_tree().create_timer(3.0, false).timeout.connect(p.queue_free)
+
+
+# ---------------------------------------------------------------- machado
+
+## Árvore em pé mais perto do ponto (no plano), até `radius` metros.
+func _nearest(point: Vector3, radius: float) -> TreeRef:
+	var k0 := Vector2i(floori(point.x / CELL), floori(point.z / CELL))
+	var best: TreeRef = null
+	var bd := radius
+	for gx in range(k0.x - 1, k0.x + 2):
+		for gz in range(k0.y - 1, k0.y + 2):
+			for t: TreeRef in _grid.get(Vector2i(gx, gz), []):
+				if t.broken:
+					continue
+				var d := Vector2(t.base.origin.x - point.x, t.base.origin.z - point.z).length()
+				if d < bd:
+					bd = d
+					best = t
+	return best
+
+
+## Golpe de machado num tronco da floresta: lascas, a árvore treme; no último golpe ela tomba
+## para longe de quem corta, solta lenha, fica o toco e depois cresce de novo.
+func chop(point: Vector3, source: Node) -> bool:
+	var t := _nearest(point, 2.6)
+	if t == null:
+		return false
+	var d: ItemData = null
+	var w := source.get_node_or_null("Weapons") if source else null
+	if w and w.has_method("wielded_data"):
+		d = w.wielded_data()
+	var power := d.chop_power if d else 0.0
+	var from: Vector3 = (source as Node3D).global_position if source is Node3D else point + Vector3.BACK
+	var o := t.base.origin
+	var away := Vector2(o.x - from.x, o.z - from.z)
+	away = away.normalized() if away.length() > 0.01 else Vector2(0, -1)
+	var hit_at := Vector3(o.x - away.x * 0.3, clampf(point.y, o.y + 0.6, o.y + 1.6), o.z - away.y * 0.3)
+	if power <= 0.0:
+		# flecha no tronco não dá dica; soco/espada sim
+		if d == null or d.weapon_kind == ItemData.WeaponKind.MELEE:
+			Sfx.play_3d(&"wood_knock", hit_at)
+			if _hint_t <= 0.0 and source is PlayerController:
+				Events.notify.emit("Precisa de um machado para cortar")
+				_hint_t = 4.0
+		return false
+	t.hits += 1
+	Sfx.play_3d(&"axe_chop", hit_at)
+	_chips(hit_at, from)
+	t.spin += away * 0.25
+	if not t in _active:
+		_active.append(t)
+	if t.hits >= ceili(float(CHOP_HITS) / power):
+		_fell(t, away)
+	return true
+
+
+func _fell(t: TreeRef, away2: Vector2) -> void:
+	t.broken = true
+	_active.erase(t)
+	t.mmi.multimesh.set_instance_transform(t.index, Transform3D(Basis.from_scale(Vector3.ONE * 0.001), t.base.origin))
+	if t.shape:
+		t.shape.set_deferred("disabled", true)
+	var o := t.base.origin
+	var scene_root := _forest.get_parent()
+	# a árvore que cai: mesma malha, girando na base
+	var pivot := Node3D.new()
+	pivot.name = "FallingTree"
+	scene_root.add_child(pivot)
+	pivot.global_position = o
+	var mi := MeshInstance3D.new()
+	mi.mesh = t.mmi.multimesh.mesh
+	mi.transform = Transform3D(t.base.basis, Vector3.ZERO)
+	pivot.add_child(mi)
+	t.stump = _make_stump(t)
+	scene_root.add_child(t.stump)
+	t.stump.global_position = o
+	var away := Vector3(away2.x, 0.0, away2.y)
+	var axis := Vector3.UP.cross(away).normalized()
+	Sfx.play_3d(&"tree_crack", o + Vector3.UP * 1.5, 2.0)
+	var tw := pivot.create_tween()
+	tw.tween_property(pivot, "basis", Basis(axis, deg_to_rad(6.0)), 0.7).set_trans(Tween.TRANS_SINE)
+	tw.tween_property(pivot, "basis", Basis(axis, deg_to_rad(86.0)), 1.4).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tw.tween_callback(func() -> void:
+		Sfx.play_3d(&"tree_fall", o + away * 4.0, 2.0)
+		Events.noise_emitted.emit(o, 25.0, self)
+		_leaves(o + away * t.height * 0.6 + Vector3.UP * 0.8, away2, 30)
+		var side := Vector3.UP.cross(away).normalized()
+		var n := 3 if t.height < 8.0 else 4
+		for i in n:
+			var p := o + away * (1.4 + i * (t.height * 0.55 / n)) + side * randf_range(-0.35, 0.35) + Vector3.UP * 0.4
+			var pk := ItemPickup.spawn(scene_root, &"firewood", 1, 100.0, p)
+			if pk:
+				pk.rotation.y = randf() * TAU)
+	tw.tween_property(pivot, "basis", Basis(axis, deg_to_rad(80.0)), 0.15).set_ease(Tween.EASE_OUT)
+	tw.tween_property(pivot, "basis", Basis(axis, deg_to_rad(84.0)), 0.25).set_ease(Tween.EASE_IN)
+	tw.tween_interval(6.0)
+	tw.tween_property(pivot, "position:y", o.y - 1.2, 3.0).set_trans(Tween.TRANS_SINE)
+	tw.tween_callback(pivot.queue_free)
+	get_tree().create_timer(REGROW_TIME, false).timeout.connect(_regrow.bind(t))
+
+
+## Cresce de novo (só quando o jogador está longe, para não "brotar" na frente dele).
+func _regrow(t: TreeRef) -> void:
+	var p := get_tree().get_first_node_in_group("player") as Node3D
+	if p and p.global_position.distance_to(t.base.origin) < 60.0:
+		get_tree().create_timer(30.0, false).timeout.connect(_regrow.bind(t))
+		return
+	t.broken = false
+	t.hits = 0
+	t.angle = Vector2.ZERO
+	t.spin = Vector2.ZERO
+	t.mmi.multimesh.set_instance_transform(t.index, t.base)
+	if t.shape:
+		t.shape.set_deferred("disabled", false)
+	if is_instance_valid(t.stump):
+		t.stump.queue_free()
+	t.stump = null
+
+
+static var _bark: StandardMaterial3D
+static var _cut: StandardMaterial3D
+
+
+func _make_stump(t: TreeRef) -> Node3D:
+	if _bark == null:
+		_bark = StandardMaterial3D.new()
+		_bark.albedo_color = Color(0.27, 0.2, 0.14)
+		_bark.roughness = 0.95
+		_cut = StandardMaterial3D.new()
+		_cut.albedo_color = Color(0.72, 0.58, 0.4)
+		_cut.roughness = 0.85
+	var k := t.base.basis.get_scale().x
+	var r := 0.24 * k
+	var root := Node3D.new()
+	root.name = "Stump"
+	var c := CylinderMesh.new()
+	c.top_radius = r
+	c.bottom_radius = r * 1.25
+	c.height = 0.45
+	c.radial_segments = 9
+	c.material = _bark
+	var mi := MeshInstance3D.new()
+	mi.mesh = c
+	mi.position.y = 0.2
+	root.add_child(mi)
+	var top := CylinderMesh.new()
+	top.top_radius = r * 0.92
+	top.bottom_radius = r * 0.92
+	top.height = 0.02
+	top.radial_segments = 9
+	top.material = _cut
+	var tmi := MeshInstance3D.new()
+	tmi.mesh = top
+	tmi.position.y = 0.43
+	root.add_child(tmi)
+	# o toco continua sólido
+	var body := StaticBody3D.new()
+	body.collision_layer = 1
+	body.collision_mask = 0
+	var cs := CollisionShape3D.new()
+	var sh := CylinderShape3D.new()
+	sh.radius = r
+	sh.height = 0.45
+	cs.shape = sh
+	cs.position.y = 0.22
+	body.add_child(cs)
+	root.add_child(body)
+	return root
+
+
+static var _chip_mesh: BoxMesh
+
+
+func _chips(point: Vector3, from: Vector3) -> void:
+	if _chip_mesh == null:
+		_chip_mesh = BoxMesh.new()
+		_chip_mesh.size = Vector3(0.05, 0.015, 0.03)
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(0.78, 0.64, 0.45)
+		_chip_mesh.material = m
+	var fx := CPUParticles3D.new()
+	fx.one_shot = true
+	fx.amount = 10
+	fx.lifetime = 0.7
+	fx.explosiveness = 0.95
+	var out := from - point
+	out.y = 0.0
+	fx.direction = (out.normalized() + Vector3.UP * 0.6).normalized() if out.length_squared() > 0.0 else Vector3.UP
+	fx.spread = 45.0
+	fx.initial_velocity_min = 1.5
+	fx.initial_velocity_max = 3.0
+	fx.gravity = Vector3(0, -9.8, 0)
+	fx.angular_velocity_min = -400.0
+	fx.angular_velocity_max = 400.0
+	fx.mesh = _chip_mesh
+	_forest.get_parent().add_child(fx)
+	fx.global_position = point
+	fx.emitting = true
+	get_tree().create_timer(1.2).timeout.connect(fx.queue_free)

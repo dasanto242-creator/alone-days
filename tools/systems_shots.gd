@@ -48,6 +48,24 @@ func _ready() -> void:
 		print("kinds ", Tracks.KINDS)
 		get_tree().quit()
 		return
+	if only == "minimapa":
+		WorldTime.instance.hour = 11.0
+		WorldTime.instance.frozen = true
+		_cam.current = false
+		(get_tree().get_first_node_in_group("camera_rig") as Node).get_node("Yaw/Pitch/SpringArm3D/Camera3D").set("current", true)
+		for spot in [Vector2(-60.0, -40.0), Vector2(-350.0, -300.0)]:
+			var st := get_tree().get_nodes_in_group("settlements")
+			_player.global_position = _ground(spot.x, spot.y) + Vector3.UP * 0.3
+			await get_tree().create_timer(2.0).timeout
+			await _save("minimapa_%d" % int(absf(spot.x)))
+		print("SYS shots: OK")
+		get_tree().quit()
+		return
+	if only == "mapa":
+		await _map_shots()
+		print("SYS shots: OK")
+		get_tree().quit()
+		return
 	if only == "tempestade":
 		await _storm_shots()
 		print("SYS shots: OK")
@@ -379,3 +397,33 @@ func _storm_shots() -> void:
 	await _save("tempestade_casa_semfog")
 	env.environment.fog_enabled = true
 	print("fog dens=", env.environment.fog_density, " col=", env.environment.fog_light_color, " energy=", env.environment.fog_light_energy, " sunscat=", env.environment.fog_sun_scatter, " mode=", env.environment.fog_mode)
+
+
+## Mapa de caça: primeira pessoa, aproximado e de lado (para ver as mãos segurando).
+func _map_shots() -> void:
+	WorldTime.instance.hour = 11.0
+	WorldTime.instance.frozen = true
+	_player.global_position = _ground(-320.0, -280.0) + Vector3.UP * 0.3
+	await get_tree().create_timer(1.5).timeout
+	_player.inventory.add_item(&"hunting_map", 1)
+	_player.use_item(_player.inventory.index_of(&"hunting_map"))
+	await get_tree().create_timer(3.0).timeout
+	var anim := _player.animator()
+	var lp: Vector3 = anim.hand_socket("L").global_position
+	var rp: Vector3 = anim.hand_socket("R").global_position
+	var eye: Vector3 = anim.head_position()
+	print("hands L=", lp - eye, " R=", rp - eye, " dist=", lp.distance_to(rp), " tool=", anim.tool_node().global_position - eye)
+	await _save("mapa_1p")
+	HuntingMap.current._zoom = true
+	await get_tree().create_timer(1.5).timeout
+	await _save("mapa_1p_perto")
+	HuntingMap.current._zoom = false
+	await get_tree().create_timer(1.0).timeout
+	var f := _player.facing()
+	var side := f.cross(Vector3.UP).normalized()
+	HuntingMap.current.set_process(false)
+	_cam.current = true
+	_look(eye + side * 1.3 + f * 0.6 + Vector3.UP * 0.1, eye + f * 0.3 + Vector3.DOWN * 0.25)
+	await _save("mapa_lado")
+	_look(eye + f * 1.5 + Vector3.UP * 0.2 + side * 0.3, eye + Vector3.DOWN * 0.3)
+	await _save("mapa_frente")

@@ -849,6 +849,8 @@ func set_tool(kind: StringName) -> void:
 var tool_option := &""
 ## Ponto no mundo para onde a ferramenta aponta (o espeto mira o fogo). INF = só as mãos.
 var tool_target := Vector3.INF
+## Mapa de caça abrindo (0 = dobrado, 1 = aberto).
+var tool_open := 1.0
 
 
 func tool_node() -> Node3D:
@@ -878,15 +880,20 @@ func _update_tool() -> void:
 	var fwd := -global_basis.z
 	match _tool_kind:
 		&"hunting_map":
-			# pergaminho aberto entre as duas mãos, virado para os olhos (tool_target = olhos)
-			var center := (lp + rp) * 0.5 + Vector3.UP * 0.05
-			var xr := (rp - lp)
-			xr = xr.normalized() if xr.length() > 0.05 else global_basis.x
+			# pergaminho aberto ENTRE as mãos: a largura acompanha a distância entre elas, então cada
+			# mão segura uma borda (antes o papel era mais largo e as mãos ficavam no meio dele);
+			# um pouco acima dos punhos, virado para os olhos (tool_target = olhos)
+			var span := (rp - lp)
+			var hand_d := span.length()
+			var xr := span / hand_d if hand_d > 0.05 else global_basis.x
+			var center := (lp + rp) * 0.5 + Vector3.UP * 0.07
 			var to_eye := (tool_target - center) if tool_target != Vector3.INF else (Vector3.UP * 0.6 - fwd * 0.3)
 			var zn := to_eye.normalized()
 			xr = (xr - zn * xr.dot(zn)).normalized()
 			var yn := zn.cross(xr)
-			_tool.global_transform = Transform3D(Basis(xr, yn, zn), center)
+			var k := clampf((hand_d + 0.05) / 0.64, 0.45, 1.0)
+			var kx := k * lerpf(0.22, 1.0, clampf(tool_open, 0.0, 1.0))
+			_tool.global_transform = Transform3D(Basis(xr * kx, yn * k, zn), center)
 		&"broom":
 			# cabo passa pelas duas mãos e vai até o chão
 			var axis := (lp - rp).normalized()

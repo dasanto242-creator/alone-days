@@ -727,6 +727,10 @@ func apply_damage(amount: float, source: Node, point: Vector3) -> void:
 		amount *= 0.7    # couro grosso como armadura
 	health -= amount
 	BloodEffect.spawn(get_parent(), point, Vector3.UP)
+	set_meta("hud_hit_t", Time.get_ticks_msec())
+	HitFlash.flash(_visual, Color(1, 1, 1), 0.15, 0.6)
+	if has_meta("dungeon_foe"):
+		Sfx.play_3d(&"crawler_hurt", global_position + Vector3.UP * 0.6, 0.0, 0.12)
 	if health <= 0.0:
 		die("player" if source == _player else "other")
 		return
@@ -840,3 +844,24 @@ func _after_skinned() -> void:
 	tw.tween_property(_visual, "scale", Vector3(_visual.scale.x, _visual.scale.y * 0.4, _visual.scale.z), 4.0)
 	tw.tween_property(_visual, "position:y", _visual.position.y - 0.4, 3.0)
 	tw.tween_callback(queue_free)
+
+
+var _head_bone := -2
+var _skel: Skeleton3D
+
+
+## Ponto da cabeça (tiro na cabeça): osso "head" do modelo; sem ele, frente do corpo.
+func head_point() -> Vector3:
+	if _head_bone == -2:
+		var sk := _visual.find_children("*", "Skeleton3D", true, false)
+		_skel = sk[0] as Skeleton3D if not sk.is_empty() else null
+		_head_bone = _skel.find_bone("head") if _skel else -1
+	if _skel and _head_bone >= 0:
+		var hb := _skel.get_bone_global_pose(_head_bone)
+		return _skel.global_transform * (hb * Vector3(0, 0.06, 0))
+	return global_position + Vector3.UP * 0.8 - _visual.global_basis.z * 0.5
+
+
+## Raio da cabeça para o tiro na cabeça (bicho grande, cabeça grande).
+func head_radius() -> float:
+	return 0.17 * _visual.scale.x

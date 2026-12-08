@@ -48,6 +48,11 @@ func _ready() -> void:
 		print("kinds ", Tracks.KINDS)
 		get_tree().quit()
 		return
+	if only == "monstros":
+		await _monster_shots()
+		print("SYS shots: OK")
+		get_tree().quit()
+		return
 	if only == "minimapa":
 		WorldTime.instance.hour = 11.0
 		WorldTime.instance.frozen = true
@@ -427,3 +432,74 @@ func _map_shots() -> void:
 	await _save("mapa_lado")
 	_look(eye + f * 1.5 + Vector3.UP * 0.2 + side * 0.3, eye + Vector3.DOWN * 0.3)
 	await _save("mapa_frente")
+
+
+## Monstros das masmorras de perto e um momento de luta (rastro, barras, aviso).
+func _monster_shots() -> void:
+	WorldTime.instance.hour = 16.5
+	WorldTime.instance.frozen = true
+	var base := _ground(-40.0, 30.0)
+	_player.global_position = base + Vector3(0, 0.3, 6.0)
+	await get_tree().create_timer(1.0).timeout
+	var foes: Array = []
+	var kinds := ["esqueleto", "guardiao", "rastejante"]
+	for i in kinds.size():
+		var at := _ground(-41.6 + i * 1.9, 30.0) + Vector3.UP * 0.2
+		var f := DungeonFoes.spawn(_world, kinds[i], at)
+		f.process_mode = Node.PROCESS_MODE_DISABLED
+		(f.get_node("Visual") as Node3D).rotation.y = 0.0
+		foes.append(f)
+	await get_tree().create_timer(1.0).timeout
+	for f in foes:
+		f.process_mode = Node.PROCESS_MODE_INHERIT
+		f.set_physics_process(false)
+	await get_tree().create_timer(0.6).timeout
+	_look(base + Vector3(-0.2, 1.5, -4.2), base + Vector3(-0.2, 0.9, 0.0))
+	await _save("monstros_grupo")
+	_look(base + Vector3(-1.5, 1.78, -0.62), base + Vector3(-1.6, 1.64, 0.0))
+	await _save("monstro_esqueleto_rosto")
+	_look(base + Vector3(0.6, 2.1, -2.6), base + Vector3(0.3, 1.4, 0.0))
+	await _save("monstro_guardiao")
+	_look(base + Vector3(3.2, 1.0, -1.6), base + Vector3(2.2, 0.55, 0.0))
+	await _save("monstro_rastejante")
+	for f in foes:
+		f.queue_free()
+	await get_tree().create_timer(0.3).timeout
+	# luta vista de lado: aviso dourado na lâmina do esqueleto, barras de vida/postura, rastro
+	var sk := DungeonFoes.spawn(_world, "esqueleto", base + Vector3(0, 0.2, 2.0)) as Bandit
+	_player.global_position = base + Vector3(0, 0.3, 4.0)
+	_player.set_facing_yaw(0.0)
+	_player.inventory.add_item(&"sword")
+	_player.inventory.add_item(&"shield")
+	_player.inventory.equip(_player.inventory.index_of(&"shield"))
+	var w := _player.get_node("Weapons") as WeaponHandler
+	w.select_entry(0)
+	await get_tree().create_timer(3.0).timeout
+	sk.set_meta("hud_hit_t", Time.get_ticks_msec())
+	sk.posture_hit(45.0)
+	_player.combat.set_lock(sk)
+	var mid := (sk.global_position + _player.global_position) * 0.5
+	var t := 0.0
+	while sk.state != Bandit.State.ATTACK and t < 10.0:
+		_player.stats.health = 100.0
+		await get_tree().create_timer(0.02).timeout
+		t += 0.02
+	var m: Array = MeleeCombat.MOVES[sk.get("_move")]
+	var hit_at := lerpf(m[1], m[2], 0.35) / 0.92
+	await get_tree().create_timer(maxf(hit_at - 0.3, 0.02)).timeout
+	_look(mid + Vector3(3.2, 1.3, 0.2), mid + Vector3(0, 1.1, 0))
+	await _save("luta_aviso_inimigo")
+	await get_tree().create_timer(1.6).timeout
+	_player.stats.health = 100.0
+	sk.process_mode = Node.PROCESS_MODE_DISABLED
+	Input.action_press("attack")
+	await get_tree().create_timer(0.05).timeout
+	Input.action_release("attack")
+	await get_tree().create_timer(0.3).timeout
+	_look(mid + Vector3(-3.0, 1.5, -0.4), mid + Vector3(0, 1.1, 0))
+	await _save("luta_golpe_rastro")
+	sk.process_mode = Node.PROCESS_MODE_INHERIT
+	sk.posture_hit(200.0)
+	await get_tree().create_timer(0.4).timeout
+	_look(mid + Vector3(2.6, 1.6, -1.6), mid + Vector3(0, 1.0, 0))
+	await _save("luta_postura_quebrada")

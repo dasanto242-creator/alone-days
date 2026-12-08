@@ -27,6 +27,8 @@ var music_volume: float = 0.8
 var show_perf: bool = true
 ## Câmera: inverter o olhar para cima/baixo.
 var invert_y: bool = false
+## Assistência de mira do arco (puxa a mira de leve para o alvo perto dela).
+var aim_assist: bool = true
 ## Escala de resolução 3D automática: se o FPS não segura, a imagem é desenhada um pouco menor
 ## (a interface continua nítida) até o mínimo do perfil.
 var dynamic_scale := 1.0
@@ -159,6 +161,8 @@ func set_option(key: String, value: Variant) -> void:
 			Events.quality_changed.emit(quality)
 		"invert_y":
 			invert_y = bool(value)
+		"aim_assist":
+			aim_assist = bool(value)
 	save()
 
 
@@ -175,6 +179,7 @@ func save() -> void:
 	cfg.set_value("controls", "look_sensitivity", look_sensitivity)
 	cfg.set_value("controls", "haptics", haptics_enabled)
 	cfg.set_value("controls", "invert_y", invert_y)
+	cfg.set_value("controls", "aim_assist", aim_assist)
 	cfg.set_value("audio", "master", master_volume)
 	cfg.set_value("audio", "music", music_volume)
 	cfg.set_value("interface", "show_perf", show_perf)
@@ -192,6 +197,7 @@ func _load() -> int:
 	look_sensitivity = cfg.get_value("controls", "look_sensitivity", look_sensitivity)
 	haptics_enabled = cfg.get_value("controls", "haptics", haptics_enabled)
 	invert_y = cfg.get_value("controls", "invert_y", invert_y)
+	aim_assist = cfg.get_value("controls", "aim_assist", aim_assist)
 	master_volume = cfg.get_value("audio", "master", master_volume)
 	music_volume = cfg.get_value("audio", "music", music_volume)
 	show_perf = cfg.get_value("interface", "show_perf", show_perf)

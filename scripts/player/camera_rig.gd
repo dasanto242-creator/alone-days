@@ -36,6 +36,8 @@ var _trauma := 0.0
 @export var aim_shoulder := 0.58
 @export var aim_fov := 46.0
 var aiming := false
+## 0..1: zoom extra da mira (o arco puxado até o fim aproxima a visão).
+var aim_zoom := 0.0
 var _base_fov := 70.0
 var _base_far := 700.0
 const INDOOR_FAR := 55.0
@@ -99,6 +101,12 @@ func get_yaw() -> float:
 
 func get_pitch_degrees() -> float:
 	return _pitch_deg
+
+
+## Puxão leve da mira (assistência): gira a câmera alguns graus.
+func nudge(yaw_degrees: float, pitch_degrees: float) -> void:
+	_yaw_deg += yaw_degrees
+	_pitch_deg = clampf(_pitch_deg + pitch_degrees, min_pitch, max_pitch)
 
 
 ## Coice da arma: levanta a mira um pouco.
@@ -182,7 +190,7 @@ func _process_impl(delta: float) -> void:
 		t = 1.0 - exp(-12.0 * delta)  # entrar/sair da mira é rápido
 		dist = aim_distance
 		shoulder = aim_shoulder
-		fov = aim_fov
+		fov = aim_fov - aim_zoom * 9.0   # arco bem puxado: aproxima mais
 	_arm.spring_length = lerpf(_arm.spring_length, dist, t)
 	_arm.position.x = lerpf(_arm.position.x, shoulder, t)
 	_camera.fov = lerpf(_camera.fov, fov, t)

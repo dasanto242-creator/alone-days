@@ -28,6 +28,11 @@ signal weapon_state_changed(kind: int, ammo_text: String, has_weapons: bool)
 ## Algo foi atingido por um ataque (para efeitos e testes).
 signal hit_landed(target: Node, amount: float, point: Vector3)
 
+## Retorno do acerto para o HUD: "hit", "head" (cabeça), "kill", "perfect" (tiro perfeito),
+## "break" (postura quebrada), "block".
+@warning_ignore("unused_signal")
+signal hit_feedback(kind: String)
+
 ## Barulho no mundo (passos, tiros, golpes). Zumbis dentro do raio (m) ouvem e vão investigar.
 signal noise_emitted(position: Vector3, radius: float, source: Node)
 

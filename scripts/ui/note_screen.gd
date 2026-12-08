@@ -16,7 +16,7 @@ func _ready() -> void:
 	add_child(bg)
 	var panel := PanelContainer.new()
 	panel.set_anchors_preset(Control.PRESET_CENTER)
-	panel.custom_minimum_size = Vector2(640, 380)
+	panel.custom_minimum_size = Vector2(700, 640)
 	panel.position = -panel.custom_minimum_size * 0.5
 	add_child(panel)
 	var sb := StyleBoxFlat.new()
@@ -31,12 +31,19 @@ func _ready() -> void:
 	_title.add_theme_font_size_override("font_size", 26)
 	_title.add_theme_color_override("font_color", Color(0.25, 0.14, 0.06))
 	v.add_child(_title)
+	# texto longo (guias de luta, arco, pesca) rola dentro do papel em vez de sair da tela
+	var scroll := ScrollContainer.new()
+	scroll.name = "TextScroll"
+	scroll.custom_minimum_size = Vector2(640, 470)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	v.add_child(scroll)
 	_text = Label.new()
 	_text.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_text.custom_minimum_size = Vector2(580, 220)
+	_text.custom_minimum_size = Vector2(620, 0)
+	_text.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_text.add_theme_font_size_override("font_size", 19)
 	_text.add_theme_color_override("font_color", Color(0.18, 0.12, 0.07))
-	v.add_child(_text)
+	scroll.add_child(_text)
 	var close := Button.new()
 	close.name = "CloseButton"
 	close.text = "Fechar"
@@ -50,6 +57,7 @@ func _ready() -> void:
 func open(title: String, text: String) -> void:
 	_title.text = title
 	_text.text = text
+	(find_child("TextScroll", true, false) as ScrollContainer).scroll_vertical = 0
 	visible = true
 	Sfx.play_2d(&"bag", -12.0)
 	Events.modal_changed.emit(true)

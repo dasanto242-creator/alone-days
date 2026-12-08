@@ -7,7 +7,8 @@ extends Node
 ## Um conjunto fixo de tocadores é reaproveitado: nada é criado durante o jogo.
 
 const DIR := "res://assets/audio/sfx/"
-const NAMES := ["step_grass_0", "step_grass_1", "step_grass_2", "step_grass_3",
+const NAMES := ["skeleton_hurt_0", "skeleton_hurt_1", "skeleton_hurt_2", "golem_hurt_0", "golem_hurt_1",
+	"crawler_hurt_0", "crawler_hurt_1", "monster_death", "step_grass_0", "step_grass_1", "step_grass_2", "step_grass_3",
 	"step_hard_0", "step_hard_1", "step_hard_2", "step_hard_3",
 	"swing", "hit_flesh", "wood_knock", "axe_chop", "tree_crack",
 	"tree_fall", "player_hurt", "player_effort", "land", "climb_scrape", "eat", "drink", "pickup",

@@ -165,6 +165,17 @@ func _new_game() -> void:
 
 ## O que mudou em cada versão (a mais nova em cima).
 const NEWS := [
+	["0.5.0", [
+		"Combate: postura dos inimigos (barra amarela); quebrou = atordoado e EXECUÇÃO com câmera lenta",
+		"Aviso na lâmina do inimigo: dourado = hora de defender para aparar, vermelho = golpe forte",
+		"Esquiva perfeita (rolar em cima do golpe): câmera lenta e contra-ataque",
+		"Rastro das lâminas, clarão no corpo de quem apanha, câmera lenta no último inimigo",
+		"Barras de vida e postura sobre os inimigos na luta",
+		"Arco: segure para puxar (mais força e precisão), solte no dourado = tiro perfeito",
+		"Arco: assistência de mira (dá para desligar), marcador de acerto, tiro na cabeça de verdade, rastro da flecha",
+		"Masmorras com monstros de verdade: esqueleto guerreiro, guardião de pedra com runas e a fera rastejante",
+		"Sons próprios dos monstros (ossos chocalhando, pedra rangendo, guincho da fera)",
+	]],
 	["0.4.0", [
 		"Mapa de caça seguro com as duas mãos, inteiro na tela, sem o cabelo na frente",
 		"Minimapa mais nítido (estradas contornadas, casas), maior e com o nome das vilas",

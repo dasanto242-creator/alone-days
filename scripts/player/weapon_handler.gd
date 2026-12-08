@@ -330,6 +330,12 @@ func current_spread_degrees() -> float:
 	var deg := 0.35 + minf(speed, 5.0) * 1.1
 	if aiming:
 		deg *= 0.3
+		if has_bow_in_hand():
+			# corda esticada firma a mira; segurar demais cansa o braço e treme
+			deg *= lerpf(1.5, 0.35, bow_power())
+			var held := bow_full_for()
+			if held > 2.5:
+				deg += minf((held - 2.5) * 0.9, 3.0)
 	if not _player.is_on_floor():
 		deg += 4.0
 	if _player.is_crouching:
@@ -380,9 +386,18 @@ func choose_arrows(id: StringName) -> void:
 const BOW_DRAW_TIME := 0.66
 const BOW_REFIRE := 0.85
 const ARROW_SPEED := 58.0
+## Puxada: segurar Atacar estica a corda (força 0..1 em BOW_FULL_DRAW s); soltar atira.
+## Toque rápido = tiro assim que der (força ~0,6). Soltar logo que chega no máximo (até
+## PERFECT_WINDOW s) = TIRO PERFEITO (+25% de dano). Segurar muito tempo cansa o braço (treme).
+const BOW_FULL_DRAW := 1.15
+const PERFECT_WINDOW := 0.4
+const ARROW_SPEED_MIN := 36.0
+const ARROW_SPEED_MAX := 76.0
 
 var _bow_ready_at := INF
 var _bow_queued := false
+var _bow_holding := false
+var _draw_start := INF
 var _bow_clock := 0.0
 var _bow_timers: Array = []
 
@@ -396,6 +411,7 @@ func _bow_draw() -> void:
 	_player.animator().play_action(&"bow_draw")
 	Sfx.play_3d(&"bow_draw", _player.global_position + Vector3.UP * 1.4, -4.0)
 	_bow_ready_at = _bow_clock + BOW_DRAW_TIME
+	_draw_start = _bow_clock
 	_bow_later(0.3, _bow_nock)
 
 
@@ -410,6 +426,10 @@ func _bow_nock() -> void:
 func _bow_release_string() -> void:
 	_bow_ready_at = INF
 	_bow_queued = false
+	_bow_holding = false
+	_draw_start = INF
+	if _player.camera_rig():
+		_player.camera_rig().aim_zoom = 0.0
 	var v := _bow_visual()
 	if v:
 		v.set("pull", null)
@@ -422,15 +442,87 @@ func _bow_later(t: float, fn: Callable) -> void:
 
 
 func _bow_tick() -> void:
-	_bow_clock += get_physics_process_delta_time()
+	var dt := get_physics_process_delta_time()
+	_bow_clock += dt
 	for e in _bow_timers.duplicate():
 		if _bow_clock >= e[0]:
 			_bow_timers.erase(e)
 			if has_bow_in_hand():
 				(e[1] as Callable).call()
+	# soltou o botão: atira (ou assim que a corda estiver pronta)
+	if _bow_holding and not Input.is_action_pressed("attack"):
+		_bow_holding = false
+		_bow_queued = true
 	if _bow_queued and aiming and _bow_clock >= _bow_ready_at:
 		_bow_queued = false
 		_bow_shoot()
+	if aiming and has_bow_in_hand():
+		var p := bow_power()
+		if _player.camera_rig():
+			_player.camera_rig().aim_zoom = lerpf(_player.camera_rig().aim_zoom, p, 1.0 - exp(-6.0 * dt))
+		if p >= 1.0 and not _full_announced:
+			_full_announced = true
+			Sfx.play_3d(&"bow_draw", _player.global_position + Vector3.UP * 1.4, -12.0, 0.0)
+			GameSettings.vibrate(12, 0.3)
+		_aim_assist(dt)
+
+
+var _full_announced := false
+
+
+## Força da puxada agora (0..1). 0 sem corda esticada.
+func bow_power() -> float:
+	if not aiming or _draw_start == INF or not has_bow_in_hand():
+		return 0.0
+	return clampf((_bow_clock - _draw_start) / BOW_FULL_DRAW, 0.0, 1.0)
+
+
+## Segundos desde que a puxada chegou no máximo (-1 se ainda não chegou).
+func bow_full_for() -> float:
+	if _draw_start == INF:
+		return -1.0
+	var t := _bow_clock - _draw_start - BOW_FULL_DRAW
+	return t if t >= 0.0 else -1.0
+
+
+## Assistência de mira (celular): alvo perto da mira puxa a câmera devagar para ele.
+## Fraca de propósito: ajuda o dedo, mas quem acerta é o jogador.
+func _aim_assist(delta: float) -> void:
+	if not GameSettings.aim_assist:
+		return
+	var cam := _player.get_viewport().get_camera_3d()
+	var rig := _player.camera_rig()
+	if cam == null or rig == null:
+		return
+	var best := Vector2.INF
+	var best_pos := Vector3.ZERO
+	var fwd := -cam.global_basis.z
+	var inv := cam.global_basis.inverse()
+	for g in ["enemies", "animals"]:
+		for n in get_tree().get_nodes_in_group(g):
+			var t := n as Node3D
+			if t == null or (t.has_method("is_dead") and t.is_dead()) or (t is Animal and (t as Animal).state == Animal.S.DEAD):
+				continue
+			var sc := (t.get_node("Visual") as Node3D).scale.y if t.has_node("Visual") else 1.0
+			var aim_at := t.global_position + Vector3.UP * (1.25 if t is Bandit else 0.6) * sc
+			var to := aim_at - cam.global_position
+			var d := to.length()
+			if d > 70.0 or d < 2.0 or to.normalized().dot(fwd) < 0.97:
+				continue
+			var l := inv * to
+			var ang := Vector2(rad_to_deg(atan2(l.x, -l.z)), rad_to_deg(atan2(l.y, -l.z)))
+			if ang.length() < best.length():
+				best = ang
+				best_pos = aim_at
+	if best == Vector2.INF or best.length() > 5.0 or best.length() < 0.15:
+		return
+	# só puxa se tiver linha livre até o alvo (não "gruda" em bicho atrás da parede)
+	var q := PhysicsRayQueryParameters3D.create(cam.global_position, best_pos, 1)
+	q.exclude = [_player.get_rid()]
+	if not _player.get_world_3d().direct_space_state.intersect_ray(q).is_empty():
+		return
+	var k := (1.0 - best.length() / 5.0) * 2.2 * delta
+	rig.nudge(-best.x * k, best.y * k)
 
 
 func _bow_attack() -> void:
@@ -439,14 +531,11 @@ func _bow_attack() -> void:
 	if _player.inventory.count_of(arrow_id()) <= 0:
 		Events.notify.emit("Sem flechas")
 		return
+	# apertou: começa/continua a puxar; o tiro sai ao soltar (ou já, se o botão não está mais
+	# apertado, como num toque rápido)
 	if not aiming:
 		set_aiming(true)
-		_bow_queued = true
-		return
-	if _bow_clock >= _bow_ready_at:
-		_bow_shoot()
-	else:
-		_bow_queued = true
+	_bow_holding = true
 
 
 func _bow_shoot() -> void:
@@ -471,12 +560,24 @@ func _bow_shoot() -> void:
 	var target: Vector3 = hit.position if hit else from + dir * 150.0
 	var start: Vector3 = v.launch_point()
 	var to := target - start
+	# força da puxada: velocidade e dano; soltar logo que encheu = tiro perfeito
+	var power := maxf(bow_power(), 0.55)
+	var full_for := bow_full_for()
+	var perfect := full_for >= 0.0 and full_for <= PERFECT_WINDOW
+	var speed := lerpf(ARROW_SPEED_MIN, ARROW_SPEED_MAX, power)
+	var dmg := d.damage * lerpf(0.55, 1.2, power) * (1.25 if perfect else 1.0) \
+		* (1.12 if _player.stats.has_buff("focado") else 1.0)
 	# compensa a queda (a mira aponta para onde a flecha vai chegar)
-	var t := to.length() / ARROW_SPEED
+	var t := to.length() / speed
 	var aim := (to + Vector3.UP * 0.5 * ArrowProjectile.GRAVITY * t * t) / maxf(t, 0.001)
-	var arrow := ArrowProjectile.fire(_player.get_parent(), start + to.normalized() * 0.2, aim.normalized() * ARROW_SPEED,
-		d.damage * (1.12 if _player.stats.has_buff("focado") else 1.0), _player)
+	var arrow := ArrowProjectile.fire(_player.get_parent(), start + to.normalized() * 0.2, aim.normalized() * speed,
+		dmg, _player)
 	arrow.kind = aid
+	arrow.perfect = perfect
+	if perfect:
+		Events.hit_feedback.emit("perfect_shot")
+	_full_announced = false
+	_draw_start = INF
 	v.set("pull", null)
 	v.set("nocked", false)
 	_player.animator().play_action(&"bow_fire")
@@ -486,6 +587,8 @@ func _bow_shoot() -> void:
 		_player.camera_rig().add_shake(0.08)
 	_wear(wielded_stack(), 0.5)
 	_bow_ready_at = _bow_clock + BOW_REFIRE
-	_bow_later(0.5, _bow_nock)
+	_bow_later(0.5, func() -> void:
+		_bow_nock()
+		_draw_start = _bow_clock)
 	_bow_later(0.45, func() -> void: Sfx.play_3d(&"bow_draw", _player.global_position + Vector3.UP * 1.4, -8.0))
 	_emit_state()

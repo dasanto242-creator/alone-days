@@ -9,6 +9,8 @@ var _ammo_label: Label
 var _gap := 6.0
 var _weapons: WeaponHandler
 var _was_aiming := false
+var _marker_t := 0.0
+var _marker_kind := ""
 
 
 func _ready() -> void:
@@ -30,12 +32,24 @@ func _ready() -> void:
 	add_child(_ammo_label)
 	Events.weapon_state_changed.connect(_on_weapon_state_changed)
 	Events.hit_landed.connect(func(_t: Node, _a: float, _p: Vector3) -> void: _hit_flash = 0.25)
+	Events.hit_feedback.connect(func(kind: String) -> void:
+		if kind in ["hit", "head", "kill"]:
+			_marker_kind = kind
+			_marker_t = 0.38 if kind != "hit" else 0.25
+			queue_redraw())
+	# barras de vida/postura dos inimigos na luta
+	var bars := EnemyBars.new()
+	bars.name = "EnemyBars"
+	add_child(bars)
 	Events.modal_changed.connect(func(open: bool) -> void: visible = not open)
 
 
 func _process(delta: float) -> void:
 	if _hit_flash > 0.0:
 		_hit_flash = maxf(_hit_flash - delta, 0.0)
+		queue_redraw()
+	if _marker_t > 0.0:
+		_marker_t = maxf(_marker_t - delta, 0.0)
 		queue_redraw()
 	if _kind != ItemData.WeaponKind.PISTOL and _kind != ItemData.WeaponKind.BOW:
 		return
@@ -47,6 +61,8 @@ func _process(delta: float) -> void:
 		if _kind == ItemData.WeaponKind.BOW and _weapons.aiming != _was_aiming:
 			_was_aiming = _weapons.aiming
 			queue_redraw()
+		if _kind == ItemData.WeaponKind.BOW and _weapons.aiming:
+			queue_redraw()   # anel da puxada
 		var cam := get_viewport().get_camera_3d()
 		var px_per_deg := size.y / (cam.fov if cam else 70.0)
 		var target := 4.0 + _weapons.current_spread_degrees() * px_per_deg
@@ -74,6 +90,20 @@ func _draw() -> void:
 		draw_arc(cc, r, 0, TAU, 32, Color(0, 0, 0, 0.45), 3.5)
 		draw_arc(cc, r, 0, TAU, 32, col, 1.6)
 		draw_circle(cc, 2.0, col)
+		# anel da puxada: enche com a força; dourado piscando = solte agora (tiro perfeito)
+		var p := _weapons.bow_power()
+		var full := _weapons.bow_full_for()
+		var pr := r + 7.0
+		draw_arc(cc, pr, 0, TAU, 40, Color(0, 0, 0, 0.35), 4.0)
+		if p > 0.0:
+			var gold := Color(1.0, 0.78, 0.3)
+			var pc := Color(0.95, 0.95, 0.9, 0.85)
+			if full >= 0.0 and full <= WeaponHandler.PERFECT_WINDOW:
+				pc = gold.lerp(Color.WHITE, 0.5 + 0.5 * sin(full * 40.0))
+			elif full > WeaponHandler.PERFECT_WINDOW:
+				pc = gold * Color(1, 1, 1, 0.8)
+			draw_arc(cc, pr, -PI * 0.5, -PI * 0.5 + TAU * p, 40, pc, 2.6)
+		_draw_marker(cc)
 		return
 	if _kind != ItemData.WeaponKind.PISTOL:
 		return
@@ -85,3 +115,22 @@ func _draw() -> void:
 		draw_line(c + dir * gap, c + dir * (gap + length), Color(0, 0, 0, 0.5), 4.0)
 		draw_line(c + dir * gap, c + dir * (gap + length), color, 2.0)
 	draw_circle(c, 1.8, color)
+	_draw_marker(c)
+
+
+## Marcador de acerto em X: branco = acertou, dourado = na cabeça, vermelho = abateu.
+func _draw_marker(c: Vector2) -> void:
+	if _marker_t <= 0.0:
+		return
+	var col := Color(1, 1, 1)
+	if _marker_kind == "head":
+		col = Color(1.0, 0.8, 0.3)
+	elif _marker_kind == "kill":
+		col = Color(1.0, 0.25, 0.2)
+	col.a = clampf(_marker_t / 0.2, 0.0, 1.0)
+	var k := 1.0 + (0.38 - _marker_t) * 0.8
+	for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+		var a: Vector2 = c + d.normalized() * 9.0 * k
+		var b: Vector2 = c + d.normalized() * (17.0 if _marker_kind != "hit" else 14.0) * k
+		draw_line(a, b, Color(0, 0, 0, col.a * 0.6), 4.0)
+		draw_line(a, b, col, 2.2)

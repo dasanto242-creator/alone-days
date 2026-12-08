@@ -72,6 +72,8 @@ func _ready() -> void:
 		func(v: float) -> void: GameSettings.set_option("look_sensitivity", v), "%.1f×")
 	_toggle(rows, "Inverter câmera (cima/baixo)", GameSettings.invert_y,
 		func(on: bool) -> void: GameSettings.set_option("invert_y", on))
+	_toggle(rows, "Assistência de mira do arco", GameSettings.aim_assist,
+		func(on: bool) -> void: GameSettings.set_option("aim_assist", on))
 	_toggle(rows, "Vibração", GameSettings.haptics_enabled,
 		func(on: bool) -> void: GameSettings.set_option("haptics", on))
 	_slider(rows, "Volume geral", 0.0, 1.0, GameSettings.master_volume,

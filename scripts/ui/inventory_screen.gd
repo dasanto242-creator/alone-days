@@ -346,7 +346,26 @@ const HELP := {
 	&"fishing_rod": ["Como pescar", "fishing"],
 	&"venison": ["Como assar", "roast"],
 	&"boar_meat": ["Como assar", "roast"],
+	&"sword": ["Como lutar", "fight"],
+	&"steel_sword": ["Como lutar", "fight"],
+	&"bow": ["Como usar o arco", "bow"],
+	&"horn_bow": ["Como usar o arco", "bow"],
 }
+
+const FIGHT_GUIDE := """Atacar: toques no ritmo fazem a sequência de até 4 golpes. Segurar = golpe forte (quebra a defesa).
+Defender: segure. Quando a lâmina do inimigo brilhar DOURADO, aperte Defender NAQUELA HORA para APARAR: ele perde o equilíbrio e o próximo ataque vira contra-ataque.
+Brilho VERMELHO = golpe forte: melhor esquivar.
+Esquivar: rolando em cima do golpe (no último instante) sai a ESQUIVA PERFEITA: o tempo fica lento e o contra-ataque fica liberado.
+Postura: cada golpe, defesa e aparada esvazia a barra amarela do inimigo. Zerou: ele fica atordoado ("EXECUTAR") e o próximo ataque é uma EXECUÇÃO (dano triplo).
+Travar: prende a câmera e o corpo no inimigo; andar vira passo de lado.
+Monstros de pedra e chefes aguentam muito mais na postura."""
+
+const BOW_GUIDE := """Mirar e Atirar: segure Atirar para puxar a corda. Quanto mais puxada, mais forte, rápida e certeira a flecha (o anel em volta da mira enche).
+Quando o anel ficar DOURADO piscando, solte: é o TIRO PERFEITO (+25% de dano, rastro dourado).
+Segurar muito tempo cansa o braço e a mira treme.
+Toque rápido em Atirar = tiro rápido e mais fraco.
+Na cabeça o dano dobra (marcador dourado). A mira puxa de leve para o alvo perto dela (assistência; desliga em Configurações).
+O rastro da flecha mostra a curva: ajuste o próximo tiro por ele."""
 
 
 func _on_help() -> void:
@@ -362,6 +381,10 @@ func _on_help() -> void:
 			Events.note_requested.emit("Como assar carne", FireRoast.GUIDE)
 		"fishing":
 			Events.note_requested.emit("Como pescar", Fishing.GUIDE)
+		"fight":
+			Events.note_requested.emit("Como lutar", FIGHT_GUIDE)
+		"bow":
+			Events.note_requested.emit("Como usar o arco", BOW_GUIDE)
 
 
 func _on_primary() -> void:

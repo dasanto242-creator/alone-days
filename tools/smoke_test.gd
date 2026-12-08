@@ -427,6 +427,7 @@ func _run_stage2() -> void:
 	await _run_hunter()
 	await _run_menu()
 	await _run_save()
+	await _run_combat_plus()
 
 	# --- Morte
 	stats.apply_damage(500.0)
@@ -2468,6 +2469,8 @@ func _run_combat() -> void:
 	await _frames(10)
 	_check("Destrava sozinho quando o alvo morre", combat.lock_target == null)
 	var flash := _hud.get_node("DamageFlash") as ColorRect
+	# o último inimigo caindo dá câmera lenta curta; depois o tempo volta ao normal
+	await get_tree().create_timer(1.2, true, false, true).timeout
 	_check("Sem erros de tempo (tempo do jogo normal: %.2f)" % Engine.time_scale, is_equal_approx(Engine.time_scale, 1.0))
 	b.queue_free()
 	weapons.set_wielded(-1, false)
@@ -3381,3 +3384,120 @@ func _check(description: String, ok: bool) -> void:
 	else:
 		_failed += 1
 		print("  [FALHA] ", description)
+
+
+# ================================================================ COMBATE MELHORADO E MONSTROS
+
+func _run_combat_plus() -> void:
+	print("\n-- Combate melhorado e monstros --")
+	var combat := _player.combat
+	var weapons := _player.get_node("Weapons") as WeaponHandler
+	var stats := _player.stats
+	var world := _player.get_parent()
+	stats.health = 100.0
+	stats.stamina = 100.0
+	_teleport(Vector3(0, 0.05, 20.0), 0.0)
+	_player.set_facing_yaw(0.0)
+	await _frames(5)
+	# --- monstros com modelo próprio
+	var specs := [["esqueleto", &"sw_atk1"], ["guardiao", &"sw_heavy"], ["rastejante", &"gallop"]]
+	for i in specs.size():
+		var f := DungeonFoes.spawn(world, specs[i][0], Vector3(4.0 + i * 2.5, 0.3, 14.0))
+		await _frames(2)
+		var model := f.get_node("Visual/Model")
+		var ap := model.find_child("AnimationPlayer", true, false) as AnimationPlayer
+		_check("Monstro '%s' com corpo próprio (olhos acesos, sem roupa de bandido) e animações" % specs[i][0],
+			model.find_child("EyeGlow", true, false) != null and model.find_child("Jacket", true, false) == null
+			and ap != null and ap.has_animation(specs[i][1]))
+		f.queue_free()
+	await _frames(3)
+	# --- postura e execução
+	var b := DungeonFoes.spawn(world, "esqueleto", Vector3(0, 0.3, 18.6)) as Bandit
+	await _frames(3)
+	b.process_mode = Node.PROCESS_MODE_DISABLED
+	b.posture_hit(30.0)
+	_check("Golpe enche a postura do inimigo (%.2f)" % b.posture_ratio(), b.posture_ratio() < 0.75 and b.posture_ratio() > 0.6)
+	b.process_mode = Node.PROCESS_MODE_INHERIT
+	b.posture_hit(200.0)
+	await _frames(2)
+	_check("Postura zerada: atordoado (%s)" % b.state_name(), b.is_staggered())
+	_check("Aberto à execução: próximo ataque é a execução", combat.call("_next_light") == &"sw_riposte")
+	weapons.set_wielded(ItemData.Slot.MELEE, false)
+	await get_tree().create_timer(0.7).timeout
+	var hp0 := b.health
+	_player.set_facing_yaw(0.0)
+	await _tap_action("attack")
+	_check("Execução sai (%s)" % combat.current_attack(), combat.current_attack() == &"sw_riposte")
+	await get_tree().create_timer(1.4, true, false, true).timeout
+	_check("Execução tira muito (%.0f → %.0f)" % [hp0, b.health], b.health <= hp0 - weapons.wielded_data().damage * 2.5 or b.is_dead())
+	var bars := _hud.find_child("EnemyBars", true, false)
+	_check("Barras de vida e postura dos inimigos no HUD", bars != null)
+	await get_tree().create_timer(1.5, true, false, true).timeout
+	_check("Câmera lenta acaba e o tempo volta ao normal (%.2f)" % Engine.time_scale, is_equal_approx(Engine.time_scale, 1.0))
+	if is_instance_valid(b):
+		b.queue_free()
+	# --- clarão ao apanhar
+	var b2 := DungeonFoes.spawn(world, "guardiao", Vector3(2.5, 0.3, 17.0)) as Bandit
+	await _frames(3)
+	b2.process_mode = Node.PROCESS_MODE_DISABLED
+	b2.apply_damage(5.0, _player, b2.global_position + Vector3.UP)
+	var flashed := false
+	for g in b2.get_node("Visual").find_children("*", "MeshInstance3D", true, false):
+		if (g as MeshInstance3D).material_overlay != null:
+			flashed = true
+	_check("Inimigo pisca ao apanhar", flashed)
+	# --- esquiva perfeita
+	stats.stamina = 100.0
+	combat.dodge()
+	await _frames(3)
+	var r: String = combat.receive(b2, 20.0, false)
+	_check("Esquiva perfeita: golpe passa, câmera lenta e contra-ataque liberado (%s)" % r, r == "dodged"
+		and Engine.time_scale < 0.9 and combat.get("_riposte_target") == b2)
+	await get_tree().create_timer(1.6, true, false, true).timeout
+	_check("Depois da esquiva perfeita o tempo volta ao normal", is_equal_approx(Engine.time_scale, 1.0))
+	b2.queue_free()
+	weapons.set_wielded(-1, false)
+	await get_tree().create_timer(0.5).timeout
+	# --- arco: puxada, tiro perfeito
+	if _player.inventory.count_of(&"arrow") < 5:
+		_player.inventory.add_item(&"arrow", 10)
+	_player.set_facing_yaw(0.0)
+	weapons.set_wielded(ItemData.Slot.RANGED, false)
+	await get_tree().create_timer(0.7).timeout
+	var before := world.find_children("*", "Node3D", false, false).filter(func(n: Node) -> bool: return n is ArrowProjectile).size()
+	Input.action_press("attack")
+	await get_tree().create_timer(0.5).timeout
+	var p_mid := weapons.bow_power()
+	await get_tree().create_timer(0.75).timeout
+	_check("Segurar puxa a corda: força sobe (%.2f → %.2f)" % [p_mid, weapons.bow_power()], p_mid > 0.1 and p_mid < 0.8
+		and weapons.bow_power() >= 0.99)
+	await get_tree().create_timer(0.08).timeout
+	Input.action_release("attack")
+	await get_tree().create_timer(0.15).timeout
+	var arrows := world.find_children("*", "Node3D", false, false).filter(func(n: Node) -> bool: return n is ArrowProjectile)
+	var newest := arrows[-1] as ArrowProjectile if arrows.size() > before else null
+	_check("Soltar no máximo: tiro perfeito, flecha rápida (%.0f m/s)" % (newest.velocity.length() if newest else 0.0),
+		newest != null and newest.perfect and newest.velocity.length() > 60.0)
+	weapons.set_aiming(false)
+	weapons.set_wielded(-1, false)
+	# --- tiro na cabeça pela cabeça de verdade
+	var tb := _spawn_bandit(Vector3(-3.0, 0.05, 6.0))
+	await _frames(4)
+	tb.set_physics_process(false)   # congela a IA mas mantém a colisão (DISABLED tira o corpo da física)
+	var hp := tb.head_point()
+	var from := hp + Vector3(0, 0.0, 12.0)
+	var t_fly := 12.0 / 80.0
+	ArrowProjectile.fire(world, from, (hp - from).normalized() * 80.0 + Vector3.UP * 0.5 * ArrowProjectile.GRAVITY * t_fly, 30.0, _player)
+	await get_tree().create_timer(0.5).timeout
+	_check("Flecha na cabeça: dano dobrado (vida %.0f)" % tb.health, tb.health <= tb.max_health - 59.0 or tb.is_dead())
+	tb.queue_free()
+	var wolf := (load("res://scenes/characters/wolf.tscn") as PackedScene).instantiate() as Animal
+	world.add_child(wolf)
+	wolf.global_position = Vector3(3.0, 0.3, 6.0)
+	await _frames(4)
+	wolf.process_mode = Node.PROCESS_MODE_DISABLED
+	var wh := wolf.head_point()
+	_check("Cabeça do bicho no lugar certo (%.2f m do chão, na frente)" % (wh.y - wolf.global_position.y),
+		wh.y - wolf.global_position.y > 0.5 and wh.y - wolf.global_position.y < 1.3)
+	wolf.queue_free()
+	stats.health = 100.0

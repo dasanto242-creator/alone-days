@@ -24,6 +24,8 @@ const STATE_NAMES := ["Idle", "Patrol", "Alert", "Approach", "Circle", "Attack",
 ## 0..1: quanto defende/apara e quão rápido reage.
 @export_range(0.0, 1.0) var skill := 0.5
 @export var patrol_radius := 5.0
+## Resistência da postura (1 = bandido; pedra e chefes aguentam mais golpes até quebrar).
+@export var poise := 1.0
 
 var health := 100.0
 var guard := 100.0
@@ -68,6 +70,7 @@ func _ready() -> void:
 	add_to_group("enemies")
 	add_to_group("bandits")
 	health = max_health
+	guard = max_guard()
 	_home = global_position
 	_visual = $Visual
 	_anim = _visual as SurvivorAnimator
@@ -118,7 +121,10 @@ func _physics_process_impl(delta: float) -> void:
 	_anim.set_anim_active(true)
 	if duel != null and awareness < 0.5 and _duel_step(delta):
 		return
-	guard = minf(guard + (14.0 if not _blocking else 4.0) * delta, 100.0)
+	# postura volta a encher só depois de um tempo sem apanhar
+	_posture_t += delta
+	if _posture_t > 1.8 and state != State.STAGGER:
+		guard = minf(guard + (16.0 if not _blocking else 5.0) * poise * delta, max_guard())
 	_think -= delta
 	if _think <= 0.0:
 		_think = 0.18
@@ -351,9 +357,10 @@ func _next_attack() -> void:
 	_length = _anim.play_combat(_move, 0.92)
 	_lunge = m[3]
 	var heavy: bool = m[7]
-	if heavy:
-		# aviso do golpe forte: brilho vermelho na lâmina
-		get_tree().create_timer(m[1] * 0.35, false).timeout.connect(_warn_glint)
+	# aviso na lâmina um pouco antes do golpe chegar: dourado = dá para aparar (segure Defender
+	# agora), vermelho = golpe forte (melhor esquivar)
+	var hit_at := lerpf(m[1], m[2], 0.35) / 0.92
+	get_tree().create_timer(maxf(hit_at - 0.34, 0.05), false).timeout.connect(_warn_glint.bind(heavy, _move))
 	get_tree().create_timer(m[1] * 0.85 / 0.92, false).timeout.connect(func() -> void:
 		if state == State.ATTACK and is_instance_valid(self):
 			Sfx.play_3d(&"sword_swing", global_position + Vector3.UP * 1.3, 0.0, 0.1))
@@ -361,24 +368,56 @@ func _next_attack() -> void:
 		Sfx.play_3d(&"player_effort", global_position + Vector3.UP * 1.6, -2.0, 0.08)
 
 
-func _warn_glint() -> void:
-	if state != State.ATTACK or not is_instance_valid(self):
+func _warn_glint(heavy := false, move := &"") -> void:
+	if state != State.ATTACK or not is_instance_valid(self) or (move != &"" and move != _move):
 		return
 	var w := _anim.weapon_node(ItemData.Slot.MELEE)
-	if w == null:
-		return
-	var at := w.global_transform * Vector3(0, 0.75, 0)
+	var at := (w.global_transform * Vector3(0, 0.75, 0)) if w else global_position + Vector3.UP * 1.6 + _facing() * 0.4
 	var light := OmniLight3D.new()
-	light.light_color = Color(1.0, 0.25, 0.1)
-	light.light_energy = 4.0
-	light.omni_range = 1.6
+	light.light_color = Color(1.0, 0.25, 0.1) if heavy else Color(1.0, 0.85, 0.45)
+	light.light_energy = 4.5 if heavy else 3.0
+	light.omni_range = 1.8
+	light.shadow_enabled = false
 	get_parent().add_child(light)
 	light.global_position = at
-	SparkEffect.spawn(get_parent(), at, Vector3.UP, false)
+	_glint_star(at, light.light_color)
 	var tw := light.create_tween()
 	tw.tween_property(light, "light_energy", 0.0, 0.35)
 	tw.tween_callback(light.queue_free)
-	Sfx.play_3d(&"parry", at, -14.0)
+	Sfx.play_3d(&"parry", at, -8.0 if heavy else -12.0)
+
+
+static var _star_mat: StandardMaterial3D
+
+
+## Estrelinha de brilho na lâmina (aviso visível mesmo de longe, na tela do celular).
+func _glint_star(at: Vector3, col: Color) -> void:
+	if _star_mat == null:
+		_star_mat = StandardMaterial3D.new()
+		_star_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_star_mat.blend_mode = BaseMaterial3D.BLEND_MODE_ADD
+		_star_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		_star_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		_star_mat.no_depth_test = true
+		_star_mat.vertex_color_use_as_albedo = true
+	var root := Node3D.new()
+	get_parent().add_child(root)
+	root.global_position = at
+	for k in 2:
+		var q := MeshInstance3D.new()
+		var qm := QuadMesh.new()
+		qm.size = Vector2(0.06, 0.55) if k == 0 else Vector2(0.55, 0.06)
+		q.mesh = qm
+		var m := _star_mat.duplicate() as StandardMaterial3D
+		m.albedo_color = col
+		q.material_override = m
+		q.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(q)
+	root.scale = Vector3.ONE * 0.3
+	var tw := root.create_tween()
+	tw.tween_property(root, "scale", Vector3.ONE * 1.2, 0.12).set_ease(Tween.EASE_OUT)
+	tw.tween_property(root, "scale", Vector3.ONE * 0.01, 0.22).set_ease(Tween.EASE_IN)
+	tw.tween_callback(root.queue_free)
 
 
 func _attack_tracking() -> bool:
@@ -389,6 +428,13 @@ func _attack_tracking() -> bool:
 func _attack_update(_delta: float, dist: float, dir_to: Vector3) -> void:
 	var m: Array = MOVES[_move]
 	var t := _state_time * 0.92
+	if t >= m[1] - 0.05 and t <= m[2] + 0.04 and dist < 25.0:
+		var w := _anim.weapon_node(ItemData.Slot.MELEE)
+		if w:
+			if _trail == null or not is_instance_valid(_trail):
+				_trail = TrailRibbon.make(get_parent(), Color(1, 1, 1, 0.4), 0.15)
+			_trail.color = Color(1.0, 0.35, 0.2, 0.55) if m[7] else Color(0.9, 0.9, 1.0, 0.35)
+			_trail.add_pair(w.global_transform * Vector3(0, 0.25, 0), w.global_transform * Vector3(0, 0.95, 0))
 	if not _hit_done and t >= lerpf(m[1], m[2], 0.35):
 		_hit_done = true
 		var reach := 2.0 + (0.4 if _move == &"sw_atk4" else 0.0)
@@ -398,7 +444,8 @@ func _attack_update(_delta: float, dist: float, dir_to: Vector3) -> void:
 			var result := _player.receive_attack(self, dmg, m[7])
 			match result:
 				"parried":
-					_staggered(1.4)
+					if state != State.STAGGER:
+						_staggered(1.4)
 					return
 				"blocked":
 					# bate no escudo e volta um pouco
@@ -489,11 +536,8 @@ func receive_attack(attacker: Node3D, amount: float, heavy: bool, point: Vector3
 			_set_block(false)
 			Sfx.play_3d(&"parry", point, 2.0)
 			return "parried"
-		guard -= amount * (2.2 if heavy else 1.2)
-		if guard <= 0.0:
-			guard = 30.0
-			_set_block(false)
-			_staggered(1.1)
+		posture_hit(amount * (2.2 if heavy else 1.2))
+		if state == State.STAGGER:
 			Sfx.play_3d(&"shield_block", point, 3.0)
 			return "blocked"
 		_set_state(State.RECOVER)
@@ -538,10 +582,15 @@ func _damage(amount: float, heavy: bool, push_dir: Vector3) -> void:
 		_target = global_position + (global_position - _player.global_position).normalized() * 60.0
 		_home = _target
 	awareness = 1.0
+	set_meta("hud_hit_t", Time.get_ticks_msec())
+	HitFlash.flash(_visual, Color(1, 1, 1), 0.16, 0.8 if heavy else 0.6)
 	if health <= 0.0:
 		_die()
 		return
-	Sfx.play_3d(&"player_hurt", global_position + Vector3.UP * 1.6, -2.0, 0.15)
+	Sfx.play_3d(_hurt_sound(), global_position + Vector3.UP * 1.6, -2.0, 0.15)
+	posture_hit(amount * (0.9 if heavy else 0.45))
+	if state == State.STAGGER:
+		return   # quebrou a postura: fica atordoado em vez de só recuar
 	# golpe forte do próprio bandido: não para por um golpe leve (armadura de peso)
 	if state == State.ATTACK and _move == &"sw_heavy" and not heavy and _state_time < 0.55:
 		return
@@ -571,7 +620,10 @@ func _die() -> void:
 	velocity = Vector3.ZERO
 	_anim.stop_combat()
 	_anim.play_death()
-	Sfx.play_3d(&"player_hurt", global_position + Vector3.UP * 1.4, 2.0, 0.2)
+	if has_meta("monster"):
+		Sfx.play_3d(&"monster_death", global_position + Vector3.UP * 1.0, 3.0, 0.1)
+	else:
+		Sfx.play_3d(&"player_hurt", global_position + Vector3.UP * 1.4, 2.0, 0.2)
 	# às vezes deixa algo para trás
 	var drops := [&"can_beans", &"bandage", &"cereal_bar", &"soda_can"]
 	if randf() < 0.7:
@@ -585,7 +637,7 @@ func _die() -> void:
 		get_tree().create_timer(1.4, false).timeout.connect(func() -> void:
 			if is_instance_valid(self):
 				ItemPickup.spawn(get_parent(), &"coin", coins, 100.0, global_position + Vector3.UP * 0.5 - _facing() * 0.3))
-	if _hit_by_player:
+	if _hit_by_player and (has_meta("boss") or not has_meta("monster")):
 		Reputation.deed("chefes" if has_meta("boss") else "bandidos", global_position)
 		if has_meta("bounty_hunter"):
 			Reputation.deed("cacadores_vencidos", global_position)
@@ -594,7 +646,8 @@ func _die() -> void:
 		ItemPickup.spawn(get_parent(), &"coin", 120, 100.0, global_position + Vector3.UP * 0.6)
 		ItemPickup.spawn(get_parent(), &"steel_sword", 1, 100.0, global_position + Vector3.UP * 0.6 + _facing())
 	else:
-		Events.notify.emit("Bandido derrotado")
+		Events.notify.emit({"esqueleto": "Esqueleto destruído", "guardiao": "Guardião de pedra destruído"}.get(
+			String(get_meta("dungeon_foe", "")), "Bandido derrotado"))
 
 
 func _set_state(s: State) -> void:
@@ -656,3 +709,55 @@ func _duel_step(delta: float) -> bool:
 		_visual.rotation.y = lerp_angle(_visual.rotation.y, atan2(-to.x, -to.z), 1.0 - exp(-8.0 * delta))
 	_anim.update_pose(Vector2(velocity.x, velocity.z).length(), run_speed, true, false, delta)
 	return true
+
+
+# ---------------------------------------------------------------- postura
+
+var _posture_t := 10.0
+var _trail: TrailRibbon
+
+
+func max_guard() -> float:
+	return 100.0 * poise
+
+
+## 1 = postura cheia; 0 = quebrando (barra amarela sobre a cabeça).
+func posture_ratio() -> float:
+	return clampf(guard / max_guard(), 0.0, 1.0)
+
+
+## Golpe na postura (defendido, aparado ou levado). Zerou: fica atordoado e aberto à execução.
+func posture_hit(amount: float) -> void:
+	if state == State.DEAD:
+		return
+	guard -= amount
+	_posture_t = 0.0
+	if guard <= 0.0 and state != State.STAGGER:
+		guard = max_guard() * 0.5
+		_set_block(false)
+		_staggered(2.4)
+		HitFlash.flash(_visual, Color(1.0, 0.75, 0.25), 0.4, 0.9)
+		Sfx.play_3d(&"shield_block", global_position + Vector3.UP * 1.4, 5.0)
+		Events.notify.emit("Postura quebrada! Ataque para executar")
+		Events.hit_feedback.emit("break")
+		if _player and _player.combat:
+			_player.combat.allow_execution(self, 2.4)
+
+
+## Ponto da cabeça (tiro na cabeça, barra de vida).
+func head_point() -> Vector3:
+	return _anim.head_position() if _anim else global_position + Vector3.UP * 1.65
+
+
+func is_staggered() -> bool:
+	return state == State.STAGGER
+
+
+## Grito de dor: gente grunhe, esqueleto chocalha os ossos, pedra range.
+func _hurt_sound() -> StringName:
+	match String(get_meta("dungeon_foe", "")):
+		"esqueleto":
+			return &"skeleton_hurt"
+		"guardiao":
+			return &"golem_hurt"
+	return &"player_hurt"

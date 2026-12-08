@@ -45,3 +45,29 @@ Para mudar a aparência: ajuste `BODY_TARGETS` (forma do corpo) e as cores em `G
 - `preview_animal.py` — prévia de um bicho (perfil e 3/4, parado e correndo):
   `~/blender-venv/bin/python tools/character/preview_animal.py assets/models/deer/deer.glb /tmp/cervo.png idle,gallop`
 - Pesca e mapa: `fish_idle`, `fish_reel`, `fish_cast`, `fish_catch`, `map_open`, `map_read` (life_anims.py).
+
+## Monstros das masmorras (`build_monster.py`)
+
+Monta o monstro peça por peça sobre o esqueleto de um modelo-base, com texturas próprias pintadas
+por código (numpy/PIL, embutidas no .glb). Cada vértice fica preso a um osso (peso 1), então o
+monstro herda todas as animações do modelo-base.
+
+```bash
+cd /tmp
+VARIANT=skeleton ~/blender-venv/bin/python ~/alone-days/tools/character/build_monster.py \
+    ~/alone-days/assets/models/bandit/bandit.glb ~/alone-days/assets/models/monsters/skeleton.glb
+VARIANT=golem    ~/blender-venv/bin/python ~/alone-days/tools/character/build_monster.py \
+    ~/alone-days/assets/models/bandit/bandit.glb ~/alone-days/assets/models/monsters/golem.glb
+VARIANT=crawler  ~/blender-venv/bin/python ~/alone-days/tools/character/build_monster.py \
+    ~/alone-days/assets/models/wolf/wolf.glb ~/alone-days/assets/models/monsters/crawler.glb
+```
+
+- `skeleton`: guerreiro morto-vivo (crânio com órbitas e brasas azuis, costelas, vértebras,
+  rádio/ulna, falanges; elmo e ombreira enferrujados, cinto e trapo). Usa os 123 golpes do bandido.
+- `golem`: guardião de pedra (superelipsoides tortos com musgo, veios de runa laranja na textura
+  de emissão, cristais acesos nos ombros e costas, olhos em fenda).
+- `crawler`: fera das profundezas sobre o esqueleto do lobo (carapaça de placas de quitina,
+  espinhos, cauda com ferrão, mandíbulas, seis olhos vermelhos).
+
+Depois de gerar: `~/godot/godot --headless --path . --import` e `python3 tools/fix_texture_imports.py`.
+Sons dos monstros: `python3 tools/audio/make_monster_sounds.py`.

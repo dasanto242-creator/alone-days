@@ -17,7 +17,10 @@ var shooter: Node3D
 ## Tipo de flecha: &"arrow", &"arrow_broad" (caça: +dano em bicho e sangramento),
 ## &"arrow_bodkin" (perfurante: atravessa escudo e armadura).
 var kind: StringName = &"arrow"
+## Tiro perfeito (soltou na hora certa): rastro dourado.
+var perfect := false
 var _age := 0.0
+var _trail: TrailRibbon
 var _stuck := false
 var _in_water := false
 
@@ -34,6 +37,11 @@ static func fire(parent: Node, from: Vector3, vel: Vector3, dmg: float, by: Node
 	# o modelo cresce em +Y a partir do encaixe; a ponta fica 0,83 m à frente
 	model.position = Vector3(0, -0.8, 0)
 	a._orient()
+	if by is PlayerController:
+		# rastro: dá para ver a curva da flecha e ajustar o próximo tiro
+		a._trail = TrailRibbon.make(parent, Color(1, 1, 1, 0.5), 0.35)
+		a._trail.width = 0.012
+		a._trail.add_point(from)
 	return a
 
 
@@ -73,6 +81,10 @@ func _physics_process(delta: float) -> void:
 	if shooter:
 		q.exclude = [shooter.get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if _trail and is_instance_valid(_trail):
+		if perfect:
+			_trail.color = Color(1.0, 0.8, 0.35, 0.7)
+		_trail.add_point(to if hit.is_empty() else hit.position)
 	if hit.is_empty():
 		global_position = to
 		_orient()
@@ -86,7 +98,8 @@ func _on_hit(hit: Dictionary) -> void:
 	var dir := velocity.normalized()
 	if col.has_method("receive_attack"):
 		var dmg := damage
-		if col is Node3D and point.y - (col as Node3D).global_position.y > 1.45:
+		var head := _is_headshot(col as Node3D, point)
+		if head:
 			dmg *= 2.0   # na cabeça
 		if col is Animal:
 			if kind == &"arrow_broad":
@@ -114,6 +127,13 @@ func _on_hit(hit: Dictionary) -> void:
 		Sfx.play_3d(&"arrow_hit_flesh", point, 2.0)
 		BloodEffect.spawn(get_parent(), point, -dir)
 		Events.hit_landed.emit(col, dmg, point)
+		if shooter is PlayerController:
+			var dead: bool = (col.has_method("is_dead") and col.is_dead()) or (col is Animal and (col as Animal).state == Animal.S.DEAD)
+			Events.hit_feedback.emit("kill" if dead else ("head" if head else "hit"))
+			if head:
+				Sfx.play_3d(&"sword_hit", point, 0.0, 0.0)
+				if dead:
+					TimeFx.slowmo(get_tree(), 0.45, 0.35)
 		_stick(col as Node3D, point, dir, 0.25)
 		return
 	if col.has_method("apply_damage"):
@@ -163,3 +183,17 @@ func _water_entry(from: Vector3, to: Vector3) -> bool:
 	global_position = hitp
 	_orient()
 	return true
+
+
+## Acertou a cabeça? Usa a cabeça de verdade do alvo (osso "head"), não uma altura fixa —
+## vale para gente, bicho e chefe grande.
+func _is_headshot(target: Node3D, point: Vector3) -> bool:
+	if target == null:
+		return false
+	if target.has_method("head_point"):
+		var hp: Vector3 = target.head_point()
+		var r: float = target.head_radius() if target.has_method("head_radius") else 0.2
+		if target is Bandit:
+			r = 0.2 * (target.get_node("Visual") as Node3D).scale.x
+		return point.distance_to(hp) < r
+	return point.y - target.global_position.y > 1.45

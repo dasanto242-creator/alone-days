@@ -13,6 +13,11 @@ extends Node
 ## - Travar alvo: corpo e câmera ficam virados para o inimigo; andar vira passo lateral.
 ## O acerto é calculado pelo caminho real da lâmina a cada quadro (não por uma esfera fixa),
 ## com pausa curtinha no impacto, tremor de câmera, faísca/sangue e som.
+## - Rastro da lâmina no golpe; clarão no corpo de quem apanha.
+## - Esquiva perfeita (rolar em cima do golpe): câmera lenta e contra-ataque liberado.
+## - Postura: golpes enchem a barra de postura do inimigo; quebrou, ele fica atordoado e o
+##   próximo ataque vira EXECUÇÃO (dano triplo, câmera lenta).
+## - Último inimigo caindo: câmera lenta curta.
 
 signal state_changed
 
@@ -56,6 +61,8 @@ var _dodge_dist := 0.0
 var _iframes := Vector2.ZERO
 var _lunge := 0.0
 var _clock := 0.0
+var _trail: TrailRibbon
+const PERFECT_DODGE := 0.2     # esquiva que começou há menos que isso quando o golpe chegou
 
 
 func _ready() -> void:
@@ -271,6 +278,8 @@ func _update(delta: float) -> void:
 		var m: Array = MOVES[_move]
 		if _t >= m[1] and _t <= m[2]:
 			_trace_blade()
+		if _t >= m[1] - 0.06 and _t <= m[2] + 0.04:
+			_trail_sample(m[7])
 		if _queued and _t >= m[2] + 0.02 and _move in COMBO and COMBO.find(_move) < COMBO.size() - 1:
 			_last_attack_end = _clock
 			var nxt := _next_light()
@@ -392,14 +401,28 @@ func _on_blade_hit(target: Object, point: Vector3, normal: Vector3) -> void:
 			"dodged":
 				pass
 			_:
-				Sfx.play_3d(&"sword_hit", point, 2.0 if heavy else 0.0)
+				var execution := _move == &"sw_riposte"
+				Sfx.play_3d(&"sword_hit", point, 4.0 if execution else (2.0 if heavy else 0.0))
 				BloodEffect.spawn(_player.get_parent(), point, (point - _player.global_position).normalized())
-				_hitstop(0.1 if heavy else 0.065)
+				if execution:
+					BloodEffect.spawn(_player.get_parent(), point + Vector3.UP * 0.1, (point - _player.global_position).normalized())
+				_hitstop(0.14 if execution else (0.1 if heavy else 0.065))
 				if _player.camera_rig():
-					_player.camera_rig().add_shake(0.35 if heavy else 0.2)
-				GameSettings.vibrate(30 if heavy else 18, 0.8)
+					_player.camera_rig().add_shake(0.5 if execution else (0.35 if heavy else 0.2))
+				GameSettings.vibrate(45 if execution else (30 if heavy else 18), 0.8)
 				_wear(1.5)
 				Events.hit_landed.emit(target, dmg, point)
+				var dead: bool = target.has_method("is_dead") and target.is_dead()
+				if execution:
+					TimeFx.slowmo(get_tree(), 0.55, 0.3)
+					Events.notify.emit("Execução!")
+				if dead:
+					Events.hit_feedback.emit("kill")
+					# último inimigo da luta caindo: câmera lenta curta
+					if not _enemies_left(target as Node3D):
+						TimeFx.slowmo(get_tree(), 0.7, 0.25)
+				else:
+					Events.hit_feedback.emit("hit")
 	elif target.has_method("apply_damage"):
 		# árvores, alvos de treino, objetos
 		target.apply_damage(dmg, _player, point)
@@ -420,9 +443,35 @@ func _wear(amount: float) -> void:
 
 ## Pausa no impacto: o mundo quase para por uma fração de segundo (sensação de peso).
 func _hitstop(duration: float) -> void:
-	Engine.time_scale = 0.06
-	await get_tree().create_timer(duration, true, false, true).timeout
-	Engine.time_scale = 1.0
+	TimeFx.hitstop(get_tree(), duration)
+
+
+## Rastro da lâmina: base e ponta a cada quadro do golpe (dourado no golpe forte).
+func _trail_sample(heavy: bool) -> void:
+	var pts := _blade_points()
+	if pts.is_empty():
+		return
+	if _trail == null or not is_instance_valid(_trail):
+		_trail = TrailRibbon.make(_player.get_parent(), Color(1.0, 0.95, 0.85, 0.5), 0.16)
+	_trail.color = Color(1.0, 0.78, 0.35, 0.65) if heavy else Color(0.95, 0.95, 1.0, 0.45)
+	_trail.add_pair(pts[1], pts[-1])
+
+
+## Rolou em cima do golpe: o mundo fica lento e o contra-ataque está liberado.
+func _perfect_dodge(attacker: Node3D) -> void:
+	if _clock - _last_perfect < 1.0:
+		return
+	_last_perfect = _clock
+	TimeFx.slowmo(get_tree(), 0.9, 0.28)
+	_riposte_target = attacker
+	_riposte_until = _clock + 1.6
+	Sfx.play_3d(&"sword_swing", _player.global_position + Vector3.UP * 1.2, 4.0, 0.0)
+	GameSettings.vibrate(25, 0.5)
+	Events.notify.emit("Esquiva perfeita!")
+	Events.hit_feedback.emit("perfect")
+
+
+var _last_perfect := -10.0
 
 
 func _spark(point: Vector3, normal: Vector3, big: bool) -> void:
@@ -434,6 +483,8 @@ func _spark(point: Vector3, normal: Vector3, big: bool) -> void:
 ## Um inimigo acertou o jogador. Devolve "dodged", "parried", "blocked" ou "hit".
 func receive(attacker: Node3D, damage: float, heavy: bool) -> String:
 	if is_invulnerable():
+		if state == State.DODGE and _t - _iframes.x < PERFECT_DODGE and attacker:
+			_perfect_dodge(attacker)
 		return "dodged"
 	var to := attacker.global_position - _player.global_position
 	to.y = 0.0
@@ -450,7 +501,12 @@ func receive(attacker: Node3D, damage: float, heavy: bool) -> String:
 			_length = _player.animator().play_combat(&"sw_parry")
 			Sfx.play_3d(&"parry", _player.global_position + Vector3.UP * 1.3, 3.0)
 			_spark(_player.global_position + Vector3.UP * 1.25 + _player.facing() * 0.5, _player.facing(), true)
-			_hitstop(0.12)
+			_hitstop(0.1)
+			TimeFx.slowmo(get_tree(), 0.45, 0.4)
+			if _player.camera_rig():
+				_player.camera_rig().add_shake(0.3)
+			if attacker.has_method("posture_hit"):
+				attacker.posture_hit(45.0)
 			GameSettings.vibrate(40, 0.6)
 			Events.notify.emit("Aparou!")
 			return "parried"
@@ -532,3 +588,23 @@ func _find_target(max_dist: float, min_dot := 0.2, body := false) -> Node3D:
 			best_score = score
 			best = n
 	return best
+
+
+## Ainda tem inimigo vivo e acordado por perto (fora `except`)?
+func _enemies_left(except: Node3D) -> bool:
+	for e in get_tree().get_nodes_in_group("enemies"):
+		var n := e as Node3D
+		if n == null or n == except or _is_dead(n):
+			continue
+		if n.global_position.distance_to(_player.global_position) > 14.0:
+			continue
+		if n is Bandit and (n as Bandit).awareness < 1.0:
+			continue
+		return true
+	return false
+
+
+## Inimigo ficou aberto (postura quebrada): o próximo ataque perto dele é uma execução.
+func allow_execution(target: Node3D, seconds: float) -> void:
+	_riposte_target = target
+	_riposte_until = _clock + seconds

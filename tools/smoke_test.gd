@@ -798,12 +798,6 @@ func _run_hunting() -> void:
 		if charged:
 			break
 	_check("Javali com leitões investe contra quem chega perto", charged)
-	# a vara continua investindo: tira daqui antes de seguir (no CI, mais lento, ela matava o
-	# jogador do teste e derrubava as etapas seguintes)
-	for a in sounder:
-		if is_instance_valid(a):
-			(a as Node).queue_free()
-	_player.stats.health = 100.0
 	# sai de perto da mãe furiosa (em máquina lenta ela alcançava e matava o jogador do teste)
 	_teleport(_player.global_position + Vector3(0, 0, 30), 0.0)
 	_player.stats.health = 100.0
@@ -857,6 +851,12 @@ func _run_hunting() -> void:
 		if to_head.normalized().dot(v.normalized()) > 0.5:
 			ahead += 1
 	_check("Bichos correm de frente, cabeça na direção do movimento (%d de %d)" % [ahead, total], total > 0 and ahead == total)
+	# a vara continua investindo: tira daqui antes de seguir (no CI, mais lento, ela matava o
+	# jogador do teste e derrubava as etapas seguintes)
+	for a in sounder:
+		if is_instance_valid(a):
+			(a as Node).queue_free()
+	_player.stats.health = 100.0
 	# sangue: bicho ferido com flecha de caça deixa trilha
 	var deer := wl.spawn_deer_at(_player.global_position + Vector3(20, 0, 0), 1)
 	await _frames(5)

@@ -1130,14 +1130,14 @@ func _run_fishing() -> void:
 		count0 += _player.inventory.count_of(id)
 	var max_tension := 0.0
 	var t0 := Time.get_ticks_msec()
-	while is_instance_valid(f) and f.state == Fishing.St.FIGHT and Time.get_ticks_msec() - t0 < 60000:
+	while is_instance_valid(f) and f.state == Fishing.St.FIGHT and Time.get_ticks_msec() - t0 < 150000:
 		var tn: float = f.get("_tension")
 		max_tension = maxf(max_tension, tn)
 		f.set_pulling(tn < 0.6)
-		if _player.animator().current_pose() == &"fish_reel":
-			pass
-		await _frames(2)
-	_check("Girando o molinete sem arrebentar a linha, o peixe chega", is_instance_valid(f) and f.state == Fishing.St.CATCH)
+		await _frames(1)
+	_check("Girando o molinete sem arrebentar a linha, o peixe chega (%s, %.1f s)" % [
+		(String(f.fish_id) + " " + Fishing.St.keys()[f.state]) if is_instance_valid(f) else "fim", (Time.get_ticks_msec() - t0) / 1000.0],
+		is_instance_valid(f) and f.state == Fishing.St.CATCH)
 	await get_tree().create_timer(0.4).timeout
 	_check("Ergue o peixe na mão para olhar (%s)" % _player.animator().current_use(), _player.animator().current_use() == &"fish_catch")
 	await _until(func() -> bool: return Fishing.current == null, 6.0)

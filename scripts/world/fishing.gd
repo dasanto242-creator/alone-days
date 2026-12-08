@@ -332,16 +332,22 @@ func _fight(delta: float) -> void:
 	var fish_pull := 0.0
 	if _burst <= 0.0:
 		# arrancada do peixe: puxa a linha de repente
-		_burst = randf_range(1.2, 3.2) / pull
-		fish_pull = 0.25 * pull
+		_burst = randf_range(2.0, 4.5) / sqrt(pull)
+		fish_pull = 0.14 * sqrt(pull)
 		_shake_bobber(0.06)
 		GameSettings.vibrate(25, 0.5)
+	# a arrancada leva a tensão até o vermelho, mas não arrebenta de uma vez: sempre dá tempo de
+	# soltar o "Puxar" (antes um peixe forte estourava a linha num quadro, sem chance de reagir)
+	var surge_cap := maxf(_tension, 0.95)
+	# peixe forte: tensão sobe mais rápido, recolhe mais devagar e leva mais linha ao soltar —
+	# mas sempre dá para trazer jogando bem (antes o lúcio e o bagre-rei levavam mais linha do que
+	# dava para recolher: impossível pescar). Bagre-rei ~45-60 s, lúcio ~15 s, perca ~5 s.
 	if _pulling:
-		_dist -= delta * (0.16 / pull)
-		_tension += delta * (0.32 * pull) + fish_pull
+		_dist -= delta * (0.19 / pow(pull, 0.7))
+		_tension = minf(_tension + fish_pull, surge_cap) + delta * (0.3 * pow(pull, 0.6))
 	else:
-		_dist = minf(_dist + delta * 0.035 * pull, 1.0)
-		_tension = maxf(_tension - delta * 0.45, 0.0) + fish_pull * 0.6
+		_dist = minf(_dist + delta * 0.02 * sqrt(pull), 1.0)
+		_tension = minf(maxf(_tension - delta * 0.45, 0.0) + fish_pull * 0.6, surge_cap)
 	_tension = clampf(_tension, 0.0, 1.2)
 	# a boia vem chegando
 	var near := player.global_position + (target - player.global_position) * 0.15

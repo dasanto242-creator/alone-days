@@ -798,6 +798,12 @@ func _run_hunting() -> void:
 		if charged:
 			break
 	_check("Javali com leitões investe contra quem chega perto", charged)
+	# a vara continua investindo: tira daqui antes de seguir (no CI, mais lento, ela matava o
+	# jogador do teste e derrubava as etapas seguintes)
+	for a in sounder:
+		if is_instance_valid(a):
+			(a as Node).queue_free()
+	_player.stats.health = 100.0
 	# sai de perto da mãe furiosa (em máquina lenta ela alcançava e matava o jogador do teste)
 	_teleport(_player.global_position + Vector3(0, 0, 30), 0.0)
 	_player.stats.health = 100.0

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/saddle_leather.svg" id="1_guuuu"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_6a2e2"]
+
+[resource]
+script = ExtResource("2_6a2e2")
+id = &"saddle_leather"
+display_name = "Sela de couro"
+description = "Couro curtido, bem moldada: o cavalo galopa mais solto (+velocidade, +fôlego)."
+icon = ExtResource("1_guuuu")
+weight = 4.0
+price = 45
+world_size = Vector3(0.6, 0.25, 0.5)
+world_color = Color(0.3, 0.17, 0.09, 1)

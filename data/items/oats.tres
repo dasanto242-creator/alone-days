@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/oats.svg" id="1_1trjj"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_4g107"]
+
+[resource]
+script = ExtResource("2_4g107")
+id = &"oats"
+display_name = "Saco de aveia"
+description = "Ração de cavalo: mata a fome dele de verdade (dê em Cuidar, perto do cavalo)."
+icon = ExtResource("1_1trjj")
+weight = 0.5
+max_stack = 10
+price = 4
+world_size = Vector3(0.22, 0.3, 0.16)
+world_color = Color(0.78, 0.68, 0.45, 1)

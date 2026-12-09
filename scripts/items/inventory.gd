@@ -7,6 +7,9 @@ extends RefCounted
 signal changed
 
 var base_capacity := 6.0
+## Só aceita estas categorias (vazio = tudo). Usado nos móveis da casa (armeiro, despensa).
+var only: Array = []
+var only_label := ""
 var stacks: Array[ItemStack] = []
 ## ItemData.Slot -> ItemStack
 var equipment := {}
@@ -39,9 +42,15 @@ func room_for(item_id: StringName) -> int:
 	var d := Items.get_item(item_id)
 	if d == null:
 		return 0
+	if not accepts(d):
+		return 0
 	if d.weight <= 0.0:
 		return 9999
 	return floori((free_weight() + 0.0001) / d.weight)
+
+
+func accepts(d: ItemData) -> bool:
+	return only.is_empty() or d.category in only
 
 
 ## Adiciona até `quantity` unidades. Retorna quantas foram adicionadas.

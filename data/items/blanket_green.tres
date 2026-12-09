@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/blanket_green.svg" id="1_kfp35"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_s6ynk"]
+
+[resource]
+script = ExtResource("2_s6ynk")
+id = &"blanket_green"
+display_name = "Manta verde"
+description = "Manta de lã para pôr debaixo da sela."
+icon = ExtResource("1_kfp35")
+weight = 1.0
+price = 12
+world_size = Vector3(0.5, 0.05, 0.4)
+world_color = Color(0.18, 0.38, 0.2, 1)

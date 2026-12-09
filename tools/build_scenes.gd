@@ -478,6 +478,15 @@ func _build_hud() -> Node:
 	stats_hud.offset_top = 16
 	stats_hud.offset_bottom = 112
 
+	# condição do cavalo (v0.7): embaixo dos indicadores, só montado ou com o cavalo perto
+	var hs := _node(Control, "HorseStatus", safe, "res://scripts/ui/horse_status.gd") as Control
+	hs.anchor_left = 1.0
+	hs.anchor_right = 1.0
+	hs.offset_left = -220
+	hs.offset_right = -18
+	hs.offset_top = 118
+	hs.offset_bottom = 178
+
 	var inv_btn := _node(Button, "InventoryButton", safe, "res://scripts/ui/inventory_button.gd") as Button
 	inv_btn.unique_name_in_owner = true
 	inv_btn.anchor_left = 1.0
@@ -1061,6 +1070,15 @@ func _build_stairs(root: Node, origin: Vector3) -> void:
 	shape.size = Vector3(2.4, 0.1, sqrt(run * run + 1.5 * 1.5) + 0.1)
 	(_node(CollisionShape3D, "Collision", ramp) as CollisionShape3D).shape = shape
 
+	var sz := StairZone.new()
+	sz.name = "StairZone"
+	sz.rise = 0.25
+	sz.run = 0.4
+	sz.steps = steps
+	sz.width = 2.4
+	sz.position = Vector3(0, 0, 2.0 + run)
+	sz.rotation.y = PI
+	stairs.add_child(sz)
 	_merge_meshes(stairs, "StairsMesh")
 
 func _build_props(root: Node) -> void:
@@ -1158,6 +1176,8 @@ const PRICES := {
 	"mackerel": 7, "king_catfish": 480, "roast_fish": 9, "hunting_map": 10,
 	"fur_cloak": 85, "stag_mantle": 420, "elder_cloak": 440, "jacket_fur": 75, "leather_armor_plus": 125,
 	"iron_tusk_shield": 380, "horn_bow": 155, "arrow_broad": 2, "arrow_bodkin": 3, "snare": 12, "camp_kit": 15, "father_bow": 60, "father_letter": 1,
+	"carrot": 1, "oats": 4, "horse_brush": 8, "saddle_leather": 45, "saddle_travel": 60, "blanket_red": 12,
+	"blanket_blue": 12, "blanket_green": 12, "barding_leather": 70, "barding_iron": 160,
 	"roast_venison": 10, "roast_boar": 12, "burnt_meat": 1, "hunter_stew": 14, "herbal_tea": 6,
 	# ruínas
 	"old_key": 0, "relic_crown": 0, "relic_seal": 500, "relic_tablet": 350, "relic_idol": 420, "ancient_blade": 260,
@@ -1267,6 +1287,26 @@ func _build_items() -> bool:
 			"max_durability": 420.0, "world_rotation": Vector3(90, 0, 0)}),
 		_item("father_letter", "Carta do seu pai", "A carta que estava no baú do alçapão, com a letra apertada do seu pai.",
 			C.MISC, 0.01, 1, W.BOX, Vector3(0.2, 0.01, 0.27), Color(0.9, 0.85, 0.72), {"use_verb": "Ler"}),
+		_item("carrot", "Cenoura", "Doce e crocante. Cavalo nenhum resiste (e você também pode comer).",
+			C.FOOD, 0.08, 20, W.BOX, Vector3(0.04, 0.04, 0.18), Color(0.95, 0.5, 0.12), {"use_verb": "Comer", "restore_food": 4.0}),
+		_item("oats", "Saco de aveia", "Ração de cavalo: mata a fome dele de verdade (dê em Cuidar, perto do cavalo).",
+			C.MISC, 0.5, 10, W.BOX, Vector3(0.22, 0.3, 0.16), Color(0.78, 0.68, 0.45)),
+		_item("horse_brush", "Escova de cavalo", "Cerdas duras de crina. Escovar com ela limpa muito mais e o cavalo adora.",
+			C.MISC, 0.2, 1, W.BOX, Vector3(0.16, 0.06, 0.08), Color(0.5, 0.32, 0.18)),
+		_item("saddle_leather", "Sela de couro", "Couro curtido, bem moldada: o cavalo galopa mais solto (+velocidade, +fôlego).",
+			C.MISC, 4.0, 1, W.BOX, Vector3(0.6, 0.25, 0.5), Color(0.3, 0.17, 0.09)),
+		_item("saddle_travel", "Sela de viagem", "Larga e com alforjes: o cavalo aguenta muito mais estrada (+fôlego).",
+			C.MISC, 5.0, 1, W.BOX, Vector3(0.7, 0.3, 0.55), Color(0.38, 0.25, 0.14)),
+		_item("blanket_red", "Manta vermelha", "Manta de lã para pôr debaixo da sela.", C.MISC, 1.0, 1, W.BOX,
+			Vector3(0.5, 0.05, 0.4), Color(0.6, 0.12, 0.1)),
+		_item("blanket_blue", "Manta azul", "Manta de lã para pôr debaixo da sela.", C.MISC, 1.0, 1, W.BOX,
+			Vector3(0.5, 0.05, 0.4), Color(0.15, 0.25, 0.55)),
+		_item("blanket_green", "Manta verde", "Manta de lã para pôr debaixo da sela.", C.MISC, 1.0, 1, W.BOX,
+			Vector3(0.5, 0.05, 0.4), Color(0.18, 0.38, 0.2)),
+		_item("barding_leather", "Barda de couro", "Proteção de couro para o pescoço e o peito do cavalo: ele se assusta menos e protege o cavaleiro.",
+			C.MISC, 8.0, 1, W.BOX, Vector3(0.6, 0.4, 0.5), Color(0.35, 0.22, 0.12)),
+		_item("barding_iron", "Barda de ferro", "Placas de ferro sobre couro: o cavalo quase não se assusta e o cavaleiro fica bem protegido (um pouco mais lento).",
+			C.MISC, 14.0, 1, W.BOX, Vector3(0.6, 0.4, 0.5), Color(0.55, 0.56, 0.58)),
 		_item("arrow", "Flechas", "Flechas com ponta de ferro e penas. Dá para recolher as que não quebram.",
 			C.AMMO, 0.04, 30, W.BOX, Vector3(0.02, 0.02, 0.8), Color(0.62, 0.48, 0.3),
 			{"world_rotation": Vector3(90, 0, 0)}),

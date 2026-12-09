@@ -165,6 +165,19 @@ func _new_game() -> void:
 
 ## O que mudou em cada versão (a mais nova em cima).
 const NEWS := [
+	["0.7.0", [
+		"Casas à venda: Casebre nos povoados, Casa da vila nas vilas e Casarão de dois andares na cidade (placa na frente)",
+		"A casa é sua de verdade: porta que só abre para você, sua cama (dormir escolhendo as horas), mesa e lareira",
+		"Guardar coisas: baú (tudo), armeiro (armas, armaduras e munição) e despensa (comida e bebida), tudo salvo",
+		"Livro da casa: reformas (cama melhor, vidraças, lampião, mais espaço; nível 3 com cocheira e cocho) e enfeites",
+		"Cuidar do cavalo: afagar, alimentar (cenoura, aveia, trigo, maçã), escovar; vínculo de Arisco até Inseparável",
+		"Selas, mantas e bardas (couro e ferro) na Cocheira; o cavalo melhora a velocidade e o fôlego com a estrada",
+		"O cavalo vira a cabeça para você, fica alerta com lobos e javalis, foge do perigo e vem correndo quando tem vínculo",
+		"Painel pequeno do cavalo (vínculo, fôlego, fome e limpeza) quando você monta ou chega perto",
+		"Escadas: animações de subir, descer, subir devagar e descer com cuidado, com cada pé em cima do degrau",
+		"Paredes: andando encosta a mão e para; correndo bate com as mãos e recua; desvia de postes e árvores no caminho",
+		"Abrir portas empurrando com a mão",
+	]],
 	["0.6.0", [
 		"Nova abertura cinematográfica em 4 atos: a infância com o pai, a noite dos Corvos, os anos passando e a volta",
 		"Falas com legenda e boca mexendo no ritmo, expressões no rosto, câmeras de cinema e trilha própria (dá para pular)",

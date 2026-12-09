@@ -15,6 +15,10 @@ const MAX_UP := 0.42       # o pé sobe no máximo isto (degrau)
 const MAX_DOWN := 0.28     # e o quadril desce no máximo isto
 
 var weight_target := 0.0
+## Escada sob o personagem (StairZone) e a inclinação que a animação atual já traz (escada):
+## cada pé vai para o topo do degrau dele, não para a rampa invisível de colisão.
+var stair: StairZone
+var anim_slope := 0.0
 var ground_normal := Vector3.UP     # inclinação média do chão sob os pés
 var _w := 0.0
 var _ik: TwoBoneIK3D
@@ -92,10 +96,20 @@ func _process_modification() -> void:
 	var offs := [0.0, 0.0]
 	var normals := [Vector3.UP, Vector3.UP]
 	var gpos: Array[Vector3] = []
+	var fwd0 := (-forward_node.global_basis.z if forward_node else -xf.basis.z)
+	fwd0.y = 0.0
+	fwd0 = fwd0.normalized()
 	for i in 2:
 		var fx := xf * skel.get_bone_global_pose(_feet[i])
 		gpos.append(fx.origin)
 		var lift := fx.origin.y - base_y     # o quanto a animação levanta o pé
+		if stair and is_instance_valid(stair):
+			# a animação de escada já sobe o pé da frente: tira essa parte e usa o degrau de verdade
+			lift -= anim_slope * (fx.origin - xf.origin).dot(fwd0)
+			var top := stair.step_top(fx.origin)
+			if not is_nan(top):
+				offs[i] = clampf(top + lift - fx.origin.y, -MAX_DOWN - 0.1, MAX_UP)
+				continue
 		var q := PhysicsRayQueryParameters3D.create(fx.origin + Vector3.UP * (0.55 - lift), fx.origin + Vector3.DOWN * (MAX_DOWN + 0.5), 1)
 		var hit := space.intersect_ray(q)
 		if hit.is_empty():

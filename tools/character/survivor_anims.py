@@ -1442,6 +1442,8 @@ def create_all(arm):
     combat_anims.create_all(rig)
     import life_anims
     life_anims.create_all(rig)
+    import move_anims
+    move_anims.create_all(rig)
     for pb in rig.pb:
         pb.rotation_quaternion = Quaternion()
         pb.location = Vector()

@@ -267,6 +267,12 @@ func _collect_objects(tree: SceneTree) -> Dictionary:
 			out[String(root.get_path_to(room))] = {"done": true}
 	for n in tree.get_nodes_in_group("hunting_maps_world"):
 		out[String(root.get_path_to(n))] = {"taken": true}
+	# v0.7: quem sabe se salvar sozinho (cavalos, casas...)
+	for n in tree.get_nodes_in_group("saveable"):
+		if n.has_method("save_state") and root.is_ancestor_of(n):
+			var st: Dictionary = n.call("save_state")
+			if not st.is_empty():
+				out[String(root.get_path_to(n))] = {"state": st}
 	return out
 
 
@@ -399,6 +405,9 @@ func apply(d: Dictionary) -> void:
 
 
 func _apply_object(n: Node, s: Dictionary) -> void:
+	if s.has("state") and n.has_method("load_state"):
+		n.call("load_state", s["state"])
+		return
 	if n is DiscoverySite:
 		var ds := n as DiscoverySite
 		if s.get("discovered", false) and not ds.discovered:

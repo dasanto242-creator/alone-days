@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/barding_leather.svg" id="1_spmpk"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_7m7b0"]
+
+[resource]
+script = ExtResource("2_7m7b0")
+id = &"barding_leather"
+display_name = "Barda de couro"
+description = "Proteção de couro para o pescoço e o peito do cavalo: ele se assusta menos e protege o cavaleiro."
+icon = ExtResource("1_spmpk")
+weight = 8.0
+price = 70
+world_size = Vector3(0.6, 0.4, 0.5)
+world_color = Color(0.35, 0.22, 0.12, 1)

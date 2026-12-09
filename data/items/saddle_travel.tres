@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/saddle_travel.svg" id="1_a8hfe"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_bmlw8"]
+
+[resource]
+script = ExtResource("2_bmlw8")
+id = &"saddle_travel"
+display_name = "Sela de viagem"
+description = "Larga e com alforjes: o cavalo aguenta muito mais estrada (+fôlego)."
+icon = ExtResource("1_a8hfe")
+weight = 5.0
+price = 60
+world_size = Vector3(0.7, 0.3, 0.55)
+world_color = Color(0.38, 0.25, 0.14, 1)

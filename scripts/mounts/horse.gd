@@ -40,6 +40,8 @@ const STATES: Array[StringName] = [&"idle", &"graze", &"walk", &"trot", &"canter
 @export var tethered := false
 
 var rider: Node3D = null
+## Vínculo, fome, limpeza, treino e equipamento (v0.7).
+var care: HorseCare
 var gait := Gait.STAND
 var speed := 0.0
 ## Cavaleiro: direção desejada (mundo, plano) e força do joystick (0..1).
@@ -85,6 +87,10 @@ func _ready() -> void:
 		if _anim.has_animation(a):
 			_anim.get_animation(a).loop_mode = Animation.LOOP_LINEAR
 	_tint()
+	care = HorseCare.new()
+	care.name = "Care"
+	add_child(care)
+	add_to_group("saveable")
 	if star:
 		add_star(_model)
 	_build_tree()
@@ -120,6 +126,25 @@ static func add_star(model: Node3D) -> void:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	ba.add_child(mi)
 	mi.transform = rest.affine_inverse() * star_xf
+
+
+func save_state() -> Dictionary:
+	var d := care.save_state() if care else {}
+	if owned:
+		d["xf"] = global_transform
+		d["tack"] = has_tack()
+	return d
+
+
+func load_state(d: Dictionary) -> void:
+	if care:
+		care.load_state(d)
+	if d.has("xf") and rider == null:
+		global_transform = d["xf"]
+		velocity = Vector3.ZERO
+		tethered = false
+	if d.has("tack"):
+		set_tack(bool(d["tack"]))
 
 
 ## Sela, arreio e manta (some no potro e enquanto Tomé não sela a égua na abertura).
@@ -333,9 +358,9 @@ func _physics_process_impl(delta: float) -> void:
 			_boost = 0
 			want_speed = 0.0
 		elif _boost == 2:
-			want_speed = SPEED[Gait.GALLOP]
+			want_speed = SPEED[Gait.GALLOP] * care.speed_mult()
 		elif _boost == 1:
-			want_speed = SPEED[Gait.CANTER]
+			want_speed = SPEED[Gait.CANTER] * care.speed_mult()
 		else:
 			want_speed = SPEED[Gait.WALK] if steer_strength < 0.62 else SPEED[Gait.TROT]
 		# muito virado para trás: diminui para fazer a volta
@@ -350,11 +375,11 @@ func _physics_process_impl(delta: float) -> void:
 		want_speed = ai[1]
 	# fôlego: galope cansa; sem fôlego volta ao meio-galope e depois ao trote
 	if speed > SPEED[Gait.CANTER] + 1.0:
-		stamina = maxf(stamina - 7.0 * delta, 0.0)
+		stamina = maxf(stamina - 7.0 * care.drain_mult() * delta, 0.0)
 	elif speed > SPEED[Gait.TROT] + 0.5:
-		stamina = maxf(stamina - 1.5 * delta, 0.0)
+		stamina = maxf(stamina - 1.5 * care.drain_mult() * delta, 0.0)
 	else:
-		stamina = minf(stamina + (10.0 if speed < 2.0 else 5.0) * delta, 100.0)
+		stamina = minf(stamina + (10.0 if speed < 2.0 else 5.0) * care.regen_mult() * delta, care.stamina_max())
 	if stamina <= 0.0 and _boost > 0:
 		_boost -= 1
 		stamina = 6.0
@@ -485,6 +510,20 @@ func _ground_at(space: PhysicsDirectSpaceState3D, p: Vector3) -> float:
 
 ## Comportamento solto: pasta, olha em volta, anda alguns passos. Chamado: corre até o jogador.
 func _riderless(delta: float) -> Array:
+	# assustado (pouco vínculo): sai correndo do perigo
+	if care and care.flee_t > 0.0 and not tethered:
+		_graze = false
+		return [_avoid(care.flee_dir), SPEED[Gait.CANTER]]
+	# alerta: para de pastar e fica olhando
+	if care and care.alert > 0.0:
+		_graze = false
+		return [Vector3.ZERO, 0.0]
+	# muito vínculo: não se afasta do dono
+	var own := care.wants_owner() if care and not tethered else null
+	if own and _called_by == null:
+		var to2 := own.global_position - global_position
+		to2.y = 0.0
+		return [_avoid(to2.normalized()), SPEED[Gait.WALK] if to2.length() < 18.0 else SPEED[Gait.TROT]]
 	if _called_by and is_instance_valid(_called_by):
 		var to := _called_by.global_position - global_position
 		to.y = 0.0
@@ -493,6 +532,8 @@ func _riderless(delta: float) -> Array:
 			_called_by = null
 			return [Vector3.ZERO, 0.0]
 		var sp := SPEED[Gait.CANTER] if d > 25.0 else (SPEED[Gait.TROT] if d > 9.0 else SPEED[Gait.WALK])
+		if care and care.tier() >= 2 and d > 25.0:
+			sp = SPEED[Gait.GALLOP] * 0.8   # companheiro: vem a galope
 		return [_avoid(to / d), sp]
 	_idle_clock -= delta
 	if _idle_clock <= 0.0:

@@ -185,6 +185,9 @@ func move(index: int, from_player: bool, one := false) -> int:
 	var s := src.stacks[index]
 	var want := 1 if one else s.quantity
 	var fits := mini(want, dst.room_for(s.item_id))
+	if fits <= 0 and s.data() and not dst.accepts(s.data()):
+		Events.notify.emit("Aqui só vai: %s" % dst.only_label)
+		return 0
 	if fits <= 0:
 		Events.notify.emit("Não cabe: %s" % (s.data().display_name if s.data() else ""))
 		return 0

@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/barding_iron.svg" id="1_x5vaj"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_bv2qo"]
+
+[resource]
+script = ExtResource("2_bv2qo")
+id = &"barding_iron"
+display_name = "Barda de ferro"
+description = "Placas de ferro sobre couro: o cavalo quase não se assusta e o cavaleiro fica bem protegido (um pouco mais lento)."
+icon = ExtResource("1_x5vaj")
+weight = 14.0
+price = 160
+world_size = Vector3(0.6, 0.4, 0.5)
+world_color = Color(0.55, 0.56, 0.58, 1)

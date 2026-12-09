@@ -1064,6 +1064,14 @@ var _homes: PackedVector3Array = PackedVector3Array()
 ## Topos das chaminés da vila (fumaça saindo; um emissor só por vila).
 var _chimneys: PackedVector3Array = PackedVector3Array()
 var _style := "timber"
+var _propgen = null
+
+
+## Gerador das casas à venda (tools/property_gen.gd).
+func _props():
+	if _propgen == null:
+		_propgen = load("res://tools/property_gen.gd").new(self)
+	return _propgen
 var _snowy := false
 
 
@@ -1142,6 +1150,9 @@ func _village(parent: Node3D, i: int) -> void:
 	for k in 4:
 		var a := k * TAU / 4.0 + 0.4
 		lamp(b, s, Vector3(cos(a), 0, sin(a)) * (pr + 0.6))
+	# casa à venda (v0.7): casebre nos povoados, casa da vila nas vilas; na beira de uma rua,
+	# de frente para ela (reservada antes das casas dos moradores)
+	_property_on_street(s, occ, dirs, pr, R, "cottage" if hamlet else "house", town)
 	# bancas da feira na beira da praça, de frente para o centro
 	var kinds := ["food"] if hamlet else ["food", "clothes", "weapons"]
 	var shops := []
@@ -1349,6 +1360,32 @@ func _residents(s: Node3D, shops: Array, spots: Dictionary, small: bool, city: b
 	return res
 
 
+func _property_on_street(s: Node3D, occ: Array, dirs: Array, pr: float, R: float, kind: String, town: String) -> bool:
+	var rad: float = _props().radius(kind)
+	for dv: Vector2 in dirs:
+		var perp := Vector2(-dv.y, dv.x)
+		for side: float in [1.0, -1.0]:
+			var t := pr + rad + 1.0
+			while t < R - rad - 0.5:
+				var p: Vector2 = dv * t + perp * side * (rad + 2.7)
+				if p.length() + rad < R + 1.0 and _free(occ, p, rad):
+					occ.append([p, rad])
+					var face: Vector2 = -perp * side
+					_props().build(s, T(p.x, 0, p.y, atan2(face.x, face.y)), kind, town, 0)
+					return true
+				t += 1.5
+	# sem lugar na rua: em qualquer canto livre
+	for k in 80:
+		var a := rng.randf() * TAU
+		var p := Vector2(cos(a), sin(a)) * rng.randf_range(pr + rad, maxf(R - rad, pr + rad + 0.1))
+		if _free(occ, p, rad):
+			occ.append([p, rad])
+			_props().build(s, T(p.x, 0, p.y, atan2(-p.x, -p.y)), kind, town, 0)
+			return true
+	push_warning("Casa à venda sem lugar em " + town)
+	return false
+
+
 func _try_house(b: Batch, origin: Transform3D, occ: Array, p: Vector2, yaw: float, R: float, small: bool) -> bool:
 	var w := rng.randf_range(5.5, 8.0) if not small else rng.randf_range(5.0, 6.5)
 	var d := rng.randf_range(4.6, 6.0)
@@ -1459,6 +1496,11 @@ func stable(b: Batch, parent: Node3D, xf: Transform3D, town: String) -> Array:
 		parent.add_child(horse)
 	_interact_body(parent, xf * T(-w * 0.5 + 0.8, 0, d * 0.5 - 0.4), Vector3(1.2, 1.8, 1.2), "res://scripts/world/service_point.gd",
 		{"service": "stable", "town": town, "name": "StableService"})
+	# arreios e ração (v0.7): cenoura, aveia, escova, selas, mantas e bardas
+	box(b, "wood", Vector3(1.4, 0.95, 0.6), xf * T(w * 0.5 - 1.2, 0.47, d * 0.5 - 0.2))
+	box(b, "clay", Vector3(0.5, 0.14, 0.38), xf * T(w * 0.5 - 1.4, 1.02, d * 0.5 - 0.2))
+	_interact_body(parent, xf * T(w * 0.5 - 1.2, 0, d * 0.5 - 0.2), Vector3(1.4, 1.2, 0.8), "res://scripts/world/shop.gd",
+		{"kind": "stable", "town": town, "name": "StableShop"})
 	var spot: Vector3 = xf * Vector3(-0.6, 0, 0.2)
 	return [spot, xf.basis.get_euler().y + PI * 0.5]
 
@@ -2032,6 +2074,15 @@ func tavern(b: Batch, parent: Node3D, origin: Transform3D, xf: Transform3D, town
 		var yy := (k + 1) * FL / steps
 		box(b, "wood", Vector3(1.1, 0.06, run / steps + 0.04), xf * T(-5.25, yy - 0.03, zz))
 		box(b, "wood_dark", Vector3(1.1, yy, 0.04), xf * T(-5.25, yy * 0.5, zz + run / steps * 0.5))
+	# degraus de verdade para os pés (StairZone): sobe da frente para o fundo
+	var tsz := StairZone.new()
+	tsz.name = "TavernStairs"
+	tsz.rise = FL / steps
+	tsz.run = run / steps
+	tsz.steps = steps
+	tsz.width = 1.1
+	tsz.transform = xf * T(-5.25, 0, well_z1, PI)
+	parent.add_child(tsz)
 	# rampa invisível de colisão (subida suave) e corrimão do lado aberto
 	var slope := atan2(FL, run)
 	var ramp_len := sqrt(run * run + FL * FL)
@@ -2703,6 +2754,9 @@ func _city(parent: Node3D, i: int) -> void:
 	occ.append([Vector2(18.0, 24.0), 7.5])
 	occ.append([Vector2(-24.0, 52.0), 7.0])
 	occ.append([Vector2(pr + 1.8, -4.0), 1.6])
+	# casas à venda (v0.7): um casarão de dois andares e uma casa da vila
+	_place_square(occ, half - 4.0, _props().radius("manor"), func(p: Vector2) -> void: _props().build(s, T(p.x, 0, p.y, atan2(-p.x, -p.y)), "manor", town, 0))
+	_place_square(occ, half - 4.0, _props().radius("house"), func(p: Vector2) -> void: _props().build(s, T(p.x, 0, p.y, atan2(-p.x, -p.y)), "house", town, 1))
 	# casas: duas fileiras de cada lado das ruas, mais o miolo das quadras
 	for side in 4:
 		var dv := Vector2(0, -1).rotated(-side * PI * 0.5)

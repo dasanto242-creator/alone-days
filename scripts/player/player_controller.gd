@@ -62,6 +62,11 @@ const STEP_NOISE := {"crouch": 1.5, "walk": 4.0, "jog": 9.0, "sprint": 16.0}
 @onready var _animator: SurvivorAnimator = $Visual
 @onready var _interaction_area: Area3D = $Visual/InteractionArea
 @onready var parkour: Parkour = $Parkour
+## v0.7: o que está à frente (paredes, árvores...) e a escada sob os pés.
+var obstacles: ObstacleSense
+var stair: StairZone
+var _stair_t := 0.0
+var _stair_last := 0
 
 var _approach_from := Vector3.ZERO
 const MOUNT_MASK := 32
@@ -99,6 +104,7 @@ var _deep_warn_ms := -10000
 
 
 func _ready() -> void:
+	obstacles = ObstacleSense.new(self)
 	add_to_group("player")
 	camera_height = stand_camera_height
 	if inventory.stacks.is_empty():
@@ -240,6 +246,31 @@ func _physics_process_impl(delta: float) -> void:
 			if Time.get_ticks_msec() - _deep_warn_ms > 4000:
 				_deep_warn_ms = Time.get_ticks_msec()
 				Events.notify.emit("Água funda demais")
+	# escada: passos no ritmo dos degraus (mais devagar), animação de subir/descer e pés nos degraus
+	_stair_t -= delta
+	if _stair_t <= 0.0:
+		_stair_t = 0.1
+		stair = StairZone.at(global_position)
+	var stair_dir := 0
+	if stair and not fighting and is_on_floor():
+		var along := direction.dot(stair.up_dir()) if direction.length_squared() > 0.0 else 0.0
+		if absf(along) > 0.25:
+			stair_dir = 1 if along > 0.0 else -1
+			_stair_last = stair_dir
+		elif direction.length_squared() < 0.01:
+			stair_dir = _stair_last if _stair_last != 0 else 1
+		var cap := 0.38 if strength < 0.55 else (1.0 if is_sprinting else 0.8)
+		target_velocity = target_velocity.limit_length(cap)
+		_animator.set_stairs(stair, stair_dir, strength < 0.55)
+	else:
+		_stair_last = 0
+		_animator.set_stairs(null, 0, false)
+	# obstáculos à frente: desvia, freia ou reage (parede, árvore, coluna, mureta)
+	if not fighting and stair == null and _pending_pickup == null and held == null and _water_depth < 0.6:
+		target_velocity = obstacles.adjust(direction, target_velocity, delta)
+	elif obstacles:
+		obstacles.kind = ObstacleSense.Kind.CLEAR
+	_animator.squeeze = obstacles.squeeze if obstacles else 0.0
 	var horizontal := Vector3(velocity.x, 0.0, velocity.z)
 	var rate := acceleration if target_velocity.length_squared() > 0.0 else deceleration
 	if fighting:
@@ -745,7 +776,8 @@ func is_dead() -> bool:
 func armor_value() -> float:
 	var body := inventory.equipped(ItemData.Slot.BODY)
 	var d := body.data() if body else null
-	return clampf(d.armor if d else 0.0, 0.0, 0.8)
+	var horse_armor := horse.care.armor() if horse and horse.care else 0.0   # barda do cavalo
+	return clampf((d.armor if d else 0.0) + horse_armor, 0.0, 0.8)
 
 
 ## Dano direto (golpe que passou, queda, fogo). Flash vermelho, vibração e um tranco na câmera.

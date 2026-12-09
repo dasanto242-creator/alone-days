@@ -8,18 +8,18 @@
 radius = 0.3
 height = 1.8
 
-[node name="Bandit" type="CharacterBody3D" unique_id=728609521]
+[node name="Bandit" type="CharacterBody3D" unique_id=717153036]
 collision_layer = 16
 collision_mask = 51
 floor_max_angle = 0.80285144
 floor_snap_length = 0.3
 script = ExtResource("1_ctuh0")
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=1581267804]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=349878511]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
 shape = SubResource("CapsuleShape3D_kfbyp")
 
-[node name="Visual" type="Node3D" parent="." unique_id=980209095]
+[node name="Visual" type="Node3D" parent="." unique_id=678853651]
 script = ExtResource("2_aiq0i")
 
 [node name="Model" parent="Visual" unique_id=701222295 instance=ExtResource("3_kgi8k")]

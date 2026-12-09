@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/horse_brush.svg" id="1_h2fas"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_k3rpe"]
+
+[resource]
+script = ExtResource("2_k3rpe")
+id = &"horse_brush"
+display_name = "Escova de cavalo"
+description = "Cerdas duras de crina. Escovar com ela limpa muito mais e o cavalo adora."
+icon = ExtResource("1_h2fas")
+weight = 0.2
+price = 8
+world_size = Vector3(0.16, 0.06, 0.08)
+world_color = Color(0.5, 0.32, 0.18, 1)

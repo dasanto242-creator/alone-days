@@ -36,6 +36,9 @@ func _inn() -> InnService:
 
 
 func can_use(actor: Node) -> bool:
+	var prop := get_parent() as Property
+	if prop:
+		return prop.owned
 	if room < 0:
 		return owner_name.is_empty()   # cama de morador: não é sua
 	var inn := _inn()
@@ -45,6 +48,8 @@ func can_use(actor: Node) -> bool:
 func get_interaction_prompt() -> String:
 	if occupant != null:
 		return "Ocupada"
+	if get_parent() is Property and not can_use(null):
+		return "Cama (casa à venda)"
 	if room >= 0 and not can_use(null):
 		return "Cama (quarto não alugado)"
 	if room < 0 and not owner_name.is_empty():
@@ -60,7 +65,10 @@ func interact(actor: Node) -> void:
 	if occupant != null:
 		return
 	if not can_use(actor):
-		Events.notify.emit("Alugue o quarto com o dono da hospedaria" if room >= 0 else "Essa cama não é sua")
+		if get_parent() is Property:
+			Events.notify.emit("Essa cama só é sua depois de comprar a casa")
+		else:
+			Events.notify.emit("Alugue o quarto com o dono da hospedaria" if room >= 0 else "Essa cama não é sua")
 		return
 	if actor.has_method("lie_in_bed"):
 		actor.lie_in_bed(self)

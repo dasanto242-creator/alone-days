@@ -13,7 +13,10 @@ extends Node3D
 ## frente/trás ao acelerar e frear (como uma pessoa de verdade compensando o peso).
 
 ## Velocidade no chão (m/s) de cada ciclo: distância do pé no apoio / tempo de apoio.
-const NOMINAL_SPEED := {&"walk": 1.3, &"run": 3.57, &"sprint": 5.78, &"crouch_walk": 0.88}
+const NOMINAL_SPEED := {&"walk": 1.3, &"run": 3.57, &"sprint": 5.78, &"crouch_walk": 0.88,
+	&"stairs_up": 0.49, &"stairs_down": 0.5, &"stairs_up_slow": 0.27, &"stairs_down_slow": 0.25}
+## Inclinação (espelho/piso) que as animações de escada já trazem (move_anims.RISE / RUN).
+const STAIR_ANIM_SLOPE := 0.18 / 0.28
 ## Velocidade nominal por direção (frente, trás, lado) dos ciclos direcionais.
 const DIRECTIONAL_SPEED := {&"walk": Vector3(1.3, 1.03, 1.01), &"run": Vector3(3.57, 2.14, 2.5),
 	&"crouch_walk": Vector3(0.88, 0.68, 0.67), &"walk_aim": Vector3(1.03, 0.86, 0.84)}
@@ -27,14 +30,16 @@ const BLEND_SPACES := {
 		&"walk_aim_right": Vector2(1, 0)},
 }
 const LOCO: Array[StringName] = [&"idle", &"walk", &"walk_aim", &"run", &"sprint", &"crouch_idle", &"crouch_walk",
-	&"jump", &"jump_run", &"fall", &"death"]
+	&"jump", &"jump_run", &"fall", &"death", &"stairs_up", &"stairs_down", &"stairs_up_slow", &"stairs_down_slow",
+	&"stairs_idle"]
 const LOOPING: Array[StringName] = [&"idle", &"walk", &"run", &"sprint", &"crouch_idle", &"crouch_walk",
 	&"hold_melee", &"hold_pistol", &"hold_item", &"walk_back", &"walk_left", &"walk_right", &"run_back", &"run_left",
 	&"run_right", &"crouch_walk_back", &"crouch_walk_left", &"crouch_walk_right", &"walk_aim", &"walk_aim_back",
 	&"walk_aim_left", &"walk_aim_right", &"fall", &"aim_pistol", &"drive", &"drive_left", &"drive_right",
 	&"ride", &"ride_left", &"ride_right", &"hold_sword", &"block", &"horse_ride", &"horse_trot", &"horse_canter",
 	&"horse_gallop", &"horse_ride_left", &"horse_ride_right", &"hold_bow", &"aim_bow", &"carry_sword",
-	&"hold_tray", &"carry_crate", &"shield_head"]
+	&"hold_tray", &"carry_crate", &"shield_head", &"stairs_up", &"stairs_down", &"stairs_up_slow", &"stairs_down_slow",
+	&"stairs_idle"]
 ## Poses de corpo inteiro que ficam em laço (sentado, deitado, ofícios): camada "pose".
 const POSES: Array[StringName] = [&"sit_idle", &"sit_rest", &"sit_talk", &"sit_cards", &"sit_sleep", &"lie_idle",
 	&"wipe_table", &"sweep", &"stir_pot", &"warm_hands", &"sad_idle", &"play_lute", &"hang_laundry",
@@ -58,7 +63,8 @@ const USES: Array[StringName] = [&"drink", &"eat", &"pickup", &"vault", &"climb"
 	&"build_fire", &"mount_dragon", &"dismount_dragon", &"horse_mount", &"horse_dismount", &"drink_river",
 	&"sit_down", &"stand_up", &"sit_drink", &"sit_eat", &"sit_wipe_mouth", &"lie_down", &"get_up", &"waiter_order",
 	&"place_on_table", &"pour_drink", &"rub_hands", &"wipe_face", &"shake_off", &"catch_breath", &"laugh", &"startle",
-	&"kneel_inspect", &"pull_lever", &"examine_object", &"trunk_open", &"skewer_meat", &"fish_cast", &"fish_catch", &"map_open"]
+	&"kneel_inspect", &"pull_lever", &"examine_object", &"trunk_open", &"skewer_meat", &"fish_cast", &"fish_catch", &"map_open",
+	&"wall_touch", &"wall_bump", &"wall_bump_hard", &"pet_horse", &"feed_horse", &"push_door", &"trunk_close"]
 const UPPER_BONES := ["spine02", "spine01", "neck", "head", "jaw", "clavicle", "shoulder", "upperarm",
 	"lowerarm", "wrist", "finger"]
 const ACTION_BONES := ["spine04", "spine03"]
@@ -113,6 +119,11 @@ var _lean_roll := 0.0
 var _lean_pitch := 0.0
 var _last_yaw := 0.0
 var _last_speed := 0.0
+## Escada (v0.7): 1 subindo, -1 descendo, 0 fora; devagar = passos curtos e cuidadosos.
+var stairs := 0
+var stairs_slow := false
+## Obstáculo bem perto de um lado (ObstacleSense.squeeze): tomba o ombro para longe dele.
+var squeeze := 0.0
 
 
 func _ready() -> void:
@@ -289,6 +300,13 @@ func update_pose(ground_speed: float, _max_speed: float, grounded: bool, crouchi
 		target = &"fall"     # saiu de uma beirada sem pular
 	elif crouching:
 		target = &"crouch_walk" if ground_speed > 0.2 else &"crouch_idle"
+	elif stairs != 0 and _anim.has_animation(&"stairs_up"):
+		if ground_speed < 0.15:
+			target = &"stairs_idle" if stairs > 0 else &"idle"
+		elif stairs > 0:
+			target = &"stairs_up_slow" if stairs_slow else &"stairs_up"
+		else:
+			target = &"stairs_down_slow" if stairs_slow else &"stairs_down"
 	elif turning_in_place:
 		target = &"walk"
 		ground_speed = clampf(_turn_rate * 0.35, 0.7, 1.1)
@@ -320,6 +338,8 @@ func update_pose(ground_speed: float, _max_speed: float, grounded: bool, crouchi
 	_tree.set("parameters/loco_speed/scale", scale)
 	if _feet:
 		var seated := float(_tree.get("parameters/seat/blend_amount")) > 0.01
+		_feet.anim_slope = STAIR_ANIM_SLOPE * signf(float(stairs)) if target in [&"stairs_up", &"stairs_up_slow", &"stairs_idle",
+			&"stairs_down", &"stairs_down_slow"] else 0.0
 		var busy := bool(_tree.get("parameters/use/active")) or bool(_tree.get("parameters/combat/active"))
 		var ok := grounded and _airborne_time < 0.1 and _jump_anim == &"" and not seated and not busy \
 			and _pose_amount < 0.01 and _detail_level == 0
@@ -340,6 +360,14 @@ func update_pose(ground_speed: float, _max_speed: float, grounded: bool, crouchi
 var _jump_wait := 0.0
 var _turn_last_yaw := 0.0
 var _turn_rate := 0.0
+
+
+## Escada sob o personagem (v0.7): sentido (1 sobe, -1 desce, 0 fora) e se vai devagar.
+func set_stairs(zone: StairZone, dir: int, slow: bool) -> void:
+	stairs = dir if zone else 0
+	stairs_slow = slow
+	if _feet:
+		_feet.stair = zone
 
 
 ## Começa a animação de pulo (parado: com preparação; correndo: impulso numa perna só).
@@ -371,7 +399,7 @@ func _update_lean(speed: float, delta: float) -> void:
 	_last_yaw = yaw
 	var accel := (speed - _last_speed) / delta
 	_last_speed = speed
-	var target_roll := clampf(yaw_rate * speed * 0.035, -0.22, 0.22)
+	var target_roll := clampf(yaw_rate * speed * 0.035, -0.22, 0.22) + squeeze * 0.09
 	var target_pitch := clampf(-accel * 0.018, -0.12, 0.12)
 	# ladeira: tomba o tronco para frente subindo e para trás descendo (só andando)
 	if _feet:

@@ -90,6 +90,12 @@ func interact(actor: Node) -> void:
 				horse.set("stamina", 100.0)
 			if "health" in horse:
 				horse.set("health", horse.get("max_health") if "max_health" in horse else 100.0)
+			var hc: HorseCare = horse.get("care")
+			if hc:
+				hc.hunger = 100.0
+				hc.clean = 100.0
+				hc.bond = minf(hc.bond + 2.0, 100.0)
+				horse.set("stamina", hc.stamina_max())
 			Events.notify.emit("O cavalariço escovou e alimentou seu cavalo (vida e fôlego cheios)")
 
 

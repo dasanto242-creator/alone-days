@@ -1,12 +1,14 @@
 [gd_resource type="Resource" script_class="ItemData" format=3]
 
 [ext_resource type="Script" path="res://scripts/items/item_data.gd" id="1_02feo"]
+[ext_resource type="Texture2D" path="res://assets/icons/items/father_letter.svg" id="1_dhvo8"]
 
 [resource]
 script = ExtResource("1_02feo")
 id = &"father_letter"
 display_name = "Carta do seu pai"
 description = "A carta que estava no baú do alçapão, com a letra apertada do seu pai."
+icon = ExtResource("1_dhvo8")
 weight = 0.01
 price = 1
 use_verb = "Ler"

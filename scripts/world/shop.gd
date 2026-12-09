@@ -10,6 +10,7 @@ const KINDS := {
 	"tavern": "Taverna",
 	"general": "Mercador ambulante",
 	"hunter": "Casa de caça",
+	"stable": "Cocheira: arreios e ração",
 }
 const STOCKS := {
 	"food": [["bread", 1], ["can_beans", 1], ["cereal_bar", 1], ["soda_can", 1], ["cheese", 1], ["meat_pie", 1],
@@ -24,6 +25,8 @@ const STOCKS := {
 		["fishing_rod", 1], ["bait", 10]],
 	"hunter": [["hunting_map", 1], ["fishing_rod", 1], ["bait", 10], ["arrow_broad", 10], ["arrow_bodkin", 10],
 		["snare", 1], ["camp_kit", 1], ["bow", 1], ["horn_bow", 1], ["fur_cloak", 1]],
+	"stable": [["carrot", 3], ["oats", 1], ["soda_can", 2], ["horse_brush", 1], ["saddle_leather", 1], ["saddle_travel", 1],
+		["blanket_red", 1], ["blanket_blue", 1], ["blanket_green", 1], ["barding_leather", 1], ["barding_iron", 1]],
 }
 ## O que a casa de caça compra caro (85% do valor; lendários pelo valor cheio).
 const HUNT_GOODS := [&"venison", &"boar_meat", &"deer_hide", &"wolf_pelt", &"boar_hide", &"antlers", &"tusks", &"fangs",
@@ -31,7 +34,7 @@ const HUNT_GOODS := [&"venison", &"boar_meat", &"deer_hide", &"wolf_pelt", &"boa
 	&"roast_boar", &"roast_fish"]
 const LEGEND_GOODS := [&"white_stag_pelt", &"iron_tusk", &"elder_pelt", &"king_catfish"]
 ## Itens caros só nas lojas da cidade.
-const CITY_ONLY := [&"chainmail", &"steel_sword", &"war_bow", &"iron_shield"]
+const CITY_ONLY := [&"chainmail", &"steel_sword", &"war_bow", &"iron_shield", &"barding_iron"]
 
 @export var kind := "food"
 @export var town := ""

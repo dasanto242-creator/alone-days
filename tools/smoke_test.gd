@@ -195,7 +195,12 @@ func _run() -> void:
 	TouchInput.add_look(Vector2(-yaw_now, 0))
 	await _frames(5)
 	Input.action_press("move_forward")
+	# na escada o passo fica no ritmo dos degraus (mais lento que andar no plano)
 	await _frames(240)
+	var t_st := 0
+	while _player.global_position.y < 1.3 and t_st < 180:
+		await _frames(10)
+		t_st += 10
 	Input.action_release("move_forward")
 	print("    posição final: ", _player.global_position)
 	_check("Sobe a escada até a plataforma (y %.2f)" % _player.global_position.y, _player.global_position.y > 1.3)
@@ -444,6 +449,7 @@ func _run_stage2() -> void:
 	await _run_save()
 	await _run_combat_plus()
 	await _run_story()
+	await _run_v07()
 
 	# --- Morte
 	stats.apply_damage(500.0)
@@ -902,8 +908,10 @@ func _run_hunting() -> void:
 		await get_tree().create_timer(1.0).timeout
 		_check("Cervo pisou no laço e ficou preso", (catch[0] as Animal).state == Animal.S.TRAPPED)
 	# esfolar javali por etapas: abrir o couro, arrancar, cortar a carne, recolher
-	var boar := sounder[0] as Animal
-	if is_instance_valid(boar):
+	var boar: Animal = null
+	if is_instance_valid(sounder[0]):
+		boar = sounder[0] as Animal
+	if boar:
 		boar.apply_damage(999.0, _player, boar.global_position)
 		# o resto da vara vai embora (a mãe investindo também interromperia o trabalho)
 		for a in get_tree().get_nodes_in_group("animals"):
@@ -3733,3 +3741,370 @@ func _run_story() -> void:
 		c2.done and Story.intro_done and (_hud as CanvasLayer).visible and _player.visible
 		and _player.process_mode != Node.PROCESS_MODE_DISABLED and mare.has_tack()
 		and _player.global_position.distance_to(mare.global_position) < 4.0)
+
+
+# ----------------------------------------------------------------- v0.7
+func _face(dir: Vector3) -> void:
+	var yaw := atan2(-dir.x, -dir.z)
+	_player.set_facing_yaw(yaw)
+	_rig.set("_yaw_deg", rad_to_deg(yaw))
+	_rig.snap_to_target()
+
+
+## v0.7: escadas, paredes e obstáculos, cuidado com o cavalo e casas à venda.
+func _run_v07() -> void:
+	print("\n-- v0.7: escada, obstáculos, cavalo, casas --")
+	var world := _player.get_parent()
+	var anim := _player.animator()
+	var ap := anim.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	var need := [&"stairs_up", &"stairs_down", &"stairs_up_slow", &"stairs_down_slow", &"stairs_idle", &"wall_touch",
+		&"wall_bump", &"wall_bump_hard", &"pet_horse", &"feed_horse", &"push_door"]
+	var missing := need.filter(func(n: StringName) -> bool: return not ap.has_animation(n))
+	_check("Animações novas no personagem (faltando: %s)" % str(missing), missing.is_empty())
+	_player.stats.health = 100.0
+	_player.stats.stamina = 100.0
+	# ---- escada da plataforma (6 degraus de 25 cm)
+	var plat := world.get_node("StairsPlatform") as Node3D
+	var sz := plat.get_node("StairZone") as StairZone
+	_check("Escada da plataforma marcada (StairZone)", sz != null and sz.steps == 6)
+	_teleport(sz.global_position + Vector3(0, 0.05, 1.2), 0.0)
+	_face(sz.up_dir())
+	await _frames(6)
+	var feet := anim.get("_feet") as Node
+	var saw_up := false
+	var saw_zone := false
+	var foot_ok := false
+	Input.action_press("move_forward", 1.0)
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 7000 and _player.global_position.y < 1.4:
+		await _frames(3)
+		if _player.stair != null:
+			saw_zone = true
+		if anim.get("_current") in [&"stairs_up", &"stairs_up_slow"]:
+			saw_up = true
+		if feet and feet.get("stair") == sz:
+			foot_ok = true
+	await _frames(75)
+	Input.action_release("move_forward")
+	_check("Entrou na escada (zona detectada)", saw_zone)
+	_check("Subindo: animação de subir degraus (%s)" % anim.get("_current"), saw_up)
+	_check("Pés no degrau: FootPlanter usa a escada", foot_ok)
+	_check("Chegou no alto da plataforma (y %.2f)" % _player.global_position.y, _player.global_position.y > 1.3)
+	_check("Saiu da escada no alto: voltou a andar normal (zona %s, escada %d, z local %.2f)" % [_player.stair,
+		anim.get("stairs"), (sz.global_transform.affine_inverse() * _player.global_position).z],
+		_player.stair == null and anim.get("stairs") == 0)
+	await _frames(20)
+	# desce devagar (joystick leve = descer com cuidado)
+	_face(-sz.up_dir())
+	await _frames(4)
+	var saw_down := false
+	var saw_slow := false
+	var saw_pause := false
+	Input.action_press("move_forward", 0.4)
+	t0 = Time.get_ticks_msec()
+	var paused := false
+	while Time.get_ticks_msec() - t0 < 12000 and _player.global_position.y > 0.15:
+		await _frames(3)
+		var cur: StringName = anim.get("_current")
+		if cur in [&"stairs_down", &"stairs_down_slow"]:
+			saw_down = true
+		if cur == &"stairs_down_slow":
+			saw_slow = true
+		# para no meio da escada e continua
+		if not paused and _player.global_position.y < 0.9 and _player.stair != null:
+			paused = true
+			Input.action_release("move_forward")
+			await _frames(40)
+			saw_pause = _player.stair != null and anim.get("_current") in [&"idle", &"stairs_idle"] \
+				and absf(_player.global_position.y - 0.75) < 0.6
+			Input.action_press("move_forward", 0.4)
+	Input.action_release("move_forward")
+	_check("Descendo: animação de descer degraus", saw_down)
+	_check("Joystick leve: desce com cuidado (passos curtos)", saw_slow)
+	_check("Parou no meio da escada e ficou parado no degrau", saw_pause)
+	_check("Desceu até o chão (y %.2f)" % _player.global_position.y, _player.global_position.y < 0.3)
+	# ---- paredes: andando encosta a mão; correndo bate com as mãos
+	var wall := world.get_node("Props/ClimbWall") as Node3D
+	var wp := wall.global_position
+	_teleport(Vector3(wp.x, 0.05, wp.z + 4.5), 0.0)
+	_face(Vector3(0, 0, -1))
+	await _frames(10)
+	var r0: int = _player.obstacles.reactions
+	Input.action_press("move_forward", 0.5)
+	await get_tree().create_timer(4.0).timeout
+	var v := Vector2(_player.velocity.x, _player.velocity.z).length()
+	var walk_anim: StringName = anim.get("_current")
+	Input.action_release("move_forward")
+	_check("Andando contra a parede: encosta a mão (%s)" % _player.obstacles.last_reaction,
+		_player.obstacles.reactions > r0 and _player.obstacles.last_reaction == &"wall_touch")
+	_check("Fica parado na parede sem andar no lugar (vel %.2f, %s)" % [v, walk_anim], v < 0.15 and walk_anim == &"idle")
+	_check("Não atravessa a parede (z %.2f)" % _player.global_position.z, _player.global_position.z > wp.z + 1.4)
+	await _frames(30)
+	# parede alta (não dá para escalar): correndo, bate
+	var tall := StaticBody3D.new()
+	tall.name = "TestTallWall"
+	var tcs := CollisionShape3D.new()
+	var tbs := BoxShape3D.new()
+	tbs.size = Vector3(6.0, 4.5, 0.5)
+	tcs.shape = tbs
+	tall.add_child(tcs)
+	world.add_child(tall)
+	tall.global_position = Vector3(-8.0, 2.25, -40.0)
+	wp = Vector3(-8.0, 0.0, -40.25)
+	_teleport(Vector3(wp.x, 0.05, wp.z + 12.0), 0.0)
+	_face(Vector3(0, 0, -1))
+	await _frames(10)
+	r0 = _player.obstacles.reactions
+	await _tap_action("sprint")
+	Input.action_press("move_forward", 1.0)
+	t0 = Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 5000 and _player.obstacles.reactions == r0:
+		await _frames(2)
+	Input.action_release("move_forward")
+	_check("Correndo contra a parede: impacto com as mãos (%s)" % _player.obstacles.last_reaction,
+		_player.obstacles.last_reaction in [&"wall_bump", &"wall_bump_hard"])
+	_check("Impacto empurra para trás e não atravessa (z %.2f)" % _player.global_position.z, _player.global_position.z > wp.z + 0.75)
+	await get_tree().create_timer(1.5).timeout
+	if _player.is_sprinting:
+		await _tap_action("sprint")
+	tall.queue_free()
+	# ---- poste no caminho: contorna sem parar
+	var pole := StaticBody3D.new()
+	pole.name = "TestPole"
+	var pcs := CollisionShape3D.new()
+	var cyl := CylinderShape3D.new()
+	cyl.radius = 0.14
+	cyl.height = 2.4
+	pcs.shape = cyl
+	pole.add_child(pcs)
+	world.add_child(pole)
+	pole.global_position = Vector3(-8.08, 1.2, 15.0)
+	_teleport(Vector3(-8.0, 0.05, 20.0), 0.0)
+	_face(Vector3(0, 0, -1))
+	await _frames(10)
+	r0 = _player.obstacles.reactions
+	var saw_narrow := false
+	var kinds_seen := {}
+	Input.action_press("move_forward", 1.0)
+	t0 = Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 6000 and _player.global_position.z > 11.0:
+		await _frames(2)
+		kinds_seen[_player.obstacles.kind] = true
+		if _player.obstacles.kind == ObstacleSense.Kind.NARROW:
+			saw_narrow = true
+	Input.action_release("move_forward")
+	_check("Poste no caminho: desvia (estreito) e passa (%s, tipos %s)" % [_player.global_position, kinds_seen.keys()],
+		saw_narrow and _player.global_position.z < 11.5)
+	_check("Sem bater nem parar no poste", _player.obstacles.reactions == r0)
+	pole.queue_free()
+	await _frames(20)
+	# ---- cuidado com o cavalo
+	var h := world.get_node("Horse0") as Horse
+	var was_owned := h.owned
+	h.owned = true
+	h.tethered = true
+	_check("Cavalo tem cuidados (vínculo, fome, limpeza)", h.care != null)
+	h.global_position = Vector3(-20.0, 0.05, 20.0)
+	h.reset_physics_interpolation()
+	_teleport(Vector3(-21.5, 0.05, 20.5), 0.0)
+	await get_tree().create_timer(0.6).timeout
+	var hs := _hud.find_child("HorseStatus", true, false) as Control
+	_check("Painel do cavalo aparece perto dele (%s)" % h.care.status_text().replace("\n", " · "), hs != null and hs.visible)
+	var mnt: Node = null
+	for c in h.find_children("*", "", true, false):
+		if c.has_method("get_alt_prompt"):
+			mnt = c
+	_check("'Cuidar' do cavalo (botão alternativo)", mnt != null and str(mnt.call("get_alt_prompt")) == "Cuidar")
+	h.care.bond = 30.0
+	h.care.hunger = 30.0
+	h.care.clean = 20.0
+	h.care.set("_pet_cd", 0.0)
+	HorseCareMenu.open(_player, h)
+	await _frames(2)
+	_check("Menu de cuidados abriu", ChoicePanel.is_showing())
+	var b0 := h.care.bond
+	ChoicePanel.pick("Afagar")
+	await get_tree().create_timer(3.0).timeout
+	_check("Afagar: vai até o pescoço, faz carinho, vínculo sobe (%.0f → %.0f)" % [b0, h.care.bond], h.care.bond > b0)
+	_player.inventory.add_item(&"carrot", 3)
+	var hu := h.care.hunger
+	while _player.is_busy():
+		await _frames(5)
+	HorseCareMenu.open(_player, h)
+	await _frames(2)
+	ChoicePanel.pick("Dar")
+	await get_tree().create_timer(3.0).timeout
+	_check("Alimentar com cenoura: fome %.0f → %.0f, cenoura gasta" % [hu, h.care.hunger],
+		h.care.hunger > hu and _player.inventory.count_of(&"carrot") == 2)
+	_player.inventory.add_item(&"horse_brush", 1)
+	var cl := h.care.clean
+	while _player.is_busy():
+		await _frames(5)
+	HorseCareMenu.open(_player, h)
+	await _frames(2)
+	ChoicePanel.pick("Escovar")
+	await get_tree().create_timer(4.0).timeout
+	_check("Escovar: limpeza %.0f → %.0f" % [cl, h.care.clean], h.care.clean > cl + 20.0)
+	ChoicePanel.close()
+	var sm := h.care.speed_mult()
+	var smax := h.care.stamina_max()
+	h.care.equip(&"saddle_leather")
+	h.care.equip(&"barding_leather")
+	_check("Sela de couro e barda: velocidade %.2f→%.2f, armadura %.0f" % [sm, h.care.speed_mult(), h.care.armor()],
+		h.care.armor() > 0.0 and h.care.gear.saddle == &"saddle_leather")
+	_check("Barda aparece no cavalo", h.care.get("_gear_nodes").size() > 0)
+	h.care.bond = 80.0
+	_check("Vínculo alto: '%s' e mais fôlego (%.0f → %.0f)" % [h.care.tier_name(), smax, h.care.stamina_max()],
+		h.care.tier() >= 2 and h.care.stamina_max() >= smax)
+	var st := h.care.save_state()
+	h.care.bond = 5.0
+	h.care.load_state(st)
+	_check("Cuidados salvos e carregados (vínculo %.0f, %s)" % [h.care.bond, h.care.gear.barding],
+		absf(h.care.bond - 80.0) < 0.1 and h.care.gear.barding == &"barding_leather")
+	# reação ao perigo: lobo perto → alerta/foge
+	var wolf: Node3D = null
+	for a in get_tree().get_nodes_in_group("animals"):
+		if String(a.get("species")) == "wolf":
+			wolf = a
+			break
+	if wolf:
+		var wpos := wolf.global_position
+		wolf.global_position = h.global_position + Vector3(6, 0, 0)
+		h.tethered = false
+		h.care.set("_scan", 0.0)
+		await get_tree().create_timer(1.5).timeout
+		_check("Lobo perto: o cavalo fica alerta ou foge (alerta %.2f, fuga %.1f)" % [h.care.alert, h.care.flee_t],
+			h.care.alert > 0.2 or h.care.flee_t > 0.0)
+		wolf.global_position = wpos
+	h.care.unequip("barding")
+	h.care.unequip("saddle")
+	h.owned = was_owned
+	h.tethered = false
+	# ---- casas à venda
+	var props := get_tree().get_nodes_in_group("properties")
+	var kinds := {}
+	for p: Property in props:
+		kinds[p.kind] = int(kinds.get(p.kind, 0)) + 1
+	_check("Casas à venda no mundo (%s)" % str(kinds), kinds.has("manor") and kinds.has("house") and kinds.has("cottage"))
+	var manor: Property = null
+	for p: Property in props:
+		if p.kind == "manor":
+			manor = p
+	var door := manor.get_node("Door") as Door
+	_check("Porta trancada antes de comprar", door.is_locked_for(_player) and not manor.bed().can_use(_player))
+	_check("Baú da casa não abre antes de comprar", (manor.get_node("Chest") as PropertyStorage).get_interaction_prompt().contains("à venda"))
+	var coins := _player.inventory.count_of(&"coin")
+	_player.inventory.consume(&"coin", coins)
+	_teleport(manor.global_transform * Vector3(1.4, 0.05, 3.8 + 2.6), 0.0)
+	await _frames(4)
+	manor.get_node("Sign").call("interact", _player)
+	await _frames(2)
+	_check("Placa: comprar sem moedas não deixa", ChoicePanel.is_showing() and not ChoicePanel.pick("Comprar por") and not manor.owned)
+	ChoicePanel.close()
+	_player.inventory.add_item(&"coin", manor.price + 600)
+	manor.get_node("Sign").call("interact", _player)
+	await _frames(2)
+	ChoicePanel.pick("Comprar por")
+	await _frames(2)
+	_check("Comprou o casarão (%d moedas, sobrou %d)" % [manor.price, _player.inventory.count_of(&"coin")],
+		manor.owned and _player.inventory.count_of(&"coin") == 600)
+	_check("Porta abre, cama é sua, placa some, 'Sua casa' no mapa", not door.is_locked_for(_player)
+		and manor.bed().can_use(_player) and not (manor.get_node("Sign") as Node3D).visible and manor.is_in_group("map_labels"))
+	# entra pela porta (empurra a porta com a mão)
+	_teleport(manor.global_transform * Vector3(0, 0.05, 3.8 + 1.0), 0.0)
+	_face(manor.global_basis * Vector3(0, 0, -1))
+	await _frames(4)
+	door.interact(_player)
+	await _frames(3)
+	_check("Abriu a porta empurrando (%s)" % anim.call("current_use"), door.is_open)
+	await get_tree().create_timer(0.8).timeout
+	# armazenamento
+	var rack := manor.get_node("Rack") as PropertyStorage
+	var pantry := manor.get_node("Pantry") as PropertyStorage
+	var chest := manor.get_node("Chest") as PropertyStorage
+	_check("Armeiro só aceita armas/armaduras; despensa só comida", rack.inventory.room_for(&"bread") == 0
+		and rack.inventory.room_for(&"sword") > 0 and pantry.inventory.room_for(&"bread") > 0 and pantry.inventory.room_for(&"sword") == 0)
+	var opened := []
+	var on_open := func(inv: Inventory, _t: String) -> void: opened.append(inv)
+	Events.container_requested.connect(on_open)
+	_teleport(rack.global_position + rack.global_basis.z * 1.0 + Vector3(0, -0.9, 0), 0.0)
+	rack.interact(_player)
+	await get_tree().create_timer(1.6).timeout
+	Events.container_requested.disconnect(on_open)
+	_check("Abrir o armeiro abre a tela de guardar", opened.size() == 1 and opened[0] == rack.inventory)
+	var cs := get_tree().root.find_child("ContainerScreen", true, false)
+	if cs and cs.has_method("close"):
+		cs.call("close")
+	_player.inventory.add_item(&"sword", 1)
+	_player.inventory.add_item(&"bread", 2)
+	var moved := rack.inventory.add_item(&"sword", 1)
+	_player.inventory.consume(&"sword", moved)
+	pantry.inventory.add_item(&"bread", 2)
+	_player.inventory.consume(&"bread", 2)
+	chest.inventory.add_item(&"can_beans", 3)
+	_check("Guardou espada no armeiro, pão na despensa, feijão no baú", rack.inventory.count_of(&"sword") == 1
+		and pantry.inventory.count_of(&"bread") == 2 and chest.inventory.count_of(&"can_beans") == 3)
+	# reforma e enfeites pelo livro da casa
+	var cap0 := chest.inventory.capacity()
+	PropertyLedger.open_menu(manor, _player)
+	await _frames(2)
+	ChoicePanel.pick("Reformar")
+	await _frames(2)
+	_check("Reforma: nível 2, mais espaço (%.0f → %.0f kg), cama melhor" % [cap0, chest.inventory.capacity()],
+		manor.level == 2 and chest.inventory.capacity() > cap0 and manor.bed().tier == 1
+		and (manor.get_node("BedV1") as Node3D).visible and not (manor.get_node("BedV0") as Node3D).visible)
+	ChoicePanel.close()
+	manor.buy_decor(_player, "rug")
+	manor.buy_decor(_player, "banner")
+	_check("Enfeites comprados aparecem (tapete, estandarte)", (manor.get_node("Decor/rug") as Node3D).visible
+		and (manor.get_node("Decor/banner") as Node3D).visible and not (manor.get_node("Decor/shield") as Node3D).visible)
+	manor.toggle_decor("banner")
+	_check("Guardar um enfeite esconde ele", not (manor.get_node("Decor/banner") as Node3D).visible)
+	_player.inventory.add_item(&"coin", manor.upgrade_cost())
+	manor.upgrade(_player)
+	_check("Nível 3: cama de dossel e cocheira com cocho", manor.level == 3 and manor.bed().tier == 2
+		and (manor.get_node("Lvl3") as Node3D).visible and (manor.get_node("Lvl3/Hitch") as CollisionObject3D).collision_layer != 0)
+	# salvar/carregar
+	var pst := manor.save_state()
+	manor.owned = false
+	manor.level = 1
+	manor.decor = {}
+	chest.inventory.load_dict({})
+	manor.apply()
+	manor.load_state(pst)
+	_check("Casa salva e carregada (dona, nível %d, baú com %d feijões, tapete)" % [manor.level, chest.inventory.count_of(&"can_beans")],
+		manor.owned and manor.level == 3 and chest.inventory.count_of(&"can_beans") == 3 and (manor.get_node("Decor/rug") as Node3D).visible)
+	# escada de verdade para o quarto de cima
+	var msz := manor.get_node("Stairs") as StairZone
+	_teleport(msz.global_transform * Vector3(0, 0.05, -0.5), 0.0)
+	_face(msz.up_dir())
+	await _frames(8)
+	var up_anim := false
+	Input.action_press("move_forward", 1.0)
+	t0 = Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 12000 and _player.global_position.y < msz.global_position.y + 2.9:
+		await _frames(3)
+		if anim.get("_current") in [&"stairs_up", &"stairs_up_slow"]:
+			up_anim = true
+	await _frames(20)
+	Input.action_release("move_forward")
+	_check("Subiu a escada do casarão até o quarto (y +%.2f, animação de degrau %s)" % [_player.global_position.y - msz.global_position.y, up_anim],
+		up_anim and _player.global_position.y - msz.global_position.y > 2.8)
+	# dorme na própria cama (do lado dela)
+	var banc := manor.bed().anchor_transform()
+	_teleport(banc.origin + banc.basis.z * -1.2 + Vector3.UP * 0.05, 0.0)
+	await _frames(4)
+	_player.lie_in_bed(manor.bed())
+	t0 = Time.get_ticks_msec()
+	while _player.get("_rest_stage") != "lying" and Time.get_ticks_msec() - t0 < 12000:
+		await _frames(5)
+	_check("Deitou na própria cama (%s)" % _player.get("_rest_stage"), _player.get("_rest_stage") == "lying")
+	_check("Pode escolher as horas de sono", ChoicePanel.is_showing() and ChoicePanel.pick("Dormir 1"))
+	t0 = Time.get_ticks_msec()
+	while _player.get("_rest_stage") != "" and Time.get_ticks_msec() - t0 < 20000:
+		await _frames(10)
+		if _player.get("_rest_stage") == "lying" and ChoicePanel.is_showing():
+			ChoicePanel.pick("Levantar")
+	_check("Acordou e levantou", _player.get("_rest_stage") == "")
+	_player.inventory.consume(&"coin", _player.inventory.count_of(&"coin"))
+	_player.inventory.add_item(&"coin", coins)

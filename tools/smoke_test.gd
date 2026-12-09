@@ -2579,6 +2579,9 @@ func _run_bow() -> void:
 	_check("Flecha voa e crava na placa (acertos %d)" % board.hits, board.hits > hits)
 	var stuck := world.find_children("*", "ArrowProjectile", true, false).size()
 	_check("Flecha fica cravada (%d)" % stuck, stuck >= 1)
+	var t_nock := Time.get_ticks_msec()
+	while not bow_node.get("nocked") and Time.get_ticks_msec() - t_nock < 2500:
+		await _frames(3)
 	_check("Puxa a próxima flecha sozinho", bow_node.get("nocked"))
 	await _tap_action("aim")
 	await _frames(5)

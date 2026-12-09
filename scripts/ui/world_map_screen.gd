@@ -104,6 +104,13 @@ func _draw_labels(r: Rect2, font: Font) -> void:
 			fs = 16
 			draw_rect(Rect2(at - Vector2(5, 2), Vector2(10, 8)), Color(0.95, 0.8, 0.45))
 			draw_colored_polygon(PackedVector2Array([at + Vector2(-7, -2), at + Vector2(0, -9), at + Vector2(7, -2)]), Color(0.6, 0.25, 0.15))
+		elif kind == "farm":
+			col = Color(0.8, 0.92, 0.6)
+			fs = 14
+			draw_rect(Rect2(at - Vector2(6, 5), Vector2(12, 10)), Color(0.42, 0.55, 0.22))
+			for k in 3:
+				draw_line(at + Vector2(-5, -3 + k * 3), at + Vector2(5, -3 + k * 3), Color(0.55, 0.38, 0.2), 1.5)
+			draw_rect(Rect2(at - Vector2(6, 5), Vector2(12, 10)), Color(0, 0, 0, 0.6), false, 1.0)
 		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		var pos := at + Vector2(-w * 0.5, -10.0)
 		for o: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:

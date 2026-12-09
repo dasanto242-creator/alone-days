@@ -1,14 +1,16 @@
 extends StaticBody3D
-## Placa "À venda" na frente da casa: comprar (com confirmação).
+## Placa "À venda" na frente da casa ou no portão do terreno: comprar (com confirmação).
+## O dono (Property ou LandPlot) tem prop_name, price, owned, title(), describe() e buy(actor).
 
 
-func _prop() -> Property:
-	return get_parent() as Property
+func _prop() -> Node:
+	var p := get_parent()
+	return p if p and p.has_method("buy") else null
 
 
 func get_interaction_prompt() -> String:
 	var p := _prop()
-	return "Comprar %s (%d moedas)" % [p.prop_name, p.price] if p else "Placa"
+	return "Comprar %s (%d moedas)" % [p.get("prop_name"), p.get("price")] if p else "Placa"
 
 
 func get_interaction_name() -> String:
@@ -17,15 +19,14 @@ func get_interaction_name() -> String:
 
 func interact(actor: Node) -> void:
 	var p := _prop()
-	if p == null or p.owned:
+	if p == null or p.get("owned"):
 		return
+	var price: int = p.get("price")
 	var inv: Inventory = actor.get("inventory")
 	var have := inv.count_of(&"coin") if inv else 0
-	var desc: String = {"cottage": "um cômodo, cama, lareira, baú, armeiro e despensa",
-		"house": "sala e quarto, mesa para dois, baú, armeiro e despensa",
-		"manor": "dois andares com escada, quarto em cima, mesa para quatro"}.get(p.kind, "")
-	ChoicePanel.show_choices("%s — %s\n%s\nVocê tem %d moedas" % [p.title(), "%d moedas" % p.price, desc, have], [
-		{"text": "Comprar por %d moedas" % p.price, "cb": p.buy.bind(actor), "disabled": have < p.price,
-			"hint": "" if have >= p.price else "faltam %d" % (p.price - have)},
+	var desc := String(p.call("describe")) if p.has_method("describe") else ""
+	ChoicePanel.show_choices("%s — %d moedas\n%s\nVocê tem %d moedas" % [p.call("title"), price, desc, have], [
+		{"text": "Comprar por %d moedas" % price, "cb": Callable(p, "buy").bind(actor), "disabled": have < price,
+			"hint": "" if have >= price else "faltam %d" % (price - have)},
 		{"text": "Agora não"},
 	], true)

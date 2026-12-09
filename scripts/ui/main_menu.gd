@@ -165,6 +165,16 @@ func _new_game() -> void:
 
 ## O que mudou em cada versão (a mais nova em cima).
 const NEWS := [
+	["0.8.0", [
+		"Terrenos à venda para fazenda: hortas perto de Pedra Funda e Recanto, sítios na Várzea do Riacho e no Moinho, e a grande Fazenda de Valdoria",
+		"Lavoura de verdade: compre sacos de sementes (trigo, cenoura, aveia), plante nos canteiros, veja crescer com as horas e colha",
+		"Livro da fazenda: construa celeiro, poço (cresce mais rápido), galinheiro com galinhas, curral com vacas, casa dos trabalhadores e pomar",
+		"Contrate gente: lavradores plantam e colhem sozinhos, o cuidador recolhe ovos, leite e maçãs, o guarda protege o celeiro dos ladrões",
+		"Cofre da fazenda: os salários saem dele toda manhã; sem pagamento ninguém trabalha, e três dias sem receber vão embora",
+		"Venda a produção do celeiro direto pelo livro (o dinheiro vai para o cofre)",
+		"Baú de testes no Sítio do Riacho, ao lado de onde você começa, com 30.000 moedas",
+		"Moedas não têm mais limite na mochila",
+	]],
 	["0.7.0", [
 		"Casas à venda: Casebre nos povoados, Casa da vila nas vilas e Casarão de dois andares na cidade (placa na frente)",
 		"A casa é sua de verdade: porta que só abre para você, sua cama (dormir escolhendo as horas), mesa e lareira",

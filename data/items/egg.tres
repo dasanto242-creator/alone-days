@@ -1,0 +1,20 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/egg.svg" id="1_udsm3"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_1r53r"]
+
+[resource]
+script = ExtResource("2_1r53r")
+id = &"egg"
+display_name = "Ovo"
+description = "Ovo fresco do galinheiro. Melhor cozido, mas cru também mata a fome."
+icon = ExtResource("1_udsm3")
+category = 0
+weight = 0.06
+max_stack = 12
+price = 2
+use_verb = "Comer"
+restore_food = 6.0
+world_shape = 1
+world_size = Vector3(0.05, 0.07, 0.05)
+world_color = Color(0.95, 0.9, 0.8, 1)

@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/seed_wheat.svg" id="1_l7elw"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_8cp5o"]
+
+[resource]
+script = ExtResource("2_8cp5o")
+id = &"seed_wheat"
+display_name = "Sementes de trigo"
+description = "Um saco planta um canteiro inteiro: 4 feixes de trigo em 30 horas."
+icon = ExtResource("1_l7elw")
+max_stack = 20
+price = 1
+world_shape = 2
+world_size = Vector3(0.12, 0.16, 0.08)
+world_color = Color(0.72, 0.6, 0.35, 1)

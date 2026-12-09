@@ -6,7 +6,7 @@ extends StaticBody3D
 @export var kind := "chest"
 var inventory := Inventory.new()
 
-const NAMES := {"chest": "Baú da casa", "rack": "Armeiro", "pantry": "Despensa"}
+const NAMES := {"chest": "Baú da casa", "rack": "Armeiro", "pantry": "Despensa", "barn": "Celeiro"}
 
 
 func _init() -> void:
@@ -23,13 +23,19 @@ func _ready() -> void:
 			inventory.only_label = "comida e bebida"
 
 
-func _prop() -> Property:
-	return get_parent() as Property
+## Dono (casa ou terreno): o que tiver "owned". O celeiro fica dentro do nó "Barn" do terreno.
+func _prop() -> Node:
+	var n := get_parent()
+	while n and n.get("owned") == null:
+		n = n.get_parent()
+		if n is Window:
+			return null
+	return n
 
 
 func get_interaction_prompt() -> String:
 	var p := _prop()
-	if p and not p.owned:
+	if p and not p.get("owned"):
 		return "%s (casa à venda)" % NAMES.get(kind, "Baú")
 	return "Guardar / pegar"
 
@@ -40,7 +46,7 @@ func get_interaction_name() -> String:
 
 func interact(actor: Node) -> void:
 	var p := _prop()
-	if p and not p.owned:
+	if p and not p.get("owned"):
 		Events.notify.emit("Não é seu: a casa está à venda")
 		return
 	if actor is PlayerController:

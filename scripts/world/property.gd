@@ -42,6 +42,12 @@ func title() -> String:
 	return "%s (%s)" % [prop_name, town] if town != "" else prop_name
 
 
+func describe() -> String:
+	return {"cottage": "um cômodo, cama, lareira, baú, armeiro e despensa",
+		"house": "sala e quarto, mesa para dois, baú, armeiro e despensa",
+		"manor": "dois andares com escada, quarto em cima, mesa para quatro"}.get(kind, "")
+
+
 func storages() -> Array:
 	var out: Array = []
 	for c in get_children():

@@ -53,6 +53,12 @@ const PLACES := [
 	# história: o sítio onde o herói nasceu (começo da campanha) e o ninho do dragão, bem longe
 	["Sítio do Riacho", "homestead", -180.0, 220.0, 34.0],
 	["Ninho do Dragão", "lair", 50.0, -775.0, 30.0],
+	# terrenos à venda para fazenda (v0.8): [.., raio do platô, tipo do terreno]
+	["Várzea do Riacho", "farmland", -104.7, 199.8, 19.0, "sitio"],
+	["Campos de Valdoria", "farmland", 287.7, 295.5, 24.0, "fazenda"],
+	["Terra do Moinho", "farmland", -453.7, -14.9, 19.0, "sitio"],
+	["Horta da Pedra Funda", "farmland", 156.0, -357.5, 14.0, "horta"],
+	["Horta do Recanto", "farmland", -232.8, 312.8, 14.0, "horta"],
 ]
 ## Biomas: [x, z, raio]
 const DESERT := Vector3(560.0, 770.0, 310.0)

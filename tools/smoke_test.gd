@@ -450,6 +450,7 @@ func _run_stage2() -> void:
 	await _run_combat_plus()
 	await _run_story()
 	await _run_v07()
+	await _run_v08()
 
 	# --- Morte
 	stats.apply_damage(500.0)
@@ -3932,6 +3933,7 @@ func _run_v07() -> void:
 	ChoicePanel.pick("Afagar")
 	await get_tree().create_timer(3.0).timeout
 	_check("Afagar: vai até o pescoço, faz carinho, vínculo sobe (%.0f → %.0f)" % [b0, h.care.bond], h.care.bond > b0)
+	var car0 := _player.inventory.count_of(&"carrot")
 	_player.inventory.add_item(&"carrot", 3)
 	var hu := h.care.hunger
 	while _player.is_busy():
@@ -3941,7 +3943,7 @@ func _run_v07() -> void:
 	ChoicePanel.pick("Dar")
 	await get_tree().create_timer(3.0).timeout
 	_check("Alimentar com cenoura: fome %.0f → %.0f, cenoura gasta" % [hu, h.care.hunger],
-		h.care.hunger > hu and _player.inventory.count_of(&"carrot") == 2)
+		h.care.hunger > hu and _player.inventory.count_of(&"carrot") == car0 + 2)
 	_player.inventory.add_item(&"horse_brush", 1)
 	var cl := h.care.clean
 	while _player.is_busy():
@@ -4114,3 +4116,195 @@ func _run_v07() -> void:
 	_check("Acordou e levantou", _player.get("_rest_stage") == "")
 	_player.inventory.consume(&"coin", _player.inventory.count_of(&"coin"))
 	_player.inventory.add_item(&"coin", coins)
+
+
+## v0.8: baú de testes com 30.000 moedas, terrenos, lavoura, obras, trabalhadores e cofre.
+func _run_v08() -> void:
+	print("\n-- v0.8: terrenos, fazenda e trabalhadores --")
+	var wt := WorldTime.instance
+	var was_frozen := wt.frozen
+	wt.frozen = true
+	wt.set_weather(0, true)
+	# ---- baú de testes no sítio do começo
+	var tc: LootChest = null
+	for c in get_tree().get_nodes_in_group("loot_chests"):
+		if String(c.get("chest_name")).begins_with("Baú de testes"):
+			tc = c
+	var site := get_tree().get_first_node_in_group("homestead") as Node3D
+	_check("Baú de testes perto do começo (%.0f m)" % (tc.global_position.distance_to(site.global_position) if tc else -1.0),
+		tc != null and tc.global_position.distance_to(site.global_position) < 20.0)
+	tc.fill()
+	_check("Baú de testes tem 30.000 moedas (%d)" % tc.inventory.count_of(&"coin"), tc.inventory.count_of(&"coin") >= 30000)
+	var c0 := _player.inventory.count_of(&"coin")
+	var taken := tc.inventory.consume(&"coin", 30000)
+	_player.inventory.add_item(&"coin", taken)
+	_check("30.000 moedas cabem na mochila (%d)" % _player.inventory.count_of(&"coin"), _player.inventory.count_of(&"coin") == c0 + 30000)
+	# ---- terrenos à venda
+	var plots := get_tree().get_nodes_in_group("land_plots")
+	var kinds := {}
+	for p: LandPlot in plots:
+		kinds[p.kind] = int(kinds.get(p.kind, 0)) + 1
+	_check("Terrenos à venda no mapa (%s)" % str(kinds), plots.size() == 5 and kinds.has("horta") and kinds.has("sitio") and kinds.has("fazenda"))
+	var lp: LandPlot = null
+	for p: LandPlot in plots:
+		if p.prop_name == "Várzea do Riacho":
+			lp = p
+	_check("Várzea do Riacho perto do sítio do começo (%.0f m)" % lp.global_position.distance_to(site.global_position),
+		lp.global_position.distance_to(site.global_position) < 120.0)
+	var beds := lp.beds()
+	_check("Sítio tem 8 canteiros e as obras escondidas", beds.size() == 8 and not (lp.get_node("Barn") as Node3D).visible)
+	var bed0 := beds[0] as FieldBed
+	_check("Antes de comprar: canteiro e livro não são seus", bed0.get_interaction_prompt().contains("à venda")
+		and lp.get_node("Ledger").call("get_interaction_prompt").contains("à venda"))
+	var gate := lp.global_transform * Vector3(0, 0.1, float(lp.info().d) * 0.5 + 2.0)
+	_teleport(gate, 0.0)
+	await _frames(6)
+	var coins := _player.inventory.count_of(&"coin")
+	lp.get_node("Sign").call("interact", _player)
+	await _frames(2)
+	_check("Placa do terreno: comprar", ChoicePanel.is_showing() and ChoicePanel.pick("Comprar por"))
+	await _frames(2)
+	_check("Comprou o terreno (%d moedas)" % (coins - _player.inventory.count_of(&"coin")),
+		lp.owned and coins - _player.inventory.count_of(&"coin") == lp.price and String(lp.get_meta("label")).contains("sua"))
+	# ---- plantar com as próprias mãos
+	_player.inventory.add_item(&"seed_carrot", 1)
+	_teleport(bed0.global_transform * Vector3(1.6, 0.1, 0), 0.0)
+	await _frames(4)
+	bed0.interact(_player)
+	await _frames(2)
+	ChoicePanel.pick("Plantar cenoura")
+	await _frames(3)
+	_check("Plantou cenoura no canteiro (gastou o saco)", bed0.crop == "seed_carrot" and _player.inventory.count_of(&"seed_carrot") == 0)
+	var day0 := wt.day
+	wt.hour = 6.5
+	lp.last_abs = lp.now_abs()
+	wt.hour = 16.5
+	lp.simulate()
+	var mid := bed0.growth
+	_check("Cresce com as horas (10 h: %d%%, aparece crescendo)" % roundi(mid * 100.0),
+		mid > 0.4 and mid < 0.6 and (bed0.get_node("Crop") as Node3D).visible)
+	wt.day += 1
+	lp.simulate()
+	_check("Pronta para colher: '%s'" % bed0.get_interaction_prompt(), bed0.growth >= 1.0 and bed0.get_interaction_prompt().begins_with("Colher"))
+	while _player.is_busy():
+		await _frames(5)
+	var car := _player.inventory.count_of(&"carrot")
+	bed0.interact(_player)
+	await _frames(3)
+	_check("Colheu 8 cenouras", _player.inventory.count_of(&"carrot") == car + 8 and bed0.crop == "")
+	# ---- obras pelo livro da fazenda
+	FarmLedger.open_menu(lp, _player)
+	await _frames(2)
+	ChoicePanel.pick("Construir…")
+	await _frames(2)
+	ChoicePanel.pick("Construir Celeiro")
+	await _frames(2)
+	ChoicePanel.close()
+	for id: String in ["well", "coop", "corral", "lodge"]:
+		lp.build(_player, id)
+	_check("Construiu celeiro, poço, galinheiro, curral e casa dos trabalhadores",
+		lp.has("barn") and lp.has("well") and lp.has("coop") and lp.has("corral") and lp.has("lodge")
+		and (lp.get_node("Barn") as Node3D).visible and (lp.get_node("Barn/Store") as CollisionObject3D).collision_layer != 0)
+	_check("Bichos no lugar: 4 galinhas e 2 vacas", lp.get_node("Coop/Hens").get_child_count() == 4 and lp.get_node("Corral/Cows").get_child_count() == 2
+		and (lp.get_node("Corral") as Node3D).visible)
+	_check("Casa dos trabalhadores dobra as vagas (%d)" % lp.max_staff(), lp.max_staff() == 6)
+	FarmLedger.open_menu(lp, _player)
+	await _frames(2)
+	ChoicePanel.pick("Comprar sementes")
+	await _frames(2)
+	ChoicePanel.pick("5 sacos de trigo")
+	await _frames(2)
+	ChoicePanel.pick("5 sacos de cenoura")
+	await _frames(2)
+	ChoicePanel.close()
+	_check("Sementes compradas vão para o celeiro (%d trigo, %d cenoura)" % [lp.barn().inventory.count_of(&"seed_wheat"),
+		lp.barn().inventory.count_of(&"seed_carrot")], lp.barn().inventory.count_of(&"seed_wheat") == 5
+		and lp.barn().inventory.count_of(&"seed_carrot") == 5)
+	# ---- gente trabalhando
+	for r: String in ["farmhand", "farmhand", "herder", "guard"]:
+		lp.hire(r)
+	FarmLedger.open_menu(lp, _player)
+	await _frames(2)
+	ChoicePanel.pick("Cofre")
+	await _frames(2)
+	ChoicePanel.pick("Depositar 500")
+	await _frames(2)
+	ChoicePanel.close()
+	_check("Contratou 2 lavradores, cuidador e guarda; 500 no cofre (salários %d/dia)" % lp.daily_wages(),
+		lp.workers.size() == 4 and lp.cash == 500 and lp.daily_wages() == 27)
+	wt.hour = 10.0
+	lp.last_abs = lp.now_abs()
+	_teleport(gate, 0.0)
+	await get_tree().create_timer(4.0).timeout
+	var wn := lp.worker_nodes()
+	var guard_ok := false
+	for v in wn:
+		if int(v.get("role")) == 2:
+			guard_ok = true
+	_check("Trabalhadores aparecem na fazenda de dia (%d, guarda armado)" % wn.size(), wn.size() == 4 and guard_ok)
+	var at_bed := false
+	var t_w := Time.get_ticks_msec()
+	while not at_bed and Time.get_ticks_msec() - t_w < 20000:
+		await get_tree().create_timer(0.5).timeout
+		for v in lp.worker_nodes():
+			if v.get("job") == "farm":
+				for b: FieldBed in beds:
+					if (v as Node3D).global_position.distance_to(b.global_position) < 3.5:
+						at_bed = true
+	_check("Lavrador vai trabalhar nos canteiros", at_bed)
+	# três dias passam
+	wt.day += 3
+	lp.simulate()
+	var planted := 0
+	for b: FieldBed in beds:
+		if b.crop != "":
+			planted += 1
+	var bi := lp.barn().inventory
+	_check("Lavradores plantaram com as sementes do celeiro (%d plantados agora, %d sacos sobrando)" % [planted,
+		bi.count_of(&"seed_wheat") + bi.count_of(&"seed_carrot")], bi.count_of(&"seed_wheat") + bi.count_of(&"seed_carrot") == 0)
+	_check("E colheram (celeiro: %d trigo, %d cenouras)" % [bi.count_of(&"wheat"), bi.count_of(&"carrot")],
+		bi.count_of(&"wheat") + bi.count_of(&"carrot") > 0)
+	_check("Cuidador levou ovos e leite ao celeiro (%d ovos, %d leite)" % [bi.count_of(&"egg"), bi.count_of(&"milk")],
+		bi.count_of(&"egg") >= 4 and bi.count_of(&"milk") >= 2)
+	_check("Salários pagos do cofre (sobrou %d)" % lp.cash, lp.cash == 500 - 27 * 3)
+	var cash0 := lp.cash
+	var sold := lp.sell_produce()
+	_check("Vendeu a produção: +%d no cofre" % sold, sold > 0 and lp.cash == cash0 + sold)
+	# sem dinheiro no cofre ninguém trabalha; três dias sem receber vão embora
+	var got := lp.withdraw(_player)
+	_check("Sacou o cofre (%d)" % got, got > 0 and lp.cash == 0)
+	wt.day += 1
+	lp.simulate()
+	await get_tree().create_timer(2.0).timeout
+	_check("Cofre vazio: não recebem e param (%d na fazenda)" % lp.worker_nodes().size(), lp.worker_nodes().is_empty() and int(lp.workers[0].unpaid) == 1)
+	wt.day += 2
+	lp.simulate()
+	_check("Três dias sem salário: foram embora (%d)" % lp.workers.size(), lp.workers.is_empty())
+	# recolher à mão
+	lp.nest.egg = 4
+	lp.apply()
+	var eggs := _player.inventory.count_of(&"egg")
+	var nests := lp.get_node("Coop/Nests")
+	_teleport(nests.global_position + nests.global_basis.z * 1.0, 0.0)
+	await _frames(4)
+	_check("Ninhos com ovos à vista (%s)" % nests.call("get_interaction_prompt"), (lp.get_node("Coop/Eggs").get_child(3) as Node3D).visible)
+	nests.call("interact", _player)
+	_check("Recolheu os ovos à mão (+%d)" % (_player.inventory.count_of(&"egg") - eggs), _player.inventory.count_of(&"egg") == eggs + 4)
+	# salvar / carregar
+	bed0.crop = "seed_oats"
+	bed0.growth = 0.5
+	var st := lp.save_state()
+	lp.owned = false
+	lp.built = {}
+	lp.cash = 0
+	bed0.crop = ""
+	lp.barn().inventory.load_dict({})
+	lp.apply()
+	lp.load_state(st)
+	_check("Fazenda salva e carregada (obras, canteiro, celeiro)", lp.owned and lp.has("corral") and bed0.crop == "seed_oats"
+		and absf(bed0.growth - 0.5) < 0.01 and (lp.get_node("Corral") as Node3D).visible)
+	ChoicePanel.close()
+	wt.day = day0
+	wt.hour = 10.0
+	lp.last_abs = lp.now_abs()
+	wt.frozen = was_frozen

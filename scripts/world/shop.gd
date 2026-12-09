@@ -14,7 +14,8 @@ const KINDS := {
 }
 const STOCKS := {
 	"food": [["bread", 1], ["can_beans", 1], ["cereal_bar", 1], ["soda_can", 1], ["cheese", 1], ["meat_pie", 1],
-		["water_bottle", 1], ["bandage", 1], ["herbs", 2]],
+		["water_bottle", 1], ["bandage", 1], ["herbs", 2], ["egg", 2], ["milk", 1], ["seed_wheat", 2], ["seed_carrot", 2],
+		["seed_oats", 2]],
 	"clothes": [["jacket", 1], ["cloak", 1], ["leather_armor", 1], ["chainmail", 1], ["backpack", 1], ["camp_kit", 1],
 		["leather", 1]],
 	"weapons": [["sword", 1], ["steel_sword", 1], ["axe", 1], ["shield", 1], ["iron_shield", 1], ["bow", 1],

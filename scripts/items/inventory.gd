@@ -45,7 +45,7 @@ func room_for(item_id: StringName) -> int:
 	if not accepts(d):
 		return 0
 	if d.weight <= 0.0:
-		return 9999
+		return 1 << 30   # sem peso (moedas): cabe tudo
 	return floori((free_weight() + 0.0001) / d.weight)
 
 

@@ -1012,10 +1012,15 @@ func build_all(root: Node3D, caves_root: Node3D) -> void:
 			"homestead":
 				homestead = HomesteadGen.new(self)
 				homestead.build_homestead(places, i)
+				# baú de testes (v0.8): moedas para comprar casa, terreno, obras e testar tudo
+				var tc := chest(homestead.root.get_node("Present") as Node3D, Vector3(3.6, 0.0, 9.0), PI * 0.85, 0, "Baú de testes (30.000 moedas)")
+				tc.set("guaranteed", {"coin": 30000})
 			"lair":
 				var hg := HomesteadGen.new(self)
 				lair = hg.build_lair(places, i)
 				lair_pos = lair.position
+			"farmland":
+				load("res://tools/land_gen.gd").new(self).build_place(places, i)
 	_waterfall_cave(root, caves_root)
 	_roads(root)
 	_hidden_chests(root)

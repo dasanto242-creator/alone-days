@@ -165,6 +165,13 @@ func _new_game() -> void:
 
 ## O que mudou em cada versão (a mais nova em cima).
 const NEWS := [
+	["0.8.1", [
+		"Desempenho: moradores entre 18 e 60 m pensam, andam e se animam em menos passos (menos CPU nas vilas e na cidade)",
+		"Casas à venda entram na mesma malha das outras casas da vila (menos chamadas de desenho e sombra mais leve)",
+		"Trabalhadores da fazenda chegam um de cada vez (antes nasciam todos juntos e o jogo engasgava)",
+		"Resolução automática troca menos vezes (cada troca dava uma travadinha)",
+		"Cavalo só calcula o movimento da cabeça quando está olhando para algo; cerca e canteiros sem sombra",
+	]],
 	["0.8.0", [
 		"Terrenos à venda para fazenda: hortas perto de Pedra Funda e Recanto, sítios na Várzea do Riacho e no Moinho, e a grande Fazenda de Valdoria",
 		"Lavoura de verdade: compre sacos de sementes (trigo, cenoura, aveia), plante nos canteiros, veja crescer com as horas e colha",

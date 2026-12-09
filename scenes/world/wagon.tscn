@@ -60,44 +60,44 @@ size = Vector3(0.1, 0.1, 2.2)
 [sub_resource type="BoxShape3D" id="BoxShape3D_lp6rd"]
 size = Vector3(1.7, 1.8, 3)
 
-[node name="Wagon" type="Node3D" unique_id=776002086]
+[node name="Wagon" type="Node3D" unique_id=650770772]
 
 [node name="Horse" parent="." unique_id=673435756 instance=ExtResource("1_lqg7n")]
 transform = Transform3D(-1, 0, -8.742278e-08, 0, 1, 0, 8.742278e-08, 0, -1, 0, 0, 3.2)
 
-[node name="Body" type="MeshInstance3D" parent="." unique_id=1364795226]
+[node name="Body" type="MeshInstance3D" parent="." unique_id=2099700147]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, -0.5)
 mesh = SubResource("BoxMesh_t2o1e")
 
-[node name="Cover" type="MeshInstance3D" parent="." unique_id=1325894460]
+[node name="Cover" type="MeshInstance3D" parent="." unique_id=1061713956]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 1.35, -0.5)
 mesh = SubResource("CylinderMesh_tgq6f")
 
-[node name="Wheel0" type="MeshInstance3D" parent="." unique_id=1669925492]
+[node name="Wheel0" type="MeshInstance3D" parent="." unique_id=158746985]
 transform = Transform3D(-4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0, 1, 0.85, 0.45, 0.4)
 mesh = SubResource("CylinderMesh_c50qn")
 
-[node name="Wheel1" type="MeshInstance3D" parent="." unique_id=177732017]
+[node name="Wheel1" type="MeshInstance3D" parent="." unique_id=454999203]
 transform = Transform3D(-4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0, 1, -0.85, 0.45, 0.4)
 mesh = SubResource("CylinderMesh_vphrf")
 
-[node name="Wheel2" type="MeshInstance3D" parent="." unique_id=2090797605]
+[node name="Wheel2" type="MeshInstance3D" parent="." unique_id=904484317]
 transform = Transform3D(-4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0, 1, 0.85, 0.45, -1.4)
 mesh = SubResource("CylinderMesh_k8wvk")
 
-[node name="Wheel3" type="MeshInstance3D" parent="." unique_id=1958401361]
+[node name="Wheel3" type="MeshInstance3D" parent="." unique_id=1399659515]
 transform = Transform3D(-4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 0, 0, 1, -0.85, 0.45, -1.4)
 mesh = SubResource("CylinderMesh_5gi4o")
 
-[node name="Shaft" type="MeshInstance3D" parent="." unique_id=597672823]
+[node name="Shaft" type="MeshInstance3D" parent="." unique_id=1942245697]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 1.9)
 mesh = SubResource("BoxMesh_lqbfs")
 
-[node name="Shop" type="StaticBody3D" parent="." unique_id=997409702]
+[node name="Shop" type="StaticBody3D" parent="." unique_id=2019042712]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1, -0.5)
 script = ExtResource("3_1pgq4")
 kind = "general"
 town = "caravana"
 
-[node name="Shape" type="CollisionShape3D" parent="Shop" unique_id=914591494]
+[node name="Shape" type="CollisionShape3D" parent="Shop" unique_id=175119649]
 shape = SubResource("BoxShape3D_lp6rd")

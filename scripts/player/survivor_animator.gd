@@ -265,9 +265,10 @@ func _process_impl(delta: float) -> void:
 	_tree.set("parameters/hold/blend_amount", _hold_amount)
 	_carry_amount = move_toward(_carry_amount, _carry_target, delta * 4.0)
 	_tree.set("parameters/carry/blend_amount", _carry_amount)
-	if _detail_level >= 2 and _tree:
+	if _detail_level >= 1 and _tree:
+		# LOD da animação (v0.8.1): 18-42 m anima a cada 2 quadros, mais longe a cada 3
 		_half_t += delta
-		if Engine.get_process_frames() % 2 == 0:
+		if Engine.get_process_frames() % (2 if _detail_level == 1 else 3) == 0:
 			_tree.advance(_half_t)
 			_half_t = 0.0
 	_pose_amount = move_toward(_pose_amount, 1.0 if _pose != &"" else 0.0, delta * _pose_rate)
@@ -806,7 +807,7 @@ func set_detail(level: int) -> void:
 	if _look:
 		_look.active = level == 0
 	if _tree:
-		_tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL if level >= 2 \
+		_tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL if level >= 1 \
 			else AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_IDLE
 
 

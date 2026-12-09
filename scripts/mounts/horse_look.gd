@@ -19,6 +19,10 @@ func _ready() -> void:
 		_fwd.append((sk.get_bone_global_rest(i).basis.inverse() * Vector3.FORWARD).normalized() if i >= 0 else Vector3.FORWARD)
 
 
+func blending() -> bool:
+	return _w > 0.01
+
+
 func _process_modification() -> void:
 	_w = lerpf(_w, weight, 0.05)
 	if _w < 0.01:

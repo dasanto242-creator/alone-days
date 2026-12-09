@@ -279,10 +279,10 @@ func _process(delta: float) -> void:
 	_tick -= delta
 	if _tick > 0.0:
 		return
-	_tick = 1.5
+	_tick = 0.5 if _spawning() else 1.5
 	if owned:
 		simulate()
-	_update_workers(1.5)
+	_update_workers(_tick)
 
 
 ## Avança a fazenda até a hora atual do jogo (hora em hora).
@@ -486,10 +486,13 @@ func _work_hours() -> bool:
 func _update_workers(dt: float) -> void:
 	if _player == null:
 		_player = get_tree().get_first_node_in_group("player") as Node3D
-	var near := _player != null and _player.global_position.distance_to(global_position) < 130.0
+	# folga: aparecem a 120 m e somem a 150 m (sem nascer/sumir na beirada)
+	var d := _player.global_position.distance_to(global_position) if _player else INF
+	var near := d < (150.0 if not _spawned.is_empty() else 120.0)
 	if not owned or not near or not _work_hours():
 		_despawn_all()
 		return
+	var born := 0
 	for i in workers.size():
 		var w: Dictionary = workers[i]
 		var v: Variant = _spawned.get(i)
@@ -498,8 +501,10 @@ func _update_workers(dt: float) -> void:
 				(v as Node).queue_free()
 			_spawned.erase(i)
 			continue
-		if not is_instance_valid(v):
+		if not is_instance_valid(v) and born == 0:
+			# um por vez (montar um morador custa uns milissegundos; quatro juntos engasgavam)
 			_spawned[i] = _spawn_worker(i, w)
+			born += 1
 	_retarget -= dt
 	if _retarget <= 0.0:
 		_retarget = 18.0
@@ -507,6 +512,20 @@ func _update_workers(dt: float) -> void:
 			var v: Variant = _spawned[i]
 			if is_instance_valid(v) and i < workers.size():
 				(v as Node).set("_home", _work_spot(String(workers[i].role), i))
+
+
+func _spawning() -> bool:
+	if not owned or _spawned.size() >= _active_count():
+		return false
+	return _player != null and _player.global_position.distance_to(global_position) < 120.0 and _work_hours()
+
+
+func _active_count() -> int:
+	var n := 0
+	for w: Dictionary in workers:
+		if int(w.unpaid) == 0:
+			n += 1
+	return n
 
 
 func _despawn_all() -> void:

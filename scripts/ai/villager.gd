@@ -199,12 +199,18 @@ func _bedtime() -> bool:
 
 var _tick_i := 0
 var _skip_dt := 0.0
+var _every := 1
 
 
 func _physics_process(delta: float) -> void:
-	# longe (> 42 m): pensa e anda a cada 2 passos de física, com o tempo somado
+	# nível de detalhe por distância (v0.8.1): 22-42 m pensa, anda e anima a cada 2 passos de
+	# física; 42-60 m a cada 3 (com o tempo somado). Guarda em ação, quem segue e duelo: todo passo.
 	_tick_i += 1
-	if _detail >= 2 and follow == null and duel == null and _tick_i % 2 == 1:
+	var every := 1
+	if follow == null and duel == null and not (role == Role.GUARD and _detail < 2):
+		every = 2 if _detail == 1 else (3 if _detail >= 2 else 1)
+	_every = every
+	if every > 1 and _tick_i % every != 0:
 		_skip_dt += delta
 		return
 	delta += _skip_dt
@@ -231,7 +237,7 @@ func _physics_process_impl(delta: float) -> void:
 	if asleep:
 		return
 	# nível de detalhe: perto tudo (pés no chão, cabeça que olha); longe menos contas
-	var detail := 0 if dist < 22.0 else (1 if dist < 42.0 else 2)
+	var detail := 0 if dist < 18.0 else (1 if dist < 42.0 else 2)
 	if detail != _detail:
 		_detail = detail
 		_anim.set_detail(detail)
@@ -357,7 +363,7 @@ func _physics_process_impl(delta: float) -> void:
 		_turn_to(desired, delta, 9.0)
 	Prof.begin(&"villager.anim")
 	_pose_acc += delta
-	if _detail < 2 or _move_i % 2 == 0:   # longe: escolhe a animação a cada 2 quadros
+	if _detail < 2 or _every > 1 or _move_i % 2 == 0:   # longe: escolhe a animação a cada 2 quadros
 		# direção do passo em relação ao corpo: recuando/de lado usa o passo para trás/lado
 		var bx := _visual.global_basis.x
 		var bz := -_visual.global_basis.z
@@ -384,7 +390,8 @@ func _move_cheap(desired: Vector3, delta: float) -> void:
 	if still and is_on_floor() and not has_meta("squeezing"):
 		_move_acc = 0.0
 		return
-	var every := 1 if (_detail <= 0 or follow != null or duel != null or job == "waiter") else 2
+	# já pulando passos lá em cima: move em todo passo processado
+	var every := 1 if (_detail <= 0 or follow != null or duel != null or job == "waiter" or _every > 1) else 2
 	_move_i += 1
 	_move_acc += delta
 	if _move_i % every != 0:

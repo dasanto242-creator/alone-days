@@ -6,7 +6,7 @@
 [sub_resource type="BoxShape3D" id="BoxShape3D_hlwl5"]
 size = Vector3(0.5, 0.8, 1.15)
 
-[node name="Boar" type="CharacterBody3D" unique_id=1081957227]
+[node name="Boar" type="CharacterBody3D" unique_id=403735068]
 collision_layer = 16
 floor_snap_length = 0.4
 script = ExtResource("1_wnkbt")
@@ -14,10 +14,10 @@ species = "boar"
 max_health = 110.0
 damage = 16.0
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=2076154980]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=1247990315]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.4, 0)
 shape = SubResource("BoxShape3D_hlwl5")
 
-[node name="Visual" type="Node3D" parent="." unique_id=1375047962]
+[node name="Visual" type="Node3D" parent="." unique_id=2007795039]
 
 [node name="Model" parent="Visual" unique_id=512274255 instance=ExtResource("2_cw77n")]

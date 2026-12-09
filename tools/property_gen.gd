@@ -24,6 +24,10 @@ const STAIR_GAP := 1.3
 const RAD := {"cottage": 6.4, "house": 7.4, "manor": 8.4}
 
 var wp: WP
+## Enquanto monta a casca da casa dentro do lote de construções da vila: tudo vai com a
+## transformação da casa (as casas à venda entram na mesma malha das outras casas = bem menos
+## chamadas de desenho e a sombra otimizada das quadras).
+var _base := Transform3D.IDENTITY
 
 
 func _init(places: WP) -> void:
@@ -39,15 +43,15 @@ func T(x: float, y: float, z: float, yaw := 0.0) -> Transform3D:
 
 
 func box(b: WP.Batch, key: String, size: Vector3, t: Transform3D, collide := false) -> void:
-	wp.box(b, key, size, t, collide)
+	wp.box(b, key, size, _base * t, collide)
 
 
 func cyl(b: WP.Batch, key: String, top: float, bottom: float, h: float, t: Transform3D, segs := 10) -> void:
-	wp.cyl(b, key, top, bottom, h, t, segs)
+	wp.cyl(b, key, top, bottom, h, _base * t, segs)
 
 
 ## Monta a casa em `xf` (local da vila/cidade). Devolve o nó Property.
-func build(settlement: Node3D, xf: Transform3D, kind: String, town: String, index: int) -> Node3D:
+func build(settlement: Node3D, xf: Transform3D, kind: String, town: String, index: int, shared: WP.Batch = null) -> Node3D:
 	var k: Dictionary = KINDS[kind]
 	var root := Node3D.new()
 	root.name = "Property_%s_%d" % [kind, index]
@@ -70,13 +74,17 @@ func build(settlement: Node3D, xf: Transform3D, kind: String, town: String, inde
 	if kind == "manor":
 		wall = "stone" if wp._style != "desert" else "sandstone"
 		roof = "slate" if wp._style != "desert" else "roof"
-	var shell := WP.Batch.new()
+	var shell := shared if shared else WP.Batch.new()
+	if shared:
+		_base = xf
 	_shell(shell, w, d, top, wall, roof, floors, kind)
 	# pisos (e o de cima, com o vão da escada)
 	box(shell, "planks", Vector3(w - 0.2, 0.1, d - 0.2), T(0, 0.05, 0), true)
 	if floors == 2:
 		_upper_floor(shell, w, d)
-	wp.flush(shell, root, "Shell", 750.0)
+	_base = Transform3D.IDENTITY
+	if shared == null:
+		wp.flush(shell, root, "Shell", 750.0)
 	var b := WP.Batch.new()
 	var spots := _interior(b, root, kind, w, d, H, floors)
 	wp.flush(b, root, "Inside", WP.INSIDE_VIS)
@@ -133,9 +141,9 @@ func _shell(b: WP.Batch, w: float, d: float, top: float, wall: String, roof: Str
 	if wp._style == "desert":
 		box(b, "adobe", Vector3(w + 0.3, 0.4, d + 0.3), T(0, top + 0.3, 0))
 	else:
-		wp._roof(b, Vector3(w + 0.9, 2.3 if kind != "manor" else 2.8, d + 0.9), T(0, top + 1.15, 0), roof)
+		wp._roof(b, Vector3(w + 0.9, 2.3 if kind != "manor" else 2.8, d + 0.9), _base * T(0, top + 1.15, 0), roof)
 	box(b, "stone", Vector3(0.8, 2.8, 0.8), T(hx - 0.75, top + 0.9, -hz + 0.6))
-	b.cols.append([Vector3(w, 0.4, d), T(0, top + 0.3, 0)])
+	b.cols.append([Vector3(w, 0.4, d), _base * T(0, top + 0.3, 0)])
 	# degraus de pedra na porta
 	box(b, "stone", Vector3(1.5, 0.12, 0.55), T(0, 0.06, hz + 0.4), true)
 
@@ -153,7 +161,7 @@ func _upper_floor(b: WP.Batch, w: float, d: float) -> void:
 	box(b, "planks", Vector3(wx1 - wx0, 0.14, hz - 0.1 - wz1), T((wx0 + wx1) * 0.5, FL - 0.07, (wz1 + hz - 0.1) * 0.5), true)
 	# guarda-corpo do vão
 	box(b, "wood", Vector3(0.08, 0.08, wz1 - wz0), T(wx1 + 0.04, FL + 0.95, (wz0 + wz1) * 0.5))
-	b.cols.append([Vector3(0.1, 1.0, wz1 - wz0 - 1.0), T(wx1 + 0.04, FL + 0.5, (wz0 + wz1) * 0.5 + 0.5)])
+	b.cols.append([Vector3(0.1, 1.0, wz1 - wz0 - 1.0), _base * T(wx1 + 0.04, FL + 0.5, (wz0 + wz1) * 0.5 + 0.5)])
 	for k in 6:
 		box(b, "wood_dark", Vector3(0.07, 0.95, 0.07), T(wx1 + 0.04, FL + 0.47, wz0 + k * (wz1 - wz0) / 5.0))
 

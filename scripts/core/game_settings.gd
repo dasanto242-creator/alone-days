@@ -104,6 +104,10 @@ func _process(delta: float) -> void:
 
 ## Mede o FPS a cada 2 s: abaixo de 26 diminui a resolução 3D (até o mínimo do perfil);
 ## folgado (acima de 40, sem limite de 30) devolve aos poucos.
+var _dyn_low := 0
+var _dyn_high := 0
+
+
 func _dynamic_resolution(delta: float) -> void:
 	_dyn_time += delta
 	_dyn_frames += 1
@@ -115,10 +119,16 @@ func _dynamic_resolution(delta: float) -> void:
 	var target: float = RES_SCALE[quality]
 	var lo: float = RES_MIN[quality]
 	var cur := get_viewport().scaling_3d_scale
-	if fps < 26.0 and cur > lo + 0.01:
-		get_viewport().scaling_3d_scale = maxf(cur - 0.06, lo)
-	elif fps > 40.0 and cur < target - 0.01:
-		get_viewport().scaling_3d_scale = minf(cur + 0.04, target)
+	# cada troca de resolução realoca os buffers da tela e dá um engasgo: só troca depois de
+	# 2 janelas seguidas lentas (4 s) ou 3 folgadas (6 s), e em passos maiores
+	_dyn_low = _dyn_low + 1 if fps < 26.0 else 0
+	_dyn_high = _dyn_high + 1 if fps > 40.0 else 0
+	if _dyn_low >= 2 and cur > lo + 0.01:
+		_dyn_low = 0
+		get_viewport().scaling_3d_scale = maxf(cur - 0.1, lo)
+	elif _dyn_high >= 3 and cur < target - 0.01:
+		_dyn_high = 0
+		get_viewport().scaling_3d_scale = minf(cur + 0.1, target)
 
 
 func apply() -> void:

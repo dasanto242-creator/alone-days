@@ -75,7 +75,7 @@ func build(parent: Node3D, xf: Transform3D, kind: String, title: String, town: S
 	for sx: float in [-1.0, 1.0]:
 		box(b, "wood_dark", Vector3(0.2, 2.2, 0.2), T(sx * 1.6, 1.1, hz))
 	box(b, "wood_dark", Vector3(3.6, 0.2, 0.22), T(0, 2.25, hz))
-	wp.flush(b, root, "Fence", 220.0)
+	wp.flush(b, root, "Fence", 160.0, false)
 	# canteiros
 	var beds := Node3D.new()
 	beds.name = "Beds"
@@ -107,7 +107,7 @@ func build(parent: Node3D, xf: Transform3D, kind: String, title: String, town: S
 			if tn:
 				tn.name = "Tops"
 				tn.visible = false
-	wp.flush(sb, root, "Soil", 260.0, false)
+	wp.flush(sb, root, "Soil", 180.0, false)
 	var xr0 := -hx + 2.2 + (cols - 1) * 2.8 + 3.0
 	# livro da fazenda (púlpito no portão) e placa de venda
 	var led := _body(root, "Ledger", T(-2.3, 0, hz - 1.2, 0.0), Vector3(0.7, 1.2, 0.6), "res://scripts/world/farm_ledger.gd")

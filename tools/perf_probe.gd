@@ -52,7 +52,15 @@ func _ready() -> void:
 		print("PERF off ", nm, " ", n)
 		if n:
 			n.process_mode = Node.PROCESS_MODE_DISABLED
-	Prof.enabled = true
+	var grp := OS.get_environment("PERF_OFFGROUP")   # grupo inteiro desligado (ex.: villagers)
+	for g in grp.split(",", false):
+		var nn := get_tree().get_nodes_in_group(g)
+		print("PERF offgroup ", g, " ", nn.size())
+		for n in nn:
+			n.process_mode = Node.PROCESS_MODE_DISABLED
+			if n is Node3D:
+				(n as Node3D).visible = false
+		Prof.enabled = true
 	Prof.take()
 	_last_us = Time.get_ticks_usec()
 	_last_nodes = get_tree().get_node_count()
@@ -123,6 +131,9 @@ func _report() -> void:
 	var med: float = sorted[sorted.size() / 2]
 	var p95: float = sorted[int(sorted.size() * 0.95)]
 	print("PERF frames=%d median=%.1fms p95=%.1fms max=%.1fms" % [ms.size(), med, p95, sorted[-1]])
+	var procs: Array = _frames.map(func(f: Dictionary) -> float: return f.proc)
+	procs.sort()
+	print("PERF proc median=%.1fms" % procs[procs.size() / 2])
 	var tris: Array = _frames.map(func(f: Dictionary) -> float: return f.tris)
 	var draws: Array = _frames.map(func(f: Dictionary) -> float: return f.draws)
 	print("PERF tris max=%dk avg=%dk  draws max=%d avg=%d" % [tris.max() / 1000, _avg(tris) / 1000, draws.max(), _avg(draws)])

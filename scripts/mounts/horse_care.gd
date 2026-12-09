@@ -234,6 +234,8 @@ func _update_look() -> void:
 		_look.weight = 0.6 + 0.4 * bond / 100.0
 	else:
 		_look.weight = 0.0
+	# o modificador do esqueleto só trabalha enquanto vira a cabeça (economiza 1 passe por cavalo)
+	_look.active = _look.weight > 0.0 or _look.blending()
 
 
 ## O dono por perto e vínculo alto: o cavalo fica pertinho (anda até ele se ficou longe).

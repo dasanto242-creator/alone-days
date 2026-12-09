@@ -219,7 +219,8 @@ func tick(delta: float) -> void:
 				_hit_done = true
 				var head := dragon.head_point()
 				var hp := pp + Vector3.UP * 1.0
-				if player_ok and head.distance_to(hp) < 3.4 and dot > 0.3:
+				# o bote alcança uns 4 m à frente da cabeça (ela desce no meio da mordida)
+				if player_ok and (head.distance_to(hp) < 3.4 or dist < 6.2) and dot > 0.3:
 					var r := _player.receive_attack(dragon, BITE_DMG, true, head)
 					if r == "parried":
 						_enter(S.HURT)

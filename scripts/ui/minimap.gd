@@ -142,6 +142,9 @@ func _draw() -> void:
 				draw_string(font, at + Vector2(7, 4), nm_v, HORIZONTAL_ALIGNMENT_LEFT, -1, 12, Color(1.0, 0.95, 0.8))
 		elif kind == "cave":
 			draw_colored_polygon(PackedVector2Array([at + Vector2(0, -5), at + Vector2(5, 4), at + Vector2(-5, 4)]), Color(0.15, 0.12, 0.12))
+		elif kind == "home":
+			draw_rect(Rect2(at - Vector2(4, 1), Vector2(8, 6)), Color(0.95, 0.8, 0.45))
+			draw_colored_polygon(PackedVector2Array([at + Vector2(-6, -1), at + Vector2(0, -7), at + Vector2(6, -1)]), Color(0.6, 0.25, 0.15))
 		else:
 			draw_rect(Rect2(at - Vector2(3, 3), Vector2(6, 6)), Color(0.5, 0.47, 0.42))
 	for m in WorldMapMarkers.collect(get_tree()):

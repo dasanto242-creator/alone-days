@@ -64,6 +64,7 @@ func reset_globals() -> void:
 	SymbolPillar.solved.clear()
 	DiscoverySite.discovered_count = 0
 	Fishing.records.clear()
+	Story.reset()
 	playtime = 0.0
 
 
@@ -172,6 +173,7 @@ func collect() -> Dictionary:
 		"dungeons": {"cleared": Dungeons.cleared.duplicate(), "solved": SymbolPillar.solved.duplicate()},
 		"fishing": {"records": Fishing.records.duplicate(true)},
 		"objects": _collect_objects(tree),
+		"story": Story.to_dict(),
 	}
 	if WorldTime.instance:
 		d["time"] = {"hour": WorldTime.instance.hour, "day": WorldTime.instance.day, "weather": WorldTime.instance.weather}
@@ -292,7 +294,7 @@ func prepare_continue() -> bool:
 
 func prepare_new() -> void:
 	reset_globals()
-	pending = {}
+	pending = {"new_campaign": true}
 	delete_save()
 
 
@@ -304,6 +306,11 @@ func apply_pending() -> void:
 		return
 	var d := pending
 	pending = {}
+	if d.has("new_campaign"):
+		# jogo novo: a abertura conta a história e entrega o que o pai deixou
+		Story.intro_pending = true
+		IntroCutscene.start(get_tree())
+		return
 	apply(d)
 
 
@@ -330,6 +337,7 @@ func apply(d: Dictionary) -> void:
 	Dungeons.cleared = (d.get("dungeons", {}) as Dictionary).get("cleared", {})
 	SymbolPillar.solved = (d.get("dungeons", {}) as Dictionary).get("solved", {})
 	Fishing.records = (d.get("fishing", {}) as Dictionary).get("records", {})
+	Story.load_dict(d.get("story", {}))
 	# coisas do mapa
 	var objs: Dictionary = d.get("objects", {})
 	for path in objs:
@@ -382,6 +390,12 @@ func apply(d: Dictionary) -> void:
 		var cd: Dictionary = d["camp"]
 		TravelCamp.restore(p, cd.get("xf", Transform3D()), bool(cd.get("lit", false)), bool(cd.get("hidden", false)))
 	Reputation.changed.emit()
+	# história: alçapão aberto, égua selada, dragão domado...
+	tree.call_group("story_refresh", "refresh_story")
+	if not Story.intro_done:
+		# saiu do jogo no meio da abertura: começa de novo (ela termina o que faltou)
+		Story.intro_pending = true
+		IntroCutscene.start(tree)
 
 
 func _apply_object(n: Node, s: Dictionary) -> void:

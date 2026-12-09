@@ -165,6 +165,18 @@ func _new_game() -> void:
 
 ## O que mudou em cada versão (a mais nova em cima).
 const NEWS := [
+	["0.6.0", [
+		"Nova abertura cinematográfica em 4 atos: a infância com o pai, a noite dos Corvos, os anos passando e a volta",
+		"Falas com legenda e boca mexendo no ritmo, expressões no rosto, câmeras de cinema e trilha própria (dá para pular)",
+		"Jogo novo começa no Sítio do Riacho (a casa queimada da família): sem itens soltos pelo chão",
+		"O baú do pai: mochila, o arco do seu pai, espada, flechas, mantimentos e uma carta (item de verdade: Ler)",
+		"Estrela, a égua da família (estrela branca na testa): Tomé guardou para você; o assobio chama ela de qualquer lugar",
+		"Tomé, o vizinho: fica no sítio e conta o que sabe dos Corvos, do seu pai e do dragão",
+		"Marcador no mapa: o Acampamento do Corvo, onde começa a trilha dos homens que mataram seu pai",
+		"O dragão agora é selvagem e mora longe, no Ninho do Dragão (planalto gelado ao norte)",
+		"Luta contra o dragão: mordida, sopro de fogo, rabada, rugido e voo com fogo do alto; barra de chefe",
+		"Só vencendo: com 15% da vida ele cai exausto — aí dá para domá-lo e montá-lo (fica salvo)",
+	]],
 	["0.5.0", [
 		"Combate: postura dos inimigos (barra amarela); quebrou = atordoado e EXECUÇÃO com câmera lenta",
 		"Aviso na lâmina do inimigo: dourado = hora de defender para aparar, vermelho = golpe forte",

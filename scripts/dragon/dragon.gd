@@ -21,9 +21,9 @@ const MOUNT_SPOT := Vector3(-1.75, 0.0, -2.2)     # onde o jogador sobe (lado es
 const CENTER := Vector3(0.0, 2.1, -0.5)           # centro de massa (giro do corpo no voo)
 const G := 9.8
 const LOOPS: Array[StringName] = [&"lie", &"idle", &"walk", &"flap", &"hover", &"glide", &"glide_l",
-	&"glide_r", &"dive"]
+	&"glide_r", &"dive", &"exhausted"]
 const STATES: Array[StringName] = [&"lie", &"stand_up", &"lie_down", &"idle", &"walk", &"roar", &"takeoff",
-	&"flap", &"hover", &"glide", &"dive", &"land"]
+	&"flap", &"hover", &"glide", &"dive", &"land", &"bite", &"breath", &"tail_swipe", &"hurt", &"exhausted"]
 
 @export var walk_speed := 3.4
 @export var turn_speed_deg := 60.0
@@ -31,6 +31,8 @@ const STATES: Array[StringName] = [&"lie", &"stand_up", &"lie_down", &"idle", &"
 @export var max_speed := 42.0
 @export var flap_accel := 7.5
 @export var max_altitude := 240.0
+## Domado: aceita sela e cavaleiro. Selvagem: dorme no ninho e luta (DragonBrain).
+@export var tamed := false
 
 var rider: Node3D = null
 var state := State.LYING
@@ -54,6 +56,8 @@ var _tree: AnimationTree
 var _skeleton: Skeleton3D
 var _seat_bone := -1
 var _wind: AudioStreamPlayer3D
+var brain: DragonBrain
+var _hurtboxes: Array[StaticBody3D] = []
 
 @onready var _pivot: Node3D = $Pivot
 
@@ -84,6 +88,118 @@ func _ready() -> void:
 	_wind.position = CENTER
 	add_child(_wind)
 	_set_anim(&"lie")
+	add_to_group("story_refresh")
+	_make_hurtboxes()
+	set_tamed(tamed or Story.dragon_tamed, true)
+
+
+## Selvagem <-> domado: sela aparece, o cérebro de luta sai, para de ser inimigo.
+func set_tamed(on: bool, quiet := false) -> void:
+	tamed = on
+	var saddle := _model.find_child("SaddleAll", true, false) as Node3D
+	if saddle:
+		saddle.visible = on
+	if on:
+		if brain:
+			brain.queue_free()
+			brain = null
+		remove_from_group("enemies")
+		if has_meta("boss"):
+			remove_meta("boss")
+		if not quiet and state != State.LYING:
+			_enter(State.LIE_DOWN)
+	else:
+		if brain == null:
+			brain = DragonBrain.new()
+			brain.name = "Brain"
+			add_child(brain)
+		add_to_group("enemies")
+		set_meta("boss", true)
+
+
+func refresh_story() -> void:
+	if Story.dragon_tamed and not tamed:
+		set_tamed(true, true)
+		_enter(State.LYING)
+
+
+func is_wild() -> bool:
+	return brain != null
+
+
+## Partes que levam golpe (espada e flecha): corpo, pescoço e cabeça (seguem os ossos).
+func _make_hurtboxes() -> void:
+	var parts := [["Pivot", "", Vector3(0, 0, 0), 1.25, 4.6], ["neck3", "neck3", Vector3.ZERO, 0.55, 0.0],
+		["head", "head", Vector3.ZERO, 0.6, 0.0]]
+	for p: Array in parts:
+		var holder: Node3D
+		if String(p[1]) == "":
+			holder = _pivot
+		else:
+			var ba := BoneAttachment3D.new()
+			ba.bone_name = p[1]
+			_skeleton.add_child(ba)
+			holder = ba
+		var sb := StaticBody3D.new()
+		sb.name = "Hurt_" + String(p[0])
+		sb.collision_layer = 16
+		sb.collision_mask = 0
+		sb.set_script(load("res://scripts/dragon/dragon_hurtbox.gd"))
+		sb.set("dragon", self)
+		holder.add_child(sb)
+		var cs := CollisionShape3D.new()
+		if float(p[4]) > 0.0:
+			var cap := CapsuleShape3D.new()
+			cap.radius = p[3]
+			cap.height = p[4]
+			cs.shape = cap
+			cs.rotation_degrees.x = 90.0
+			cs.position = Vector3(0, 0.1, 0.1)
+		else:
+			var sp := SphereShape3D.new()
+			sp.radius = p[3]
+			cs.shape = sp
+		sb.add_child(cs)
+		add_collision_exception_with(sb)
+		_hurtboxes.append(sb)
+
+
+## Ponto da cabeça (tiro na cabeça, barras, mira).
+func head_point() -> Vector3:
+	var i := _skeleton.find_bone("head")
+	return _skeleton.global_transform * _skeleton.get_bone_global_pose(i).origin if i >= 0 else global_position + Vector3.UP * 3.0
+
+
+func head_radius() -> float:
+	return 0.6
+
+
+func aim_point() -> Vector3:
+	return _pivot.global_position + Vector3.UP * 0.4
+
+
+func is_dead() -> bool:
+	return false
+
+
+var health: float:
+	get:
+		return brain.health if brain else DragonBrain.MAX_HP
+var max_health: float:
+	get:
+		return DragonBrain.MAX_HP
+
+
+## Golpe do jogador (espada/flecha). Domado: não se machuca (o golpe resvala).
+func receive_attack(attacker: Node3D, amount: float, heavy := false, point := Vector3.ZERO) -> String:
+	if brain == null:
+		return "blocked"
+	return brain.take_hit(attacker, amount, heavy, point)
+
+
+func apply_damage(amount: float, source: Node3D = null, point := Vector3.ZERO) -> void:
+	if brain:
+		brain.take_hit(source, amount, false, point)
 
 
 func _build_tree() -> void:
@@ -248,6 +364,20 @@ func _enter(s: State) -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if brain:
+		# selvagem: o cérebro de luta comanda (dormindo e longe, nem calcula)
+		if brain.state == DragonBrain.S.SLEEP and state == State.LYING:
+			var c := get_viewport().get_camera_3d()
+			var far_c := c != null and c.global_position.distance_squared_to(global_position) > 90.0 * 90.0
+			_tree.active = not far_c
+			if far_c:
+				return
+		elif not _tree.active:
+			_tree.active = true
+		brain.tick(delta)
+		_update_visual(delta)
+		_update_gust(delta)
+		return
 	# deitado, sem cavaleiro e longe: não calcula animação nem física
 	if rider == null and state == State.LYING:
 		var cam := get_viewport().get_camera_3d()

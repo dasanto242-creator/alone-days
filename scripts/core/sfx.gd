@@ -21,7 +21,8 @@ const NAMES := ["skeleton_hurt_0", "skeleton_hurt_1", "skeleton_hurt_2", "golem_
 	"step_snow_3", "step_wood_0", "step_wood_1", "step_wood_2", "step_wood_3", "step_mud_0", "step_mud_1",
 	"step_mud_2", "step_mud_3", "church_bell", "coin", "pour", "chair", "mug_down", "plate_down", "sweep",
 	"dog_bark_0", "dog_bark_1", "cat_meow", "snore", "breath_cold", "cloth_flap", "crowd_laugh", "cheers",
-	"hammer_nail", "door_creak", "knife_cut", "hide_tear", "meat_drop", "sizzle_loop"]
+	"hammer_nail", "door_creak", "knife_cut", "hide_tear", "meat_drop", "sizzle_loop",
+	"fire_big_loop", "door_smash", "gallop_many_loop", "wind_soft_loop", "heartbeat"]
 ## Distância máxima em que cada som ainda é ouvido (m). Padrão: 30.
 const RANGE := {&"tree_fall": 70.0, &"tree_crack": 50.0, &"hoof": 45.0,
 	&"step_grass": 14.0, &"step_hard": 16.0, &"axe_chop": 40.0, &"sword_hit": 40.0, &"shield_block": 40.0,

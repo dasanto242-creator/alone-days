@@ -669,7 +669,8 @@ func _build_sandbox() -> Node:
 	_build_stairs(root, Vector3(12, 0, -4))
 	_build_props(root)
 	_build_choppable_trees(root)
-	_build_loot(root)
+	# (sem itens soltos no começo: o jogo novo começa no Sítio do Riacho, com a abertura)
+	_build_targets(root)
 	_build_camp(root, CAMP_SPOT, "BanditCamp")
 	_node(Node3D, "AmbientLife", root, "res://scripts/world/ambient_life.gd")
 	for i in HORSES.size():
@@ -681,14 +682,34 @@ func _build_sandbox() -> Node:
 		horse.rotation_degrees.y = hc[1]
 		horse.set("coat_tint", hc[2])
 		horse.set("horse_name", hc[3])
+	# o dragão: selvagem, dormindo no ninho do planalto ao norte (bem longe do começo)
 	var dragon := (load(DRAGON_SCENE) as PackedScene).instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE) as Node3D
 	root.add_child(dragon)
-	dragon.position = DRAGON_SPOT
+	dragon.position = wp.lair_pos if wp.lair_pos != Vector3.INF else DRAGON_SPOT
 	dragon.rotation_degrees.y = 25.0
+	# história: a égua da família na cocheira de Tomé, Tomé, e a trilha dos Corvos
+	var hs = wp.homestead
+	var mare := (load(HORSE_SCENE) as PackedScene).instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE) as Node3D
+	mare.name = "Estrela"
+	root.add_child(mare)
+	mare.transform = hs.stall_xf
+	mare.position.y += 0.05
+	mare.set("coat_tint", Color(1.0, 0.84, 0.72))
+	mare.set("horse_name", "Estrela")
+	mare.set("owned", true)
+	mare.set("star", true)
+	mare.set("tethered", true)
+	var tome := _node(StaticBody3D, "Tome", root, "res://scripts/story/tome_npc.gd") as Node3D
+	tome.transform = hs.tome_xf
+	for i in wg.places.size():
+		if wg.places[i][0] == "Acampamento do Corvo":
+			var mk := _node(Node3D, "CrowCampMarker", root, "res://scripts/story/story_marker.gd") as Node3D
+			mk.position = Vector3(wg.places[i][2], wg.place_h[i], wg.places[i][3])
 
 	var player := (load(PLAYER_SCENE) as PackedScene).instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE) as Node3D
 	root.add_child(player)
-	player.position = Vector3(0, 0.05, 6)
+	player.position = hs.xf * Vector3(1.5, 0.05, 7.5)
+	player.rotation.y = hs.xf.basis.get_euler().y
 	player.set("camera_rig_path", NodePath("../CameraRig"))
 	var rig := (load(CAMERA_SCENE) as PackedScene).instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE)
 	root.add_child(rig)
@@ -1136,7 +1157,7 @@ const PRICES := {
 	"fishing_rod": 35, "bait": 1, "trout": 8, "salmon": 22, "carp": 9, "perch": 5, "pike": 18, "seabass": 14,
 	"mackerel": 7, "king_catfish": 480, "roast_fish": 9, "hunting_map": 10,
 	"fur_cloak": 85, "stag_mantle": 420, "elder_cloak": 440, "jacket_fur": 75, "leather_armor_plus": 125,
-	"iron_tusk_shield": 380, "horn_bow": 155, "arrow_broad": 2, "arrow_bodkin": 3, "snare": 12, "camp_kit": 15,
+	"iron_tusk_shield": 380, "horn_bow": 155, "arrow_broad": 2, "arrow_bodkin": 3, "snare": 12, "camp_kit": 15, "father_bow": 60, "father_letter": 1,
 	"roast_venison": 10, "roast_boar": 12, "burnt_meat": 1, "hunter_stew": 14, "herbal_tea": 6,
 	# ruínas
 	"old_key": 0, "relic_crown": 0, "relic_seal": 500, "relic_tablet": 350, "relic_idol": 420, "ancient_blade": 260,
@@ -1239,6 +1260,13 @@ func _build_items() -> bool:
 			{"equip_slot": ItemData.Slot.RANGED, "weapon_kind": ItemData.WeaponKind.BOW, "damage": 42.0,
 			"attack_range": 120.0, "attack_cooldown": 0.85, "magazine_size": 1, "ammo_item": &"arrow",
 			"max_durability": 300.0, "world_rotation": Vector3(90, 0, 0)}),
+		_item("father_bow", "Arco do seu pai", "O arco de teixo do seu pai, com a empunhadura gasta pela mão dele. Um pouco mais forte que o arco longo comum.",
+			C.WEAPON, 1.0, 1, W.BOX, Vector3(0.06, 0.2, 1.45), Color(0.38, 0.22, 0.1),
+			{"model_from": "bow", "equip_slot": ItemData.Slot.RANGED, "weapon_kind": ItemData.WeaponKind.BOW, "damage": 48.0,
+			"attack_range": 125.0, "attack_cooldown": 0.8, "magazine_size": 1, "ammo_item": &"arrow",
+			"max_durability": 420.0, "world_rotation": Vector3(90, 0, 0)}),
+		_item("father_letter", "Carta do seu pai", "A carta que estava no baú do alçapão, com a letra apertada do seu pai.",
+			C.MISC, 0.01, 1, W.BOX, Vector3(0.2, 0.01, 0.27), Color(0.9, 0.85, 0.72), {"use_verb": "Ler"}),
 		_item("arrow", "Flechas", "Flechas com ponta de ferro e penas. Dá para recolher as que não quebram.",
 			C.AMMO, 0.04, 30, W.BOX, Vector3(0.02, 0.02, 0.8), Color(0.62, 0.48, 0.3),
 			{"world_rotation": Vector3(90, 0, 0)}),

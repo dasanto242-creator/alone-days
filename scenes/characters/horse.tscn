@@ -14,28 +14,28 @@ height = 2.3
 [sub_resource type="SphereShape3D" id="SphereShape3D_cg23r"]
 radius = 0.9
 
-[node name="Horse" type="CharacterBody3D" unique_id=628461898]
+[node name="Horse" type="CharacterBody3D" unique_id=1414345877]
 collision_layer = 32
 collision_mask = 49
 script = ExtResource("1_46ivy")
 
-[node name="FootShape" type="CollisionShape3D" parent="." unique_id=1936143567]
+[node name="FootShape" type="CollisionShape3D" parent="." unique_id=2032169947]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.4, 0)
 shape = SubResource("SphereShape3D_k3062")
 
-[node name="BodyShape" type="CollisionShape3D" parent="." unique_id=2085594214]
+[node name="BodyShape" type="CollisionShape3D" parent="." unique_id=141752412]
 transform = Transform3D(1, 0, 0, 0, -4.371139e-08, -1, 0, 1, -4.371139e-08, 0, 1.35, -0.05)
 shape = SubResource("CapsuleShape3D_wpy4c")
 
-[node name="Pivot" type="Node3D" parent="." unique_id=1711844742]
+[node name="Pivot" type="Node3D" parent="." unique_id=680230326]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.35, 0)
 
 [node name="Model" parent="Pivot" unique_id=673435756 instance=ExtResource("2_wd1qk")]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, -1.35, 0)
 
-[node name="MountArea" type="Area3D" parent="." unique_id=1851688566]
+[node name="MountArea" type="Area3D" parent="." unique_id=492575323]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.8, 1, -0.3)
 script = ExtResource("3_toq1k")
 
-[node name="Shape" type="CollisionShape3D" parent="MountArea" unique_id=508465468]
+[node name="Shape" type="CollisionShape3D" parent="MountArea" unique_id=1427245239]
 shape = SubResource("SphereShape3D_cg23r")

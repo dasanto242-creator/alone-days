@@ -505,6 +505,8 @@ func _aim_assist(delta: float) -> void:
 				continue
 			var sc := (t.get_node("Visual") as Node3D).scale.y if t.has_node("Visual") else 1.0
 			var aim_at := t.global_position + Vector3.UP * (1.25 if t is Bandit else 0.6) * sc
+			if t.has_method("aim_point"):
+				aim_at = t.call("aim_point")
 			var to := aim_at - cam.global_position
 			var d := to.length()
 			if d > 70.0 or d < 2.0 or to.normalized().dot(fwd) < 0.97:

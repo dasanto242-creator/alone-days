@@ -6,17 +6,17 @@
 [sub_resource type="BoxShape3D" id="BoxShape3D_dos4l"]
 size = Vector3(0.4, 0.75, 1.1)
 
-[node name="Wolf" type="CharacterBody3D" unique_id=429155169]
+[node name="Wolf" type="CharacterBody3D" unique_id=840560138]
 collision_layer = 16
 floor_snap_length = 0.4
 script = ExtResource("1_ptoh7")
 species = "wolf"
 max_health = 70.0
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=833277142]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=1843994648]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.375, 0)
 shape = SubResource("BoxShape3D_dos4l")
 
-[node name="Visual" type="Node3D" parent="." unique_id=1189945439]
+[node name="Visual" type="Node3D" parent="." unique_id=1775508919]
 
 [node name="Model" parent="Visual" unique_id=801281335 instance=ExtResource("2_d1dyp")]

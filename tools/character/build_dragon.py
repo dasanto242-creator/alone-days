@@ -963,6 +963,40 @@ def create_animations(rig):
         jaw = 34 * smooth((f - 10) / 6) * (1 - smooth((f - 40) / 8)) + 3 * math.sin(f * 1.7) * k
         return pose_ground(rig, t, None, 1.0, look=0, neck_raise=26 * k, jaw=jaw, wing_spread=0.55 * k, rear=8 * k)
     bake_action(rig, "roar", 60, roar, 1)
+
+    # --- luta (dragão selvagem): mordida, sopro de fogo, rabada, dor, exausto
+    def bite(t, f):
+        wind = smooth(f / 9) * (1 - smooth((f - 9) / 4))          # recolhe o pescoço
+        strike = smooth((f - 9) / 5) * (1 - smooth((f - 20) / 10))  # bote para a frente e para baixo
+        jaw = 30 * smooth(f / 8) * (1 - smooth((f - 13) / 3)) + 6 * strike
+        return pose_ground(rig, t, None, 1.0, look=0, neck_raise=16 * wind - 16 * strike, jaw=jaw,
+                           wing_spread=0.25 * wind, rear=5 * wind - 4 * strike)
+    bake_action(rig, "bite", 30, bite, 1)
+
+    def breath(t, f):
+        up = smooth(f / 12) * (1 - smooth((f - 14) / 6))            # puxa o ar
+        aim = smooth((f - 14) / 6) * (1 - smooth((f - 62) / 10))   # cospe o fogo à frente, cabeça baixa
+        jaw = 14 * up + 32 * aim + 2.5 * math.sin(f * 2.3) * aim
+        return pose_ground(rig, t, None, 1.0, look=6 * math.sin(f / 9) * aim, neck_raise=24 * up - 7 * aim, jaw=jaw,
+                           wing_spread=0.45 * (up + aim * 0.6), rear=10 * up + 3 * aim)
+    bake_action(rig, "breath", 80, breath, 1)
+
+    def tail_swipe(t, f):
+        k = smooth(f / 8) * (1 - smooth((f - 26) / 10))
+        sweep = math.sin(min(max((f - 4) / 22, 0.0), 1.0) * math.pi) # vai e volta
+        p = pose_ground(rig, t, None, 1.0, look=-35 * sweep, neck_raise=6 * k, jaw=8 * k, wing_spread=0.3 * k)
+        tail_pose(p, t, amp_yaw=0.0, amp_pitch=0.5, lift=-1.0 + 2.0 * k, curl=-12 * k + 9.0 * sweep * 2.2)
+        return p
+    bake_action(rig, "tail_swipe", 36, tail_swipe, 1)
+
+    def hurt(t, f):
+        k = smooth(f / 3) * (1 - smooth((f - 6) / 12))
+        return pose_ground(rig, t, None, 1.0, look=12 * k, neck_raise=18 * k, jaw=22 * k, wing_spread=0.35 * k, rear=7 * k)
+    bake_action(rig, "hurt", 20, hurt, 1)
+
+    # vencido: deitado, cabeça no chão, respirando pesado (o jogador pode domar)
+    bake_action(rig, "exhausted", 120, lambda t, f: pose_ground(rig, t, None, breathe=2.2, lie=1.0, neck_raise=-12,
+                                                                jaw=4 + 3 * math.sin(2 * math.pi * t / 2.0)), 2)
     # batida de asas (0,8 s)
     bake_action(rig, "flap", 24, lambda t, f: pose_flight(rig, t, phase=f / 24), 1)
     # pairar (para pousar): batidas para a frente, corpo de pé, patas soltas

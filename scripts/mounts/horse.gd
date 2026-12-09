@@ -32,6 +32,12 @@ const STATES: Array[StringName] = [&"idle", &"graze", &"walk", &"trot", &"canter
 
 @export var coat_tint := Color(1, 1, 1)
 @export var horse_name := "Cavalo"
+## Cavalo do jogador (a égua da família): o assobio chama este primeiro, de qualquer distância.
+@export var owned := false
+## Estrela branca na testa.
+@export var star := false
+## Amarrado (na cocheira): não sai passeando sozinho.
+@export var tethered := false
 
 var rider: Node3D = null
 var gait := Gait.STAND
@@ -79,9 +85,54 @@ func _ready() -> void:
 		if _anim.has_animation(a):
 			_anim.get_animation(a).loop_mode = Animation.LOOP_LINEAR
 	_tint()
+	if star:
+		add_star(_model)
 	_build_tree()
 	_set_anim(&"idle")
 	_idle_clock = randf() * 6.0
+
+
+## Estrela branca na testa (no osso da cabeça, encostada na pele). Serve para qualquer modelo de
+## cavalo (a abertura usa no potro).
+static func add_star(model: Node3D) -> void:
+	var sk := model.find_child("Skeleton3D", true, false) as Skeleton3D
+	if sk == null or sk.find_bone("head") < 0:
+		return
+	var ba := BoneAttachment3D.new()
+	ba.name = "StarAttach"
+	ba.bone_name = "head"
+	sk.add_child(ba)
+	var rest := sk.get_bone_global_rest(sk.find_bone("head"))
+	# testa: rosto inclinado (do focinho para as orelhas); normal para frente e para cima
+	var up := Vector3(0, 0.864, 0.503)
+	var n := Vector3(0, 0.503, -0.864)
+	var at := Vector3(0, 2.062, -1.497) + n * 0.012
+	var star_xf := Transform3D(Basis(Vector3.RIGHT, up, -n).orthonormalized(), at)
+	var mi := MeshInstance3D.new()
+	mi.name = "Star"
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.075, 0.12, 0.006)
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.95, 0.94, 0.9)
+	mat.roughness = 0.9
+	bm.material = mat
+	mi.mesh = bm
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	ba.add_child(mi)
+	mi.transform = rest.affine_inverse() * star_xf
+
+
+## Sela, arreio e manta (some no potro e enquanto Tomé não sela a égua na abertura).
+func set_tack(on: bool) -> void:
+	for n in ["HorseLeather", "HorseIron", "HorseCloth"]:
+		var m := _model.find_child(n, true, false) as Node3D
+		if m:
+			m.visible = on
+
+
+func has_tack() -> bool:
+	var m := _model.find_child("HorseLeather", true, false) as Node3D
+	return m == null or m.visible
 
 
 ## Pelagem: a textura baia é multiplicada pela cor (preto, alazão...).
@@ -146,6 +197,8 @@ func is_occupied() -> bool:
 
 
 func set_rider(r: Node3D) -> void:
+	if r != null:
+		tethered = false
 	rider = r
 	if r:
 		speed = 0.0       # para para o cavaleiro subir
@@ -457,7 +510,7 @@ func _riderless(delta: float) -> Array:
 			_graze = false
 			_wander_time = 0.0
 			_idle_clock = randf_range(3.0, 7.0)
-	if _wander_time > 0.0:
+	if _wander_time > 0.0 and not tethered:
 		_wander_time -= delta
 		_graze = false
 		return [_avoid(_wander_dir), SPEED[Gait.WALK]]

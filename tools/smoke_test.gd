@@ -35,8 +35,23 @@ func _ready() -> void:
 	(world.get_node("EventDirector") as EventDirector).enabled = false
 	(world.get_node("Wildlife") as Node).process_mode = Node.PROCESS_MODE_DISABLED
 	_check("Começa com uma bolsa de 25 moedas", _player.inventory.count_of(&"coin") == 25)
+	# história: jogo novo começa no Sítio do Riacho, sem itens soltos; dragão selvagem bem longe
+	var site := get_tree().get_first_node_in_group("homestead") as Node3D
+	_check("Começa no Sítio do Riacho (%.0f m da casa)" % (_player.global_position.distance_to(site.global_position) if site else -1.0),
+		site != null and _player.global_position.distance_to(site.global_position) < 20.0)
+	_check("Sem itens soltos no começo", world.get_node_or_null("Loot") == null
+		and _player.global_position.distance_to(Vector3(0, 0, 6)) > 100.0)
+	var wild := world.get_node("Dragon") as Dragon
+	_check("Dragão selvagem dormindo no ninho, longe (%.0f m)" % wild.global_position.distance_to(site.global_position),
+		wild.is_wild() and not wild.tamed and wild.global_position.distance_to(site.global_position) > 700.0)
+	var mare := Story.mare(get_tree())
+	_check("Estrela (a égua da família) na cocheira de Tomé, com a estrela na testa",
+		mare != null and mare.horse_name == "Estrela" and mare.find_child("Star", true, false) != null
+		and mare.global_position.distance_to(site.global_position) < 40.0)
+	_check("Tomé no sítio", get_tree().get_nodes_in_group("story_npcs").size() == 1)
+	_old_start(world)
 	_player.inventory.consume(&"coin", 25)   # os testes antigos contam pilhas a partir do zero
-	_check("Três cavalos soltos no campo", get_tree().get_nodes_in_group("horses").size() == 3)
+	_check("Três cavalos soltos no campo (e a Estrela)", get_tree().get_nodes_in_group("horses").size() == 4)
 	_check("Sem carro no mundo", world.find_child("Car", false, false) == null)
 	var only := OS.get_environment("SMOKE_ONLY")   # ex.: SMOKE_ONLY=round6,hero (só para depurar)
 	if only != "":
@@ -428,6 +443,7 @@ func _run_stage2() -> void:
 	await _run_menu()
 	await _run_save()
 	await _run_combat_plus()
+	await _run_story()
 
 	# --- Morte
 	stats.apply_damage(500.0)
@@ -3513,3 +3529,205 @@ func _run_combat_plus() -> void:
 		wh.y - wolf.global_position.y > 0.5 and wh.y - wolf.global_position.y < 1.3)
 	wolf.queue_free()
 	stats.health = 100.0
+
+
+## Os testes antigos foram escritos para o começo antigo: dragão domado perto da casa velha e os
+## itens soltos no chão. Monta isso só para eles (o jogo de verdade não tem).
+func _old_start(world: Node) -> void:
+	var d := world.get_node("Dragon") as Dragon
+	d.set_tamed(true, true)
+	d.global_position = Vector3(30.0, 0.05, 4.0)
+	d.rotation_degrees.y = 25.0
+	var loot := Node3D.new()
+	loot.name = "TestLoot"
+	world.add_child(loot)
+	var items := [["water_bottle", Vector3(1.5, 0.85, -15.6), 1], ["can_beans", Vector3(2.1, 0.85, -15.5), 2],
+		["bandage", Vector3(-3.0, 0.1, -12.6), 2], ["jacket", Vector3(-1.6, 0.1, -16.0), 1],
+		["backpack", Vector3(-10.3, 0.0, 2.4), 1], ["water_bottle", Vector3(-9.6, 0.0, 6.5), 1],
+		["cereal_bar", Vector3(5.0, 1.0, 3.0), 3], ["soda_can", Vector3(12.5, 1.5, -4.5), 1],
+		["can_beans", Vector3(11.3, 1.5, -5.2), 1], ["soda_can", Vector3(-12.6, 0.02, -8.0), 1],
+		["sword", Vector3(6.6, 0.04, 4.8), 1], ["shield", Vector3(10.4, 0.06, 1.0), 1], ["axe", Vector3(-15.0, 0.03, 13.0), 1],
+		["bow", Vector3(8.6, 0.05, 6.4), 1], ["arrow", Vector3(9.4, 0.05, 6.9), 20], ["sword", Vector3(2.5, 0.87, -15.3), 1]]
+	for it: Array in items:
+		var p := (load("res://scenes/world/item_pickup.tscn") as PackedScene).instantiate() as Node3D
+		p.set("item_id", StringName(it[0]))
+		p.set("quantity", it[2])
+		p.position = (it[1] as Vector3) + Vector3.UP * 0.06
+		loot.add_child(p)
+	_teleport(Vector3(0, 0.05, 6), 0.0)
+	_player.set_facing_yaw(0.0)
+	_rig.set("_yaw_deg", 0.0)
+	_rig.snap_to_target()
+	# a égua da família não atende o assobio nos testes antigos (eles chamam o Horse0)
+	var mare := Story.mare(get_tree())
+	if mare:
+		mare.owned = false
+		mare.set_meta("story_mare", true)
+	# como num jogo que já passou da abertura (o Salvar/Carregar não recomeça a abertura)
+	Story.intro_done = true
+	Story.cache_taken = true
+	Story.crow_camp_found = true   # o marcador dos Corvos atrapalharia a conta dos marcadores
+
+
+func _run_story() -> void:
+	for h in get_tree().get_nodes_in_group("horses"):
+		if h.has_meta("story_mare"):
+			(h as Horse).owned = true
+	print("\n-- História: dragão selvagem e a abertura --")
+	var world := _player.get_parent()
+	var d := world.get_node("Dragon") as Dragon
+	_player.stats.health = 100.0
+	_player.stats.stamina = 100.0
+	# ---- dragão selvagem: acorda, ataca, voa, cansa e é domado
+	d.set_tamed(false)
+	d.call("_enter", Dragon.State.LYING)
+	await _frames(2)
+	var brain := d.brain
+	brain.home = d.global_position
+	_check("Selvagem: sem 'Montar' e montar não funciona", (d.get_node("MountArea") as DragonMount).get_interaction_prompt() == ""
+		and d.is_in_group("enemies"))
+	var fwd := -d.global_basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	_teleport(d.global_position + fwd * 30.0 + Vector3.UP * 0.1, 0.0)
+	await get_tree().create_timer(0.6).timeout
+	_check("Acorda com o jogador perto (%s)" % DragonBrain.S.keys()[brain.state], brain.is_awake())
+	await get_tree().create_timer(3.6).timeout
+	var bar_ok := brain.get("_layer") != null and (brain.get("_layer") as CanvasLayer).visible
+	_check("Barra do chefe aparece (Dragão Ancião)", bar_ok)
+	# mordida: jogador colado na frente
+	fwd = -d.global_basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	_teleport(d.global_position + fwd * 4.0 + Vector3.UP * 0.1, 0.0)
+	_player.face_dir(-fwd)
+	if _player.combat and _player.combat.blocking:
+		_player.combat.call("_set_block", false)
+	var hp0 := _player.stats.health
+	var st0 := _player.stats.stamina
+	brain.set("_cool", 0.0)
+	brain.call("_enter", DragonBrain.S.BITE)
+	await get_tree().create_timer(1.1).timeout
+	_check("Mordida acerta (vida %.0f -> %.0f, fôlego %.0f -> %.0f)" % [hp0, _player.stats.health, st0, _player.stats.stamina],
+		_player.stats.health < hp0 or _player.stats.stamina < st0 - 5.0)
+	# fogo: jogador a 9 m na frente
+	_player.stats.health = 100.0
+	fwd = -d.global_basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	_teleport(d.global_position + fwd * 9.0 + Vector3.UP * 0.1, 0.0)
+	brain.call("_enter", DragonBrain.S.BREATH)
+	await get_tree().create_timer(1.8).timeout
+	var br := brain.get("_breath") as GPUParticles3D
+	_check("Sopro de fogo: chamas saindo da boca", br != null and br.emitting)
+	await get_tree().create_timer(0.6).timeout
+	_check("Fogo queima quem está no cone (vida %.0f)" % _player.stats.health, _player.stats.health < 100.0)
+	# rabada: jogador atrás
+	_player.stats.health = 100.0
+	await get_tree().create_timer(0.8).timeout
+	fwd = -d.global_basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	_teleport(d.global_position - fwd * 5.0 + Vector3.UP * 0.1, 0.0)
+	await _frames(3)
+	brain.call("_enter", DragonBrain.S.TAIL)
+	await get_tree().create_timer(1.0).timeout
+	_check("Rabada em quem fica atrás (vida %.0f)" % _player.stats.health, _player.stats.health < 100.0)
+	_player.stats.health = 100.0
+	# dano: a 64% levanta voo
+	_teleport(d.global_position + fwd * 12.0 + Vector3.UP * 0.1, 0.0)
+	brain.call("_enter", DragonBrain.S.CHASE)
+	var y0 := d.global_position.y
+	var res := d.receive_attack(_player, DragonBrain.MAX_HP * 0.37, false, d.head_point())
+	_check("Golpe no dragão conta (%s, vida %.0f%%)" % [res, brain.ratio() * 100.0], res == "hit" and brain.ratio() < 0.64)
+	await get_tree().create_timer(2.6).timeout
+	_check("Com 2/3 da vida levanta voo e paira (%s, %.1f m)" % [DragonBrain.S.keys()[brain.state], d.global_position.y - y0],
+		brain.state == DragonBrain.S.HOVER and d.global_position.y - y0 > 3.0)
+	# flechada no alto também conta; até 15%: pousa e cai exausto
+	d.receive_attack(_player, DragonBrain.MAX_HP, false, Vector3.ZERO)
+	var t0 := Time.get_ticks_msec()
+	while brain.state != DragonBrain.S.EXHAUSTED and Time.get_ticks_msec() - t0 < 8000:
+		await _frames(5)
+	_check("Com 15%% da vida pousa e cai exausto (%s, %.0f%%)" % [DragonBrain.S.keys()[brain.state], brain.ratio() * 100.0],
+		brain.state == DragonBrain.S.EXHAUSTED and is_equal_approx(brain.ratio(), DragonBrain.EXHAUST_AT))
+	_teleport(d.mount_position() + d.global_basis * Vector3(-0.6, 0, 0.2) + Vector3.UP * 0.1, 0.0)
+	await _frames(8)
+	var interact_btn := _hud.get_node("%InteractButton") as ActionButton
+	_check("Exausto: 'Domar o dragão' (%s)" % interact_btn.label, interact_btn.label == "Domar o dragão")
+	await _tap_action("interact")
+	await get_tree().create_timer(3.0).timeout
+	_check("Domado: sela aparece, deixa de ser inimigo, salvo na história", d.tamed and d.brain == null
+		and Story.dragon_tamed and not d.is_in_group("enemies")
+		and (d.find_child("SaddleAll", true, false) as Node3D).visible)
+	await get_tree().create_timer(1.6).timeout
+	_check("Domado: 'Montar' (%s)" % (d.get_node("MountArea") as DragonMount).get_interaction_prompt(),
+		(d.get_node("MountArea") as DragonMount).get_interaction_prompt() == "Montar")
+	# ---- abertura inteira (acelerada) até o controle voltar, já cavalgando a Estrela
+	_player.stats.health = 100.0
+	var site := get_tree().get_first_node_in_group("homestead") as Node3D
+	_teleport(site.global_transform * Vector3(1.5, 0.1, 7.5), 0.0)
+	Story.cache_taken = false
+	Story.intro_done = false
+	Story.crow_camp_found = false
+	await _frames(5)
+	var c := IntroCutscene.start(get_tree())
+	await get_tree().create_timer(2.0).timeout
+	_check("Abertura: faixas de cinema, HUD e jogador escondidos", c.bars_amount() > 0.9
+		and not (_hud as CanvasLayer).visible and not _player.visible and get_viewport().get_camera_3d() == c.cam)
+	_check("Abertura: só o passado aparece (casa inteira)", (site.get_node("Past") as Node3D).visible
+		and not (site.get_node("Present") as Node3D).visible)
+	Engine.time_scale = 6.0
+	var acts := {}
+	var subs := 0
+	var last_sub := ""
+	t0 = Time.get_ticks_msec()
+	while is_instance_valid(c) and not c.done and Time.get_ticks_msec() - t0 < 700000:
+		acts[c._act] = true
+		if c.subtitle_text() != last_sub and c.subtitle_text() != "":
+			last_sub = c.subtitle_text()
+			subs += 1
+		await _frames(2)
+	Engine.time_scale = 1.0
+	print("   abertura: %.0f s (x6)" % ((Time.get_ticks_msec() - t0) / 1000.0))
+	_check("Abertura passa pelos 4 atos até o fim (%s, %d falas)" % [str(acts.keys()), subs],
+		acts.size() == 4 and is_instance_valid(c) and c.done and subs >= 30)
+	var inv := _player.inventory
+	_check("Baú do pai vira itens de verdade: mochila, arco do pai, espada, flechas, carta",
+		inv.equipped(ItemData.Slot.BACK) != null and inv.equipped(ItemData.Slot.RANGED) != null
+		and inv.equipped(ItemData.Slot.RANGED).item_id == &"father_bow" and inv.equipped(ItemData.Slot.MELEE) != null
+		and inv.count_of(&"father_letter") == 1 and inv.count_of(&"arrow") >= 24)
+	_check("Termina montado na Estrela, com o controle de volta", _player.riding_horse() and _player.horse == Story.mare(get_tree())
+		and (_hud as CanvasLayer).visible and _player.visible and get_viewport().get_camera_3d() != c.cam)
+	_check("Depois da abertura: casa em ruínas, alçapão aberto, Estrela selada", (site.get_node("Present") as Node3D).visible
+		and not (site.get_node("Past") as Node3D).visible and absf((site.get_node("Hatch/Lid") as Node3D).rotation.x) > 1.0
+		and _player.horse.has_tack() and Story.intro_done)
+	await get_tree().create_timer(0.8).timeout
+	_check("Marcador dos Corvos no mapa", get_tree().get_nodes_in_group("quest_markers").size() >= 1)
+	# a carta abre o texto
+	var got := [""]
+	var cb := func(t: String, _x: String) -> void: got[0] = t
+	Events.note_requested.connect(cb)
+	await get_tree().create_timer(3.0).timeout
+	_player.dismount_horse()
+	await get_tree().create_timer(2.5).timeout
+	_player.use_item(inv.index_of(&"father_letter"))
+	Events.note_requested.disconnect(cb)
+	_check("Carta do pai: 'Ler' abre o texto", got[0] == Story.LETTER_TITLE)
+	# ---- pular: estado final igual
+	Story.cache_taken = false
+	Story.intro_done = false
+	if _player.riding_horse():
+		_player.dismount_horse()
+		await get_tree().create_timer(2.0).timeout
+	var c2 := IntroCutscene.start(get_tree(), 2)
+	await get_tree().create_timer(2.0).timeout
+	c2.request_skip()
+	t0 = Time.get_ticks_msec()
+	while is_instance_valid(c2) and not c2.done and Time.get_ticks_msec() - t0 < 10000:
+		await _frames(3)
+	await get_tree().create_timer(0.5).timeout
+	var mare := Story.mare(get_tree())
+	_check("Pular: volta o controle, ao lado da Estrela selada, sem quebrar nada",
+		c2.done and Story.intro_done and (_hud as CanvasLayer).visible and _player.visible
+		and _player.process_mode != Node.PROCESS_MODE_DISABLED and mare.has_tack()
+		and _player.global_position.distance_to(mare.global_position) < 4.0)

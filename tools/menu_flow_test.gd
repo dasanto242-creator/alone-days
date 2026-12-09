@@ -28,7 +28,19 @@ func _ready() -> void:
 		printerr("   carregando... ", (Time.get_ticks_msec() - t0) / 1000, " s ", LoadingScreen.active.get("_label").text if is_instance_valid(LoadingScreen.active) else "")
 	var secs := (Time.get_ticks_msec() - t0) / 1000.0
 	var p := get_tree().get_first_node_in_group("player") as PlayerController
-	_check("Mundo carregado e jogável (%.1f s)" % secs, p != null and not is_instance_valid(LoadingScreen.active))
+	_check("Mundo carregado (%.1f s)" % secs, p != null and not is_instance_valid(LoadingScreen.active))
+	# jogo novo: a abertura começa sozinha; pular devolve o controle
+	var intro := get_tree().current_scene.get_node_or_null("IntroCutscene") as IntroCutscene
+	_check("Jogo novo começa com a abertura", intro != null and Story.intro_pending)
+	if intro:
+		await get_tree().create_timer(1.5).timeout
+		intro.request_skip()
+		var ts := Time.get_ticks_msec()
+		while is_instance_valid(intro) and not intro.done and Time.get_ticks_msec() - ts < 15000:
+			await get_tree().create_timer(0.2).timeout
+		await get_tree().create_timer(0.5).timeout
+	_check("Pulou a abertura: jogável, com o arco do pai", p != null and p.visible and Story.intro_done
+		and p.inventory.equipped(ItemData.Slot.RANGED) != null and p.inventory.equipped(ItemData.Slot.RANGED).item_id == &"father_bow")
 	_check("Salvamento automático ligado no jogo", SaveGame.enabled)
 	if p == null:
 		_end()

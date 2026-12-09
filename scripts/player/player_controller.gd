@@ -441,6 +441,11 @@ func call_horse() -> void:
 		if h == null or h.is_occupied():
 			continue
 		var d := h.global_position.distance_to(global_position)
+		if h.owned and d < 2500.0:
+			# a égua da família ouve o assobio de longe e vem na frente dos outros
+			best = h
+			best_d = d
+			break
 		if d < best_d:
 			best_d = d
 			best = h
@@ -450,6 +455,16 @@ func call_horse() -> void:
 		return
 	if best_d < 4.0:
 		return
+	if best.owned and best_d > 200.0:
+		# muito longe: ela "chega" de trás do jogador, fora da vista, e vem galopando
+		var back := -facing()
+		back.y = 0.0
+		var spot := global_position + back.normalized() * 70.0
+		var q := PhysicsRayQueryParameters3D.create(spot + Vector3.UP * 300.0, spot + Vector3.DOWN * 300.0, 1)
+		var hit := get_world_3d().direct_space_state.intersect_ray(q)
+		if hit:
+			best.global_position = (hit.position as Vector3) + Vector3.UP * 0.2
+			best.velocity = Vector3.ZERO
 	best.call_to(self)
 	Events.notify.emit("%s está vindo" % best.horse_name)
 
@@ -458,7 +473,7 @@ func call_horse() -> void:
 ## Vai até o lado esquerdo do dragão deitado, sobe pela asa dobrada e senta na sela.
 func mount_dragon(d: Dragon) -> void:
 	if dragon != null or horse != null or d.is_occupied() or not d.is_lying() or _busy > 0.0 \
-			or stats.is_dead or parkour.is_active():
+			or stats.is_dead or parkour.is_active() or not d.tamed:
 		return
 	if held != null and not store_held():
 		return
@@ -1206,6 +1221,9 @@ func use_item(index: int) -> bool:
 		return Fishing.start(self)
 	if d.id == &"hunting_map":
 		return HuntingMap.open(self)
+	if d.id == &"father_letter":
+		Events.note_requested.emit(Story.LETTER_TITLE, Story.LETTER)
+		return true
 	inventory.take_from(index, 1)
 	return _consume(d)
 

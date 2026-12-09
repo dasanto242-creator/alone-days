@@ -99,6 +99,11 @@ func _draw_labels(r: Rect2, font: Font) -> void:
 		elif kind == "ruin":
 			col = Color(0.88, 0.84, 0.74)
 			draw_rect(Rect2(at - Vector2(4, 4), Vector2(8, 8)), Color(0.4, 0.38, 0.34))
+		elif kind == "home":
+			col = Color(1.0, 0.86, 0.5)
+			fs = 16
+			draw_rect(Rect2(at - Vector2(5, 2), Vector2(10, 8)), Color(0.95, 0.8, 0.45))
+			draw_colored_polygon(PackedVector2Array([at + Vector2(-7, -2), at + Vector2(0, -9), at + Vector2(7, -2)]), Color(0.6, 0.25, 0.15))
 		var w := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
 		var pos := at + Vector2(-w * 0.5, -10.0)
 		for o: Vector2 in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:

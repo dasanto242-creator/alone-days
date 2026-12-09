@@ -31,7 +31,10 @@ mats.ZOMBIE = ZOMBIE
 BANDIT = os.environ.get("VARIANT") == "bandit"
 mats.BANDIT = BANDIT
 # VARIANT=villager gera o morador (túnica clara que o jogo tinge de várias cores, rosto mais velho)
-VILLAGER = os.environ.get("VARIANT") == "villager"
+# VARIANT=child gera o menino da abertura (corpo de criança ~10 anos; mesmo esqueleto/animações,
+# roupa e rosto do pipeline do morador)
+CHILD = os.environ.get("VARIANT") == "child"
+VILLAGER = os.environ.get("VARIANT") in ("villager", "child")
 mats.VILLAGER = VILLAGER
 HERO = not (ZOMBIE or BANDIT or VILLAGER)   # protagonista: mais detalhe (cabelo, barba, equipamento)
 mats.HERO = HERO
@@ -64,6 +67,15 @@ if VILLAGER:
         ("macrodetails/caucasian-male-young.target", 0.45),
         ("macrodetails/african-male-young.target", 0.35),
         ("macrodetails/asian-male-young.target", 0.2),
+    ]
+
+if CHILD:
+    BODY_TARGETS = [
+        ("macrodetails/universal-male-child-averagemuscle-averageweight.target", 0.85),
+        ("macrodetails/universal-male-child-averagemuscle-minweight.target", 0.15),
+        ("macrodetails/caucasian-male-child.target", 0.55),
+        ("macrodetails/african-male-child.target", 0.3),
+        ("macrodetails/asian-male-child.target", 0.15),
     ]
 
 if ZOMBIE:

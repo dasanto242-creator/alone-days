@@ -6,6 +6,7 @@ extends RefCounted
 ## Tudo que é parado vira poucas malhas juntas por material (poucas chamadas de desenho).
 
 const WorldGen := preload("res://tools/world_gen.gd")
+const HomesteadGen := preload("res://tools/homestead_gen.gd")
 const SETTLEMENT := "res://scripts/world/settlement.gd"
 const SHOP := "res://scripts/world/shop.gd"
 const CHEST := "res://scripts/world/loot_chest.gd"
@@ -34,6 +35,10 @@ var camp_spots: Array = []
 var chest_count := 0
 var _rocks: Array = []
 var house_count := 0
+## Lugares da história (homestead_gen.gd): o sítio do herói e o ninho do dragão.
+var homestead: HomesteadGen
+var lair: Node3D
+var lair_pos := Vector3.INF
 
 
 class Batch:
@@ -1004,6 +1009,13 @@ func build_all(root: Node3D, caves_root: Node3D) -> void:
 				_wreck(places, i)
 			"bones":
 				_giant_bones(places, i)
+			"homestead":
+				homestead = HomesteadGen.new(self)
+				homestead.build_homestead(places, i)
+			"lair":
+				var hg := HomesteadGen.new(self)
+				lair = hg.build_lair(places, i)
+				lair_pos = lair.position
 	_waterfall_cave(root, caves_root)
 	_roads(root)
 	_hidden_chests(root)
@@ -3384,6 +3396,7 @@ func _cap(faces: PackedVector3Array, ring: Array, center: Vector3) -> void:
 # ================================================================ lugares escondidos e histórias
 
 const NOTES := {
+	"lair": ["Página de um caçador", "Segui o rastro de queimado até o planalto. Lá no alto, onde nem o vento quer ficar, ele dorme em cima de ossos.\n\nVi de longe: deitado parece pedra, mas quando respira o chão treme. Os velhos de Alvaneve juram que ninguém doma um desses — só quem o vence e fica de pé até ele cansar.\n\nEu não fico. Volto amanhã para casa."],
 	"brejo": ["Diário de Mirela", "Dia 12. A água subiu de novo. O poço agora só dá lama.\n\nDia 15. O velho Tomé diz que ouviu sinos no brejo à noite. Ninguém mais sai depois que escurece.\n\nDia 19. Levaram as crianças para Valdoria. Eu fico. Escondi as economias da família debaixo do assoalho da casa do ferreiro — se alguém achar isto, que faça bom uso."],
 	"temple": ["Inscrição na parede", "\"Aos que guardam a chama: o caminho dos fiéis abre-se ao toque do altar. Os profanos encontrarão apenas pedra.\"\n\nAbaixo, riscado à faca por outra mão: \"Pedra coisa nenhuma. Tem uma porta atrás do altar. Voltaremos com tochas. — R.\""],
 	"crypt": ["Últimas palavras de R.", "A porta fechou atrás de nós. Os outros foram embora com o ouro e me deixaram aqui com a perna quebrada.\n\nSe a passagem abriu para você, saia logo. E leve o que puder do baú: eu já não preciso."],

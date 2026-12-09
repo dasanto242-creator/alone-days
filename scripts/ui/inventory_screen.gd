@@ -350,6 +350,8 @@ const HELP := {
 	&"steel_sword": ["Como lutar", "fight"],
 	&"bow": ["Como usar o arco", "bow"],
 	&"horn_bow": ["Como usar o arco", "bow"],
+	&"father_bow": ["Como usar o arco", "bow"],
+	&"war_bow": ["Como usar o arco", "bow"],
 }
 
 const FIGHT_GUIDE := """Atacar: toques no ritmo fazem a sequência de até 4 golpes. Segurar = golpe forte (quebra a defesa).

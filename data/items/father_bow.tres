@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Texture2D" path="res://assets/icons/items/bow.png" id="1_ajr1m"]
+[ext_resource type="PackedScene" path="res://assets/models/weapons/bow.glb" id="2_tnrqa"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="3_8ocgf"]
+
+[resource]
+script = ExtResource("3_8ocgf")
+id = &"father_bow"
+display_name = "Arco do seu pai"
+description = "O arco de teixo do seu pai, com a empunhadura gasta pela mão dele. Um pouco mais forte que o arco longo comum."
+icon = ExtResource("1_ajr1m")
+category = 6
+weight = 1.0
+max_durability = 420.0
+price = 60
+equip_slot = 6
+weapon_kind = 3
+damage = 48.0
+attack_range = 125.0
+magazine_size = 1
+ammo_item = &"arrow"
+model = ExtResource("2_tnrqa")
+world_rotation = Vector3(90, 0, 0)
+world_size = Vector3(0.06, 0.2, 1.45)
+world_color = Color(0.38, 0.22, 0.1, 1)

@@ -50,6 +50,9 @@ const PLACES := [
 	["Castelo de Varn", "castle", 70.0, -470.0, 34.0],
 	["Naufrágio do Gaivota", "wreck", 0.0, 520.0, 12.0],
 	["Ossada do Gigante", "bones", 380.0, 905.0, 14.0],
+	# história: o sítio onde o herói nasceu (começo da campanha) e o ninho do dragão, bem longe
+	["Sítio do Riacho", "homestead", -180.0, 220.0, 34.0],
+	["Ninho do Dragão", "lair", 50.0, -775.0, 30.0],
 ]
 ## Biomas: [x, z, raio]
 const DESERT := Vector3(560.0, 770.0, 310.0)

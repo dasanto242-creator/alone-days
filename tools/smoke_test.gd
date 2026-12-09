@@ -2572,7 +2572,10 @@ func _run_bow() -> void:
 	await _frames(3)
 	_check("Atirar: solta a flecha (%d → %d)" % [arrows, inv.count_of(&"arrow")], inv.count_of(&"arrow") == arrows - 1
 		and not bow_node.get("nocked"))
-	await get_tree().create_timer(0.8).timeout
+	# no CI (lento) a flecha pode demorar mais para chegar
+	var t_arrow := Time.get_ticks_msec()
+	while board.hits <= hits and Time.get_ticks_msec() - t_arrow < 3000:
+		await _frames(3)
 	_check("Flecha voa e crava na placa (acertos %d)" % board.hits, board.hits > hits)
 	var stuck := world.find_children("*", "ArrowProjectile", true, false).size()
 	_check("Flecha fica cravada (%d)" % stuck, stuck >= 1)

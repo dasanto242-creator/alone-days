@@ -1158,6 +1158,8 @@ func _village(parent: Node3D, i: int) -> void:
 	# casa à venda (v0.7): casebre nos povoados, casa da vila nas vilas; na beira de uma rua,
 	# de frente para ela (reservada antes das casas dos moradores)
 	_property_on_street(s, occ, dirs, pr, R, "cottage" if hamlet else "house", town, b)
+	# objetos soltos que se derrubam (v0.9): baldes, cestos, potes, banquinhos
+	loose_props(s, occ, R - 3.0, 4 if hamlet else 7, Vector2.ZERO)
 	# bancas da feira na beira da praça, de frente para o centro
 	var kinds := ["food"] if hamlet else ["food", "clothes", "weapons"]
 	var shops := []
@@ -1363,6 +1365,92 @@ func _residents(s: Node3D, shops: Array, spots: Dictionary, small: bool, city: b
 			r["home"] = hk % homes.size()
 			hk += 3
 	return res
+
+
+## Objetos pequenos soltos com física (KnockableProp) espalhados pela vila/cidade.
+func loose_props(s: Node3D, occ: Array, R: float, count: int, center: Vector2, square := false) -> void:
+	var kinds := ["bucket", "basket", "pot", "stool", "pot", "keg", "bucket", "basket"]
+	var made := 0
+	for k in count * 12:
+		if made >= count:
+			break
+		var p := Vector2(rng.randf_range(-R, R), rng.randf_range(-R, R)) if square \
+			else Vector2.from_angle(rng.randf() * TAU) * rng.randf_range(R * 0.25, R)
+		p += center
+		if not _free(occ, p, 0.7):
+			continue
+		occ.append([p, 0.7])
+		var kind: String = kinds[(made + rng.randi()) % kinds.size()]
+		_loose_prop(s, Vector3(p.x, 0.0, p.y), kind)
+		made += 1
+		# às vezes um segundo do lado (cesto com pote, dois baldes)
+		if made < count and rng.randf() < 0.35:
+			_loose_prop(s, Vector3(p.x + 0.55, 0.0, p.y + 0.2), kinds[rng.randi() % kinds.size()])
+			made += 1
+
+
+func _loose_prop(s: Node3D, at: Vector3, kind: String) -> void:
+	var body := RigidBody3D.new()
+	body.name = "Loose_%s_%d" % [kind, s.get_child_count()]
+	body.set_script(load("res://scripts/world/knockable_prop.gd"))
+	body.set("kind", kind)
+	body.set("breakable", kind == "pot")
+	body.collision_layer = 256          # camada própria: a câmera não esbarra neles
+	body.collision_mask = 1 | 2 | 128 | 256
+	body.sleeping = true
+	var cs := CollisionShape3D.new()
+	var b := Batch.new()
+	var h := 0.4
+	match kind:
+		"bucket":
+			h = 0.36
+			cyl(b, "wood", 0.17, 0.14, h, T(0, h * 0.5, 0), 10)
+			cyl(b, "metal", 0.175, 0.175, 0.03, T(0, h * 0.78, 0), 10)
+			cyl(b, "metal", 0.15, 0.15, 0.03, T(0, h * 0.22, 0), 10)
+			var c := CylinderShape3D.new()
+			c.radius = 0.17
+			c.height = h
+			cs.shape = c
+		"basket":
+			h = 0.3
+			cyl(b, "straw", 0.22, 0.17, h, T(0, h * 0.5, 0), 10)
+			box(b, "crop", Vector3(0.28, 0.06, 0.28), T(0, h - 0.02, 0))
+			var c := CylinderShape3D.new()
+			c.radius = 0.22
+			c.height = h
+			cs.shape = c
+		"pot":
+			h = 0.42
+			cyl(b, "clay", 0.13, 0.2, h * 0.55, T(0, h * 0.27, 0), 10)
+			cyl(b, "clay", 0.09, 0.2, h * 0.45, T(0, h * 0.77, 0), 10)
+			var c := CylinderShape3D.new()
+			c.radius = 0.19
+			c.height = h
+			cs.shape = c
+		"stool":
+			h = 0.45
+			cyl(b, "wood", 0.18, 0.18, 0.05, T(0, h - 0.025, 0), 10)
+			for a in 3:
+				var d := Vector3(cos(a * TAU / 3.0), 0, sin(a * TAU / 3.0)) * 0.12
+				box(b, "wood_dark", Vector3(0.04, h - 0.05, 0.04), T(d.x, (h - 0.05) * 0.5, d.z))
+			var bx := BoxShape3D.new()
+			bx.size = Vector3(0.34, h, 0.34)
+			cs.shape = bx
+		"keg":
+			h = 0.6
+			cyl(b, "wood", 0.22, 0.2, h, T(0, h * 0.5, 0), 12)
+			for y: float in [0.12, 0.48]:
+				cyl(b, "metal", 0.225, 0.225, 0.03, T(0, y, 0), 12)
+			var c := CylinderShape3D.new()
+			c.radius = 0.22
+			c.height = h
+			cs.shape = c
+	cs.position.y = h * 0.5
+	body.add_child(cs)
+	body.position = at + Vector3.UP * 0.01
+	body.rotation.y = rng.randf() * TAU
+	s.add_child(body)
+	flush(b, body, "Mesh", 70.0, false)
 
 
 func _property_on_street(s: Node3D, occ: Array, dirs: Array, pr: float, R: float, kind: String, town: String, b: Batch) -> bool:
@@ -2762,6 +2850,7 @@ func _city(parent: Node3D, i: int) -> void:
 	# casas à venda (v0.7): um casarão de dois andares e uma casa da vila
 	_place_square(occ, half - 4.0, _props().radius("manor"), func(p: Vector2) -> void: _props().build(s, T(p.x, 0, p.y, atan2(-p.x, -p.y)), "manor", town, 0, b))
 	_place_square(occ, half - 4.0, _props().radius("house"), func(p: Vector2) -> void: _props().build(s, T(p.x, 0, p.y, atan2(-p.x, -p.y)), "house", town, 1, b))
+	loose_props(s, occ, half - 4.0, 12, Vector2.ZERO, true)
 	# casas: duas fileiras de cada lado das ruas, mais o miolo das quadras
 	for side in 4:
 		var dv := Vector2(0, -1).rotated(-side * PI * 0.5)

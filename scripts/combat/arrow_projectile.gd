@@ -77,7 +77,7 @@ func _physics_process(delta: float) -> void:
 	var to := from + velocity * delta
 	if not _in_water and _water_entry(from, to):
 		return
-	var q := PhysicsRayQueryParameters3D.create(from, to, 1 | 16 | 32)
+	var q := PhysicsRayQueryParameters3D.create(from, to, 1 | 16 | 32 | 256)
 	if shooter:
 		q.exclude = [shooter.get_rid()]
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
@@ -96,6 +96,8 @@ func _on_hit(hit: Dictionary) -> void:
 	var col: Object = hit.collider
 	var point: Vector3 = hit.position
 	var dir := velocity.normalized()
+	if col is KnockableProp:
+		(col as KnockableProp).knock(dir, 6.0, true, point)
 	if col.has_method("receive_attack"):
 		var dmg := damage
 		var head := _is_headshot(col as Node3D, point)

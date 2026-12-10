@@ -19,6 +19,9 @@ const OVERLAY_ADD := preload("res://shaders/body_weather_add.gdshader")
 var wet := 0.0
 var sweat := 0.0
 var dust := 0.0
+## lama nas botas/pernas (0..1) e no traseiro/costas (caiu sentado na lama)
+var mud := 0.0
+var mud_seat := 0.0
 var snow := 0.0
 var cold := 0.0
 var air_temp := 18.0
@@ -146,6 +149,10 @@ func _process(delta: float) -> void:
 	if wt and Biomes.desert(pos) > 0.4 and exertion > 0.3 and wet < 0.2:
 		dust = minf(dust + 0.008 * exertion * delta, 0.9)
 	dust = maxf(dust - (0.0006 + wet * 0.04) * delta, 0.0)
+	# lama: a chuva lava devagar, entrar no rio lava o que ficou debaixo d'água, seca e cai aos poucos
+	var wash := 0.0004 + (rain * 0.004 if not sheltered else 0.0) + (0.06 if depth > 0.2 else 0.0)
+	mud = maxf(mud - wash * delta, 0.0)
+	mud_seat = maxf(mud_seat - (wash + (0.06 if depth > 0.7 else 0.0)) * delta, 0.0)
 	var snowing := wt != null and wt.snow > 0.3 and not sheltered
 	if snowing:
 		snow = minf(snow + wt.snow * 0.025 * delta, 1.0)
@@ -179,8 +186,15 @@ func _probe(pos: Vector3) -> void:
 				break
 
 
+## Lama nas botas e pernas (passos na lama, escorregão); seat = caiu sentado na lama.
+func add_mud(amount: float, seat := false) -> void:
+	mud = minf(mud + amount, 1.0)
+	if seat:
+		mud_seat = minf(mud_seat + 0.8, 1.0)
+
+
 func _apply_visuals() -> void:
-	var on := wet > 0.02 or sweat > 0.03 or dust > 0.03 or snow > 0.02 or water_line > 0.0
+	var on := wet > 0.02 or sweat > 0.03 or dust > 0.03 or snow > 0.02 or water_line > 0.0 or mud > 0.02 or mud_seat > 0.02
 	if on != _applied:
 		_applied = on
 		for g in _meshes:
@@ -193,6 +207,8 @@ func _apply_visuals() -> void:
 		m.set_shader_parameter(&"sweat", sweat)
 		m.set_shader_parameter(&"water_line", water_line)
 	_mat.set_shader_parameter(&"dust", dust)
+	_mat.set_shader_parameter(&"mud", mud)
+	_mat.set_shader_parameter(&"mud_seat", mud_seat)
 	_mat_add.set_shader_parameter(&"snow", snow)
 	var cape := _p.animator().get_node_or_null("ClothCape")
 	if cape:
@@ -313,6 +329,8 @@ func on_drink(item: ItemData) -> void:
 
 ## Dormiu: roupa seca, suor some, poeira diminui.
 func after_sleep() -> void:
+	mud *= 0.5
+	mud_seat *= 0.5
 	wet = 0.0
 	sweat = 0.0
 	snow = 0.0

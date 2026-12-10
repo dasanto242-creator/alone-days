@@ -10,10 +10,13 @@ extends CharacterBody3D
 ## - Defende com o escudo (às vezes apara), recua com um passo atrás, cambaleia quando o
 ##   jogador apara o golpe dele (janela para o contra-ataque).
 ## - Só dois atacam ao mesmo tempo: os outros rodeiam esperando a vez.
+## - Coragem e medo (v0.9, Morale): cada um tem temperamento; ferido fica cauteloso, sozinho e
+##   apanhando foge ou se rende, ver os outros caírem dá medo, chama ajuda, alcançado sem saída
+##   luta com desespero. Aproveita aberturas (jogador ocupado, aliado apanhando) para atacar.
 
-enum State { IDLE, PATROL, ALERT, APPROACH, CIRCLE, ATTACK, RECOVER, BACKSTEP, STAGGER, HIT, DEAD }
+enum State { IDLE, PATROL, ALERT, APPROACH, CIRCLE, ATTACK, RECOVER, BACKSTEP, STAGGER, HIT, DEAD, FLEE, SURRENDER }
 const STATE_NAMES := ["Idle", "Patrol", "Alert", "Approach", "Circle", "Attack", "Recover", "Backstep",
-	"Stagger", "Hit", "Dead"]
+	"Stagger", "Hit", "Dead", "Flee", "Surrender"]
 
 @export var max_health := 100.0
 @export var walk_speed := 1.3
@@ -60,6 +63,10 @@ var _gravity: float = ProjectSettings.get_setting("physics/3d/default_gravity")
 var _reacted_to := &""
 var _drawn := false
 var _speed := 0.0
+var morale: Morale
+var _flee_far := 0.0
+var _left_alone := 0.0
+var _taunted := false
 
 const MOVES := MeleeCombat.MOVES
 const COMBOS := [[&"sw_atk1"], [&"sw_atk1", &"sw_atk2"], [&"sw_atk2", &"sw_atk3"],
@@ -67,6 +74,7 @@ const COMBOS := [[&"sw_atk1"], [&"sw_atk1", &"sw_atk2"], [&"sw_atk2", &"sw_atk3"
 
 
 func _ready() -> void:
+	collision_mask |= 256
 	add_to_group("enemies")
 	add_to_group("bandits")
 	health = max_health
@@ -80,6 +88,7 @@ func _ready() -> void:
 	_anim.show_equipment(_inv)
 	_circle_dir = 1.0 if randf() < 0.5 else -1.0
 	_think = randf() * 0.3
+	morale = Morale.new(self)
 	Events.noise_emitted.connect(_on_noise)
 	_visual.rotation.y = randf() * TAU
 
@@ -129,6 +138,10 @@ func _physics_process_impl(delta: float) -> void:
 	if _think <= 0.0:
 		_think = 0.18
 		_perceive(dist)
+	if morale and awareness >= 1.0 and state not in [State.IDLE, State.PATROL, State.DEAD] \
+			and not _player.stats.is_dead:
+		if morale.update(delta, _player, dist):
+			_on_mode_changed(dist)
 	var desired := Vector3.ZERO
 	var face := Vector3.ZERO
 	var speed := 0.0
@@ -168,19 +181,30 @@ func _physics_process_impl(delta: float) -> void:
 			elif dist > 6.0:
 				_set_state(State.APPROACH)
 			else:
-				# rodeia mantendo ~3 m; se o jogador avança, recua um pouco
+				# rodeia mantendo ~3 m (cauteloso ~4,5 m); se o jogador avança, recua um pouco
+				var mode := morale.mode if morale else Morale.Mode.FIGHT
+				var ring := 4.5 if mode == Morale.Mode.CAUTIOUS else (2.4 if mode == Morale.Mode.DESPERATE else 3.0)
 				var side := dir_to.cross(Vector3.UP) * _circle_dir
-				var keep := clampf((dist - 3.0) * 0.8, -0.8, 0.8)
+				var keep := clampf((dist - ring) * 0.8, -0.8, 0.8)
 				desired = (side * 0.8 + dir_to * keep).normalized()
-				speed = walk_speed * 0.75
+				speed = walk_speed * (1.1 if mode == Morale.Mode.DESPERATE else 0.75)
 				_circle_time -= delta
 				if _circle_time <= 0.0:
 					_circle_dir = -_circle_dir
 					_circle_time = randf_range(1.2, 2.8)
-				# escudo alto quando o jogador está perto e virado para ele
-				var want_block := dist < 3.6 and randf() < 0.9 and skill > 0.2
+				# escudo alto quando o jogador está perto e virado para ele (desesperado não defende)
+				var want_block := dist < (4.8 if mode == Morale.Mode.CAUTIOUS else 3.6) and randf() < 0.9 \
+					and skill > 0.2 and mode != Morale.Mode.DESPERATE
 				_set_block(want_block)
-				if _state_time > randf_range(0.9, 2.2) and _can_attack():
+				var wait := randf_range(0.9, 2.2)
+				if mode == Morale.Mode.CAUTIOUS:
+					wait = randf_range(2.2, 3.6)
+				elif mode == Morale.Mode.DESPERATE:
+					wait = 0.35
+				var chance := _opening()
+				if chance != "":
+					wait = 0.15
+				if _state_time > wait and (_can_attack() or mode == Morale.Mode.DESPERATE or chance == "aliado"):
 					_start_combo(dist)
 		State.ATTACK:
 			_attack_update(delta, dist, dir_to)
@@ -196,7 +220,30 @@ func _physics_process_impl(delta: float) -> void:
 				_set_state(State.CIRCLE)
 		State.STAGGER, State.HIT:
 			if _state_time > _length - 0.1:
-				_set_state(State.CIRCLE if awareness > 0.5 else State.IDLE)
+				_set_state(_after_hit_state())
+		State.FLEE:
+			var away := -dir_to
+			desired = away
+			speed = run_speed * 1.05
+			face = Vector3.ZERO
+			# alcançado e sem conseguir abrir distância: encurralado
+			var hv := Vector2(velocity.x, velocity.z).length()
+			if dist < 2.6 and _state_time > 1.2 and (hv < 1.2 or _avoid(away) == Vector3.ZERO):
+				morale.cornered = true
+			# longe e ninguém atrás: se reagrupa no acampamento
+			_flee_far = _flee_far + delta if dist > 28.0 else 0.0
+			if _flee_far > 4.0:
+				_flee_far = 0.0
+				morale.mode = Morale.Mode.FIGHT if morale.fear < 0.3 else Morale.Mode.CAUTIOUS
+				morale.fear *= 0.5
+				morale.cornered = false
+				_give_up()
+		State.SURRENDER:
+			face = dir_to if dist < 8.0 else Vector3.ZERO
+			# o jogador foi embora: levanta e some
+			_left_alone = _left_alone + delta if dist > 16.0 else 0.0
+			if _left_alone > 6.0:
+				_get_up_and_go(false)
 	_react_to_player(dist, dir_to)
 	# movimento
 	var horizontal := Vector3(velocity.x, 0.0, velocity.z)
@@ -205,12 +252,15 @@ func _physics_process_impl(delta: float) -> void:
 		target_v = _attack_motion(dir_to)
 	elif state in [State.HIT, State.STAGGER, State.BACKSTEP]:
 		target_v = _push * maxf(1.0 - _state_time * 2.5, 0.0)
+	elif state == State.SURRENDER:
+		target_v = Vector3.ZERO
 	horizontal = horizontal.lerp(target_v, 1.0 - exp(-10.0 * delta))
 	velocity.x = horizontal.x
 	velocity.z = horizontal.z
 	if not is_on_floor():
 		velocity.y -= _gravity * delta
 	move_and_slide()
+	KnockableProp.push_from(self, Vector2(velocity.x, velocity.z).length())
 	if face != Vector3.ZERO:
 		var yaw := atan2(-face.x, -face.z)
 		var rate := 9.0 if state != State.ATTACK else 5.0
@@ -219,7 +269,7 @@ func _physics_process_impl(delta: float) -> void:
 		_visual.rotation.y = lerp_angle(_visual.rotation.y, atan2(-desired.x, -desired.z), 1.0 - exp(-8.0 * delta))
 	var gs := Vector2(velocity.x, velocity.z).length()
 	var fighting := state in [State.ATTACK, State.HIT, State.STAGGER, State.BACKSTEP]
-	var combat_stance := _drawn and state not in [State.IDLE, State.PATROL]
+	var combat_stance := _drawn and state not in [State.IDLE, State.PATROL, State.FLEE, State.SURRENDER]
 	_anim.update_pose(0.0 if fighting else gs, run_speed, is_on_floor(), false, delta,
 		_local_dir() if combat_stance else Vector2(0, 1), combat_stance and dist < 7.0)
 
@@ -530,7 +580,14 @@ func receive_attack(attacker: Node3D, amount: float, heavy: bool, point: Vector3
 	var to := attacker.global_position - global_position
 	to.y = 0.0
 	var front := _facing().dot(to.normalized()) > 0.3
-	if _blocking and front:
+	if state == State.SURRENDER:
+		# atacar quem se rendeu: não se defende
+		if attacker == _player and not has_meta("struck_surrendered"):
+			set_meta("struck_surrendered", true)
+			Events.notify.emit("Você atacou um homem rendido")
+		_damage(amount * 2.0, true, -to.normalized())
+		return "hit"
+	if _blocking and front and state != State.FLEE:
 		if not heavy and randf() < skill * 0.22:
 			# aparou o golpe do jogador
 			_set_block(false)
@@ -614,6 +671,15 @@ func _staggered(duration: float) -> void:
 func _die() -> void:
 	health = 0.0
 	_release_token()
+	if _hit_by_player:
+		Morale.player_kill()
+	# quem viu cair fica com medo (mais perto, mais medo)
+	for o in get_tree().get_nodes_in_group("bandits"):
+		if o != self and is_instance_valid(o) and not o.is_dead() and o.get("morale"):
+			var dd := (o as Node3D).global_position.distance_to(global_position)
+			if dd < 35.0:
+				(o.get("morale") as Morale).ally_down(dd)
+	_anim.set_pose(&"")
 	_set_state(State.DEAD)
 	collision_layer = 0
 	collision_mask = 1
@@ -648,6 +714,173 @@ func _die() -> void:
 	else:
 		Events.notify.emit({"esqueleto": "Esqueleto destruído", "guardiao": "Guardião de pedra destruído"}.get(
 			String(get_meta("dungeon_foe", "")), "Bandido derrotado"))
+
+
+# ---------------------------------------------------------------- coragem e medo
+
+## Estado depois de levar golpe/cambalear: volta à luta, ou à fuga se for o caso.
+func _after_hit_state() -> State:
+	if morale and morale.mode == Morale.Mode.FLEE:
+		return State.FLEE
+	return State.CIRCLE if awareness > 0.5 else State.IDLE
+
+
+## Abertura para atacar já: jogador ocupado (bebendo, comendo, pegando algo), atordoado ou
+## errando um golpe forte; ou um aliado apanhando perto do jogador.
+func _opening() -> String:
+	if _player.is_busy() and not _player.stats.is_dead:
+		return "ocupado"
+	var c := _player.combat
+	if c:
+		if int(c.get("state")) == 4:      # MeleeCombat.State.REACT: levou golpe / perdeu a guarda
+			return "atordoado"
+		var mv := c.current_attack()
+		if mv != &"" and MOVES.get(mv, [0, 0, 0, 0, 0, 0, 0, false])[7] and c.attack_time() > 0.55:
+			return "errou"
+	for o in get_tree().get_nodes_in_group("bandits"):
+		if o == self or not is_instance_valid(o) or o.is_dead():
+			continue
+		if o.state in [State.HIT, State.STAGGER] and (o as Node3D).global_position.distance_to(_player.global_position) < 4.0:
+			return "aliado"
+	return ""
+
+
+func _on_mode_changed(_dist: float) -> void:
+	match morale.mode:
+		Morale.Mode.CAUTIOUS:
+			_call_help()
+		Morale.Mode.FLEE:
+			_call_help()
+			_release_token()
+			_set_block(false)
+			_queue.clear()
+			if state not in [State.HIT, State.STAGGER, State.ATTACK]:
+				_set_state(State.FLEE)
+			if randf() < 0.6:
+				_say(["Não! Chega!", "Eu não vou morrer aqui!", "Corram!", "Ele é demais pra mim!"].pick_random())
+		Morale.Mode.SURRENDER:
+			_surrender()
+		Morale.Mode.DESPERATE:
+			_set_state(State.CIRCLE)
+			if not _taunted:
+				_taunted = true
+				_anim.play_use(&"taunt_desperate")
+				_say(["Então vem! Vem!", "Se é pra morrer, levo você junto!"].pick_random())
+				damage *= 1.25
+		Morale.Mode.FIGHT:
+			if state == State.FLEE:
+				_set_state(State.APPROACH)
+
+
+## Grita chamando os companheiros que ainda não viram a luta (até 55 m).
+func _call_help() -> void:
+	if morale.called_help:
+		return
+	var heard := 0
+	for o in get_tree().get_nodes_in_group("bandits"):
+		var b2 := o as Bandit
+		if b2 == null or b2 == self or b2.is_dead():
+			continue
+		if b2.global_position.distance_to(global_position) < 55.0 and b2.awareness < 1.0:
+			b2.awareness = 1.0
+			b2._target = global_position
+			b2._set_state(State.ALERT)
+			heard += 1
+	if heard == 0:
+		return
+	morale.called_help = true
+	if state in [State.CIRCLE, State.APPROACH, State.FLEE, State.RECOVER]:
+		_anim.play_use(&"call_help")
+	Sfx.play_3d(&"player_effort", global_position + Vector3.UP * 1.6, 8.0, 0.1)
+	_say(["Aqui! Me ajudem!", "Pessoal! Aqui!", "Socorro, ele tá aqui!"].pick_random())
+
+
+## Larga a espada, ajoelha com as mãos para cima.
+func _surrender() -> void:
+	_release_token()
+	_set_block(false)
+	_queue.clear()
+	_set_state(State.SURRENDER)
+	_anim.stop_combat()
+	_anim.play_use(&"surrender")
+	get_tree().create_timer(0.9, false).timeout.connect(_kneel)
+	_anim.set_wielded(-1, _inv)
+	var sw := _inv.equipped(ItemData.Slot.MELEE)
+	if sw != null:
+		var at := global_position + _facing() * 0.6 + Vector3.UP * 0.3
+		get_tree().create_timer(0.25, false).timeout.connect(ItemPickup.spawn.bind(get_parent(), sw.item_id, 1, 100.0, at))
+		_inv.take_equipment(ItemData.Slot.MELEE)
+		_anim.show_equipment(_inv)
+	collision_layer |= 4          # agora dá para falar com ele
+	_say(["Tá bom! Tá bom! Eu me rendo!", "Não me mata! Por favor!", "Chega... eu desisto."].pick_random())
+	Events.notify.emit("O bandido se rendeu")
+
+
+func _kneel() -> void:
+	if state == State.SURRENDER:
+		_anim.set_pose(&"surrender_idle")
+
+
+func is_surrendered() -> bool:
+	return state == State.SURRENDER
+
+
+## Levanta e vai embora (solto ou depois de ser roubado).
+func _get_up_and_go(thanks: bool) -> void:
+	_anim.set_pose(&"")
+	collision_layer &= ~4
+	morale.mode = Morale.Mode.FLEE
+	_set_state(State.FLEE)
+	_home = global_position + (global_position - _player.global_position).normalized() * 80.0
+	if thanks:
+		_say(["Obrigado... não vai se arrepender.", "Nunca mais me vê por aqui!"].pick_random())
+	set_meta("spared", true)
+	get_tree().create_timer(30.0, false).timeout.connect(_vanish)
+
+
+func _vanish() -> void:
+	if state == State.FLEE and _player and _player.global_position.distance_to(global_position) > 25.0:
+		queue_free()
+
+
+func get_interaction_prompt() -> String:
+	return "Bandido rendido" if state == State.SURRENDER else ""
+
+
+func get_interaction_name() -> String:
+	return "Bandido rendido"
+
+
+func interact(actor: Node) -> void:
+	if state != State.SURRENDER:
+		return
+	ChoicePanel.show_choices("O bandido está de joelhos, com as mãos para cima.", [
+		{"text": "Deixar ir", "hint": "ele foge e não volta", "cb": _spare.bind(actor, false)},
+		{"text": "Tomar a bolsa dele", "hint": "ele foge sem as moedas", "cb": _spare.bind(actor, true)},
+		{"text": "Fechar"},
+	], true)
+
+
+func _spare(actor: Node, rob: bool) -> void:
+	if state != State.SURRENDER:
+		return
+	if rob:
+		var coins := randi_range(6, 22)
+		var inv: Inventory = actor.get("inventory")
+		if inv:
+			inv.add_item(&"coin", coins)
+		Sfx.play_2d(&"coin", -4.0)
+		Events.notify.emit("Pegou %d moedas do bandido" % coins)
+	else:
+		Events.notify.emit("Você deixou o bandido ir")
+	_get_up_and_go(not rob)
+
+
+## Fala curta em cima da cabeça (só se o jogador estiver perto para ouvir).
+func _say(text: String) -> void:
+	if _player == null or _player.global_position.distance_to(global_position) > 25.0:
+		return
+	Speech.say(self, text, 2.6)
 
 
 func _set_state(s: State) -> void:

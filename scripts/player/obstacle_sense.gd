@@ -85,6 +85,12 @@ func adjust(direction: Vector3, target: Vector3, delta: float) -> Vector3:
 				last_reaction = &"vault"
 				_cd = REACT_CD
 				return target
+			# em disparada, baixo demais para pular e alto demais para passar: o pé engancha
+			if speed > 4.3 and face_dist < 0.8 and _cd <= 0.0 and player.locomotion and player.locomotion.trip():
+				last_reaction = &"stumble"
+				reactions += 1
+				_cd = REACT_CD
+				return target * 0.25
 			if face_dist < 0.5:
 				return target * 0.0
 			return target * clampf((face_dist - 0.35) / 0.6, 0.25, 1.0)

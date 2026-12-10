@@ -49,6 +49,7 @@ func _ready() -> void:
 		mare != null and mare.horse_name == "Estrela" and mare.find_child("Star", true, false) != null
 		and mare.global_position.distance_to(site.global_position) < 40.0)
 	_check("Tomé no sítio", get_tree().get_nodes_in_group("story_npcs").size() == 1)
+	Morale.enabled = false     # os testes antigos esperam o bandido lutar até o fim (v0.9 testa à parte)
 	_old_start(world)
 	_player.inventory.consume(&"coin", 25)   # os testes antigos contam pilhas a partir do zero
 	_check("Três cavalos soltos no campo (e a Estrela)", get_tree().get_nodes_in_group("horses").size() == 4)
@@ -451,6 +452,7 @@ func _run_stage2() -> void:
 	await _run_story()
 	await _run_v07()
 	await _run_v08()
+	await _run_v09()
 
 	# --- Morte
 	stats.apply_damage(500.0)
@@ -4308,3 +4310,347 @@ func _run_v08() -> void:
 	wt.hour = 10.0
 	lp.last_abs = lp.now_abs()
 	wt.frozen = was_frozen
+
+
+## v0.9: locomoção contextual, obstáculos, terreno, coragem dos inimigos, reações do povo, física.
+func _run_v09() -> void:
+	print("\n-- v0.9: realismo (movimento, terreno, coragem, povo, física) --")
+	var world := _player.get_parent()
+	var anim := _player.animator()
+	var loc := _player.locomotion
+	var wt := WorldTime.instance
+	wt.set_weather(0, true)
+	_player.stats.health = 100.0
+	_player.stats.stamina = 100.0
+	var ap := anim.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	var need := [&"run_stop", &"pivot_turn", &"slip_recover", &"slip_fall", &"stumble", &"balance", &"ledge_drop",
+		&"step_up", &"duck_under", &"surrender", &"surrender_idle", &"call_help", &"cower", &"relief", &"taunt_desperate"]
+	var missing := need.filter(func(n: StringName) -> bool: return not ap.has_animation(n))
+	_check("15 animações novas no personagem (faltando: %s)" % str(missing), missing.is_empty())
+	# ---- velocidade pelo chão
+	loc.slope = -22.0
+	loc.surface = Locomotion.Surface.GRASS
+	var down := loc.compute_speed_mult(true)
+	loc.slope = 16.0
+	var up := loc.compute_speed_mult(false)
+	loc.slope = 0.0
+	loc.surface = Locomotion.Surface.MUD
+	var mud := loc.compute_speed_mult(false)
+	loc.surface = Locomotion.Surface.GRASS
+	_check("Ladeira abaixo controla o passo (%.2f), subida pesa (%.2f), lama freia (%.2f)" % [down, up, mud],
+		down < 0.85 and up < 0.95 and mud < 0.9 and loc.compute_speed_mult(false) == 1.0)
+	loc.wet = 1.0
+	loc.surface = Locomotion.Surface.HARD
+	var wet_rock := loc.slippery()
+	loc.wet = 0.0
+	_check("Pedra molhada escorrega (%.2f), seca não (%.2f)" % [wet_rock, loc.slippery()], wet_rock > 0.4 and loc.slippery() < 0.05)
+	# ---- parada brusca correndo
+	loc.force_roll = 0.99
+	_teleport(Vector3(-8.0, 0.05, 45.0), 0.0)
+	_rig.set("_yaw_deg", 0.0)
+	await _frames(8)
+	await _tap_action("sprint")
+	Input.action_press("move_forward", 1.0)
+	await get_tree().create_timer(2.0).timeout
+	var ev0 := loc.events
+	var z0 := _player.global_position.z
+	Input.action_release("move_forward")
+	await get_tree().create_timer(1.2).timeout
+	var slide := z0 - _player.global_position.z
+	_check("Soltou correndo: parada com derrapagem (%s, deslizou %.2f m)" % [loc.last_event, slide],
+		loc.events > ev0 and loc.last_event == &"run_stop" and slide > 0.4 and slide < 3.0)
+	_check("Parou de verdade (vel %.2f)" % Vector2(_player.velocity.x, _player.velocity.z).length(),
+		Vector2(_player.velocity.x, _player.velocity.z).length() < 0.3)
+	# ---- virada rápida
+	if not _player.is_sprinting:
+		await _tap_action("sprint")
+	Input.action_press("move_forward", 1.0)
+	await get_tree().create_timer(1.6).timeout
+	Input.action_release("move_forward")
+	Input.action_press("move_back", 1.0)
+	var saw_pivot := false
+	for k in 20:
+		await _frames(2)
+		if loc.last_event == &"pivot_turn":
+			saw_pivot = true
+	Input.action_release("move_back")
+	_check("Invertendo o rumo correndo: pivô (planta o pé e empurra)", saw_pivot)
+	await get_tree().create_timer(1.0).timeout
+	if _player.is_sprinting:
+		await _tap_action("sprint")
+	# ---- escorregão na lama (sorteio forçado) e lama na roupa
+	loc.surface = Locomotion.Surface.MUD
+	loc.wet = 1.0
+	loc.set("_cool", 0.0)
+	loc.force_roll = 0.0
+	var mud0 := _player.body.mud
+	var slipped: bool = loc.call("_maybe_slip", true)
+	_check("Lama molhada: parar pode escorregar (%s)" % loc.last_event, slipped and loc.last_event in [&"slip_recover", &"slip_fall"])
+	_check("A lama suja botas e pernas (%.2f → %.2f)" % [mud0, _player.body.mud], _player.body.mud > mud0)
+	await get_tree().create_timer(3.0).timeout
+	loc.set("_cool", 0.0)
+	_check("Tropeço (pé engancha correndo)", loc.trip() and loc.last_event == &"stumble" and _player.is_busy())
+	await get_tree().create_timer(1.5).timeout
+	loc.force_roll = -1.0
+	loc.wet = 0.0
+	# ---- interromper gesto andando
+	_player.set("_busy", 0.0)
+	_player.animator().play_use(&"examine_object")
+	_player.set("_busy", 2.0)
+	Input.action_press("move_forward", 1.0)
+	await get_tree().create_timer(0.4).timeout
+	var freed := not _player.is_busy()
+	Input.action_release("move_forward")
+	_check("Empurrar o controle interrompe gesto longo (examinar)", freed)
+	await _frames(20)
+	# ---- descer de uma borda: agacha e salta
+	var plat := world.get_node("StairsPlatform") as Node3D
+	_teleport(plat.global_position + Vector3(-1.4, 1.6, 0.0), 0.0)
+	_face(Vector3(-1, 0, 0))
+	loc.set("_cool", 0.0)
+	await _frames(10)
+	var saw_drop := false
+	Input.action_press("move_forward", 0.5)
+	var t0 := Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 5000 and _player.global_position.y > plat.global_position.y + 0.3:
+		await _frames(2)
+		if loc.last_event == &"ledge_drop":
+			saw_drop = true
+	await get_tree().create_timer(0.8).timeout
+	Input.action_release("move_forward")
+	_check("Andando para fora da plataforma (1,5 m): agacha na beirada e salta", saw_drop
+		and _player.global_position.y < plat.global_position.y + 0.3)
+	# ---- abaixar sob galho/viga
+	var beam := StaticBody3D.new()
+	var bcs := CollisionShape3D.new()
+	var bbs := BoxShape3D.new()
+	bbs.size = Vector3(3.0, 0.3, 0.4)
+	bcs.shape = bbs
+	beam.add_child(bcs)
+	world.add_child(beam)
+	beam.global_position = Vector3(-8.0, 1.6, 25.0)
+	_teleport(Vector3(-8.0, 0.05, 28.5), 0.0)
+	_face(Vector3(0, 0, -1))
+	await _frames(8)
+	var ducked := false
+	Input.action_press("move_forward", 0.5)
+	t0 = Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 6000 and _player.global_position.z > 23.0:
+		await _frames(2)
+		if loc.ducking and _player.is_crouching:
+			ducked = true
+	Input.action_release("move_forward")
+	await get_tree().create_timer(0.6).timeout
+	_check("Viga na altura da cabeça: abaixa sozinho, passa e levanta (abaixou %s, z %.1f, agachado %s)" % [ducked,
+		_player.global_position.z, _player.is_crouching],
+		ducked and _player.global_position.z < 23.5 and not _player.is_crouching)
+	beam.queue_free()
+	# ---- empurrar contra mureta baixa: pula sozinho
+	var low := world.get_node("Props/LowWall") as Node3D
+	_teleport(low.global_position + Vector3(0.0, -0.25, 2.2), 0.0)
+	_face(Vector3(0, 0, -1))
+	await _frames(8)
+	var vaulted := false
+	Input.action_press("move_forward", 0.55)
+	t0 = Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 4000 and not vaulted:
+		await _frames(2)
+		vaulted = _player.parkour.is_active() or loc.last_event == &"vault_auto"
+	Input.action_release("move_forward")
+	await get_tree().create_timer(1.6).timeout
+	_check("Encostou na mureta andando: pula sem botão (%s)" % loc.last_event, vaulted)
+	# ---- poeira/neve/lama pelo material
+	var fx0 := StepFX.count
+	StepFX.step(_player, _player.global_position, Locomotion.Surface.DIRT, 5.0, 0.0)
+	var dust_ok := StepFX.count == fx0 + 1 and StepFX.last_kind == "dust"
+	StepFX.step(_player, _player.global_position, Locomotion.Surface.GRASS, 5.0, 0.0)
+	StepFX.step(_player, _player.global_position, Locomotion.Surface.DIRT, 5.0, 1.0)
+	var none_ok := StepFX.count == fx0 + 1
+	StepFX.step(_player, _player.global_position, Locomotion.Surface.SNOW, 1.5, 0.0)
+	var snow_ok := StepFX.last_kind == "snow"
+	_check("Pó só em terra seca correndo; nada na grama nem na terra molhada; neve espirra", dust_ok and none_ok and snow_ok)
+	_player.body.add_mud(0.5, true)
+	await get_tree().create_timer(0.4).timeout
+	var mat: ShaderMaterial = _player.body.get("_mat")
+	_check("Lama aparece na roupa (camada do corpo: %.2f, sentado %.2f)" % [float(mat.get_shader_parameter(&"mud")),
+		float(mat.get_shader_parameter(&"mud_seat"))], float(mat.get_shader_parameter(&"mud")) > 0.3
+		and float(mat.get_shader_parameter(&"mud_seat")) > 0.3)
+	_player.body.mud = 0.0
+	_player.body.mud_seat = 0.0
+	# ---- inimigos: coragem e medo
+	Morale.enabled = true
+	var temps := {}
+	for k in 12:
+		var tb := _spawn_bandit(Vector3(200.0 + k, -50.0, 200.0), randf())
+		temps[tb.morale.temperament] = true
+		tb.queue_free()
+	_check("Bandidos têm temperamentos diferentes (%s)" % str(temps.keys()), temps.size() >= 2)
+	var arena := Vector3(-30.0, 0.05, 40.0)
+	_teleport(arena + Vector3(0, 0, 6), 0.0)
+	await _frames(5)
+	var b1 := _spawn_bandit(arena, 0.5)
+	var b2 := _spawn_bandit(arena + Vector3(20, 0, 0), 0.5)
+	await _frames(5)
+	b1.awareness = 1.0
+	b1.call("_set_state", Bandit.State.CIRCLE)
+	b2.awareness = 0.0
+	var said0 := Speech.said
+	b1.call("_call_help")
+	_check("Pediu ajuda: o companheiro a 20 m ouviu e vem (%s)" % b2.state_name(), b2.awareness >= 1.0
+		and b2.state == Bandit.State.ALERT and b1.morale.called_help and Speech.said > said0)
+	var fear0 := b2.morale.fear
+	b2.morale.bravery = 0.3
+	b1.call("_die")
+	_check("Viu o aliado cair: o medo sobe (%.2f → %.2f)" % [fear0, b2.morale.fear], b2.morale.fear > fear0 + 0.1)
+	# sozinho, ferido e com medo: foge
+	b2.health = b2.max_health * 0.3
+	b2.morale.temperament = "comum"
+	b2.morale.bravery = 0.3
+	b2.morale.fear = 0.8
+	b2.awareness = 1.0
+	b2.call("_set_state", Bandit.State.CIRCLE)
+	b2.global_position = _player.global_position + Vector3(0, 0, -12)
+	b2.morale.set("_t", 0.0)
+	var mode_changed := b2.morale.update(0.1, _player, 12.0)
+	if mode_changed:
+		b2.call("_on_mode_changed", 12.0)
+	_check("Sozinho, ferido e com medo: foge (%s, coragem %.2f)" % [b2.morale.mode_name(), b2.morale.courage],
+		b2.morale.mode == Morale.Mode.FLEE and b2.state == Bandit.State.FLEE)
+	var d0 := b2.global_position.distance_to(_player.global_position)
+	await get_tree().create_timer(2.0).timeout
+	var d1 := b2.global_position.distance_to(_player.global_position)
+	_check("Correndo para longe (%.1f → %.1f m)" % [d0, d1], d1 > d0 + 3.0)
+	# encurralado: luta com desespero
+	b2.morale.cornered = true
+	b2.morale.set("_t", 0.0)
+	var dmg0 := b2.damage
+	if b2.morale.update(0.1, _player, 2.0):
+		b2.call("_on_mode_changed", 2.0)
+	_check("Alcançado sem saída: luta desesperado (%s, dano %.0f → %.0f)" % [b2.morale.mode_name(), dmg0, b2.damage],
+		b2.morale.mode == Morale.Mode.DESPERATE and b2.damage > dmg0)
+	# rendição
+	b2.morale.mode = Morale.Mode.SURRENDER
+	b2.call("_on_mode_changed", 3.0)
+	await get_tree().create_timer(1.4).timeout
+	var sword_drop := false
+	for c in world.get_children():
+		if c is ItemPickup and (c as ItemPickup).item_id == &"sword" and (c as Node3D).global_position.distance_to(b2.global_position) < 2.5:
+			sword_drop = true
+	_check("Rendido: larga a espada e ajoelha de mãos para cima (%s, espada %s, pose %s, camada %d)" % [b2.state_name(),
+		sword_drop, anim_pose(b2), b2.collision_layer], b2.state == Bandit.State.SURRENDER
+		and sword_drop and anim_pose(b2) == &"surrender_idle" and (b2.collision_layer & 4) != 0)
+	_check("Rendido não é mais ameaça para o povo", b2.is_surrendered())
+	_teleport(b2.global_position + Vector3(0, 0, 1.6), 0.0)
+	await _frames(4)
+	b2.interact(_player)
+	await _frames(2)
+	var coins0 := _player.inventory.count_of(&"coin")
+	_check("Falar com o rendido: poupar ou tomar a bolsa", ChoicePanel.is_showing() and ChoicePanel.pick("Tomar a bolsa"))
+	await _frames(3)
+	_check("Pegou a bolsa e ele foge (%s)" % b2.state_name(), _player.inventory.count_of(&"coin") > coins0
+		and b2.state == Bandit.State.FLEE and b2.has_meta("spared"))
+	# abertura: jogador ocupado
+	var b3 := _spawn_bandit(_player.global_position + Vector3(3, 0, 0), 0.5)
+	await _frames(3)
+	_player.set("_busy", 1.0)
+	_check("Percebe a abertura (jogador ocupado bebendo/pegando algo)", b3.call("_opening") == "ocupado")
+	_player.set("_busy", 0.0)
+	b2.queue_free()
+	b3.queue_free()
+	Morale.enabled = false
+	await _frames(5)
+	# ---- moradores
+	# uma vila (os moradores aparecem com o jogador perto)
+	var town: Node3D = null
+	for st in get_tree().get_nodes_in_group("settlements"):
+		if String(st.get("place_name")) == "Recanto":
+			town = st
+	if town:
+		_teleport(town.global_position + Vector3(0, 0.5, 0), 0.0)
+		wt.hour = 11.0
+		await get_tree().create_timer(4.0).timeout
+	var vill: Villager = null
+	var v2: Villager = null
+	for v in get_tree().get_nodes_in_group("villagers"):
+		var vv := v as Villager
+		if vv and vv.alarm and vv.role == Villager.Role.WANDER:
+			if vill == null:
+				vill = vv
+			elif v2 == null and vv.global_position.distance_to(vill.global_position) < 18.0:
+				v2 = vv
+	if vill == null:
+		_check("Morador para testar reações", false)
+		return
+	_teleport(vill.global_position + Vector3(5, 0.3, 0), 0.0)
+	await get_tree().create_timer(0.8).timeout
+	var vap := vill.find_child("AnimationPlayer", true, false) as AnimationPlayer
+	_check("Moradores pegam emprestadas as animações novas (encolher, alívio)", vap.has_animation(&"cower") and vap.has_animation(&"relief"))
+	var r0 := vill.alarm.reactions
+	Events.hit_landed.emit(_player, 10.0, vill.global_position + Vector3(4, 1, 0))
+	await _frames(3)
+	_check("Luta do lado: o morador leva susto e reage (%s)" % vill.alarm.state_name(),
+		vill.alarm.reactions > r0 and vill.alarm.state in [NpcAlarm.State.SHELTER, NpcAlarm.State.COWER, NpcAlarm.State.FLEE])
+	var st0 := vill.alarm.state
+	await get_tree().create_timer(2.5).timeout
+	var moved_or_cower := st0 == NpcAlarm.State.COWER or vill.alarm.state == NpcAlarm.State.HIDDEN \
+		or vill.global_position.distance_to(_player.global_position) > 5.5
+	_check("Vai para casa, se encolhe ou foge (%s)" % vill.alarm.state_name(), moved_or_cower)
+	vill.alarm.set("_last_danger_ms", Time.get_ticks_msec() - 20000)
+	vill.alarm.set("_t", 5.0)
+	vill.alarm.think()
+	_check("Passado o perigo: alívio e volta à rotina (%s, visível %s)" % [vill.alarm.state_name(), vill.visible],
+		vill.alarm.state == NpcAlarm.State.RELIEF and vill.visible)
+	vill.set("_surprise_ms", 0)
+	vill.call("_surprised", _player.global_position)
+	_check("Correndo de espada na direção dele: susto e recua (não entra em pânico)",
+		int(vill.get("_surprise_ms")) > Time.get_ticks_msec() and not (vill.alarm.state in [NpcAlarm.State.SHELTER, NpcAlarm.State.HIDDEN]))
+	# ---- física: objetos soltos
+	var props := get_tree().get_nodes_in_group("knockables")
+	var kinds := {}
+	for p in props:
+		kinds[(p as KnockableProp).kind] = true
+	_check("Objetos soltos nas vilas e na cidade (%d: %s)" % [props.size(), str(kinds.keys())], props.size() >= 30 and kinds.size() >= 4)
+	var bucket: KnockableProp = null
+	var keg: KnockableProp = null
+	var pot: KnockableProp = null
+	for p in props:
+		var kp := p as KnockableProp
+		if kp.kind == "bucket" and bucket == null:
+			bucket = kp
+		elif kp.kind == "keg" and keg == null:
+			keg = kp
+		elif kp.kind == "pot" and pot == null:
+			pot = kp
+	var bpos := bucket.global_position
+	_teleport(bpos + Vector3(0, 0.1, 3.5), 0.0)
+	_face(Vector3(bpos.x, 0, bpos.z) - Vector3(_player.global_position.x, 0, _player.global_position.z))
+	_rig.set("_yaw_deg", rad_to_deg(atan2(-(bpos.x - _player.global_position.x), -(bpos.z - _player.global_position.z))))
+	await _frames(6)
+	Input.action_press("move_forward", 1.0)
+	t0 = Time.get_ticks_msec()
+	while Time.get_ticks_msec() - t0 < 3500 and bucket.knocks == 0:
+		await _frames(2)
+	Input.action_release("move_forward")
+	await get_tree().create_timer(1.0).timeout
+	_check("Correndo no balde: ele é derrubado/empurrado (moveu %.2f m)" % bucket.global_position.distance_to(bpos),
+		bucket.knocks > 0 and bucket.global_position.distance_to(bpos) > 0.2)
+	var kpos := keg.global_position
+	keg.knock(Vector3.RIGHT, 4.0)
+	bpos = bucket.global_position
+	bucket.set("_cool", 0.0)
+	bucket.knock(Vector3.RIGHT, 4.0)
+	await get_tree().create_timer(1.5).timeout
+	var keg_d := keg.global_position.distance_to(kpos)
+	var bucket_d := bucket.global_position.distance_to(bpos)
+	_check("Peso conta: o barrilete mal sai do lugar (%.2f m), o balde vai longe (%.2f m)" % [keg_d, bucket_d], bucket_d > keg_d * 2.0)
+	pot.knock(Vector3.FORWARD, 6.0, true)
+	await _frames(3)
+	_check("Pote de barro golpeado quebra em cacos", not is_instance_valid(pot) or pot.broken)
+	var arm := _rig.find_child("*", true, false)
+	var spring := _rig.find_children("*", "SpringArm3D", true, false)
+	_check("Câmera não esbarra nos objetos soltos (camada própria)", spring.is_empty() or ((spring[0] as SpringArm3D).collision_mask & 256) == 0)
+
+
+func anim_pose(b: Node) -> StringName:
+	var a := b.get("_anim") as SurvivorAnimator
+	return a.current_pose() if a else &""

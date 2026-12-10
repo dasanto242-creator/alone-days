@@ -78,6 +78,9 @@ var _run := false
 var resident_name := ""
 var resident_index := -1
 var home_door := Vector3.INF
+## Reação ao perigo (v0.9): susto, abrigo em casa, encolher, fugir, alívio, curiosidade.
+var alarm: NpcAlarm
+var _surprise_ms := 0
 var friends: Array = []
 var _service: TavernService
 var _inn: InnService
@@ -103,6 +106,7 @@ const FIRST_NAMES := ["Aldo", "Bento", "Brás", "Caio", "Davi", "Elias", "Fábio
 
 func _ready() -> void:
 	add_to_group("villagers")
+	collision_mask |= 256          # objetos soltos: esbarra e empurra
 	if role in [Role.GUARD, Role.ESCORT]:
 		add_to_group("guards")
 	collision_layer = 64 | 4
@@ -150,6 +154,9 @@ func _ready() -> void:
 	if job == "porter":
 		walk_speed *= 0.85     # carregando peso
 	call_deferred("_find_services")
+	if role not in [Role.GUARD, Role.ESCORT]:
+		alarm = NpcAlarm.new(self)
+		Events.hit_landed.connect(_on_hit_landed)
 	if role == Role.CHILD:
 		_visual.scale = Vector3.ONE * 0.64
 		walk_speed = 2.6
@@ -236,6 +243,14 @@ func _physics_process_impl(delta: float) -> void:
 	_anim.visible = dist < 80.0 or follow != null
 	if asleep:
 		return
+	# escondido em casa esperando o perigo passar: só fica de olho
+	if alarm and alarm.hidden():
+		_think -= delta
+		if _think <= 0.0:
+			_think = 0.5
+			_look_for_threats()
+			alarm.think()
+		return
 	# nível de detalhe: perto tudo (pés no chão, cabeça que olha); longe menos contas
 	var detail := 0 if dist < 18.0 else (1 if dist < 42.0 else 2)
 	if detail != _detail:
@@ -246,6 +261,8 @@ func _physics_process_impl(delta: float) -> void:
 		Prof.begin(&"villager.think")
 		_think = randf_range(0.4, 0.6)
 		_look_for_threats()
+		if alarm:
+			alarm.think()
 		_scan_neighbors()
 		_react_to_player(dist, to_p)
 		_react_to_weather()
@@ -272,6 +289,11 @@ func _physics_process_impl(delta: float) -> void:
 	elif duel != null:
 		desired = _duel_update(delta)
 		speed = 3.0
+	elif alarm and alarm.active():
+		desired = alarm.steer(delta)
+		speed = alarm.speed
+		_run = speed > 2.5 and desired != Vector3.ZERO
+		_brain_t = 0.0
 	elif _flee_t > 0.0:
 		_flee_t -= delta
 		var away := global_position - _flee_from
@@ -400,11 +422,13 @@ func _move_cheap(desired: Vector3, delta: float) -> void:
 	_move_acc = 0.0
 	if k <= 1.01:
 		move_and_slide()
+		KnockableProp.push_from(self, Vector2(velocity.x, velocity.z).length())
 		return
 	var v := velocity
 	velocity = v * k
 	move_and_slide()
 	velocity = velocity / k
+	KnockableProp.push_from(self, Vector2(velocity.x, velocity.z).length())
 
 
 func _turn_to(dir: Vector3, delta: float, rate: float) -> void:
@@ -675,10 +699,14 @@ func _react_to_player(dist: float, to_p: Vector3) -> void:
 		_detour = side
 		_detour_t = 0.8
 	var wh := _player.get_node_or_null("Weapons")
-	if wh and int(wh.get("wielded_slot")) >= 0 and dist < 3.5 and _wary_t <= 0.0:
+	var armed := wh != null and int(wh.get("wielded_slot")) >= 0
+	# correndo na direção dele com a arma na mão: susto de verdade
+	if armed and dist < 7.0 and pv.length() > 4.0 and pv.normalized().dot(-to_p.normalized()) > 0.6:
+		_surprised(_player.global_position)
+	elif armed and dist < 3.5 and _wary_t <= 0.0:
 		_wary_t = 2.0
 		if randf() < 0.3:
-			Events.notify.emit("\"%s\"" % ["Calma aí, forasteiro!", "Guarde essa arma!", "Opa, sem briga aqui."][randi() % 3])
+			Speech.say(self, ["Calma aí, forasteiro!", "Guarde essa arma!", "Opa, sem briga aqui."][randi() % 3], 2.2)
 
 
 ## Direção final: desvio de obstáculo + afastamento suave de quem está muito perto.
@@ -826,10 +854,19 @@ func _look_for_threats() -> void:
 		for e in get_tree().get_nodes_in_group(g):
 			if e.has_method("is_dead") and e.is_dead():
 				continue
+			if e.has_method("is_surrendered") and e.is_surrendered():
+				continue
 			var d := (e as Node3D).global_position.distance_to(global_position)
 			if d < best:
 				best = d
 				threat = e
+	# dragão voando por perto: todo mundo para dentro
+	if alarm and threat == null:
+		for dg in get_tree().get_nodes_in_group("dragons"):
+			if dg.has_method("is_flying") and dg.is_flying() and not (_player and _player.riding_dragon()) \
+					and (dg as Node3D).global_position.distance_to(global_position) < 60.0:
+				alarm.danger((dg as Node3D).global_position, "dragao")
+				return
 	if threat == null:
 		if duel != null and (not is_instance_valid(duel) or (duel.has_method("is_dead") and duel.is_dead())):
 			duel = null
@@ -839,9 +876,11 @@ func _look_for_threats() -> void:
 			duel = threat
 			if threat.get("duel") == null:
 				threat.set("duel", self)
+	elif alarm:
+		alarm.danger(threat.global_position, "lobo" if threat.is_in_group("wolves") else "bandido")
 	else:
 		if _flee_t <= 0.0 and best < 10.0 and randf() < 0.2:
-			Events.notify.emit("\"Socorro!\"")
+			Speech.say(self, "Socorro!", 2.0)
 		_flee_t = 6.0
 		_flee_from = threat.global_position
 
@@ -1284,6 +1323,30 @@ func set_furniture_collision(on: bool) -> void:
 ## Sai de cena (foi embora pela porta da taverna, entrou em casa).
 func leave_scene() -> void:
 	_enter_home()
+
+
+## Golpe acertado perto (luta na rua): o povo percebe e reage.
+func _on_hit_landed(target: Node, _amount: float, point: Vector3) -> void:
+	if alarm == null or _dead or target == self or not is_inside_tree():
+		return
+	if not (target is Bandit or target is Villager or target is PlayerController or target.is_in_group("wolves")):
+		return
+	if global_position.distance_squared_to(point) < 22.0 * 22.0:
+		alarm.danger(point, "luta")
+
+
+## Alguém vindo correndo de arma na mão: susto, recua e reclama (sem pânico).
+func _surprised(from: Vector3) -> void:
+	if Time.get_ticks_msec() < _surprise_ms or _in_pose():
+		return
+	_surprise_ms = Time.get_ticks_msec() + 9000
+	_anim.play_use(&"startle")
+	if _anim.face:
+		_anim.face.express(&"brows_up", 1.0, 1.0)
+		_anim.face.express(&"frown", 0.7, 1.6)
+	Speech.say(self, ["Ei! Cuidado com isso!", "Calma aí!", "Quer me matar de susto?"].pick_random(), 2.2)
+	_flee_t = 1.2
+	_flee_from = from
 
 
 func startle(from: Vector3) -> void:

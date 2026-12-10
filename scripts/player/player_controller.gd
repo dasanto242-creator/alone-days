@@ -64,6 +64,13 @@ const STEP_NOISE := {"crouch": 1.5, "walk": 4.0, "jog": 9.0, "sprint": 16.0}
 @onready var parkour: Parkour = $Parkour
 ## v0.7: o que está à frente (paredes, árvores...) e a escada sob os pés.
 var obstacles: ObstacleSense
+## Chão e velocidade mudando o jeito de andar (ladeira, parada, virada, escorregão, tropeço...)
+var locomotion: Locomotion
+## Gestos de corpo inteiro que o jogador pode interromper andando (nada de ficar preso neles).
+const CANCELLABLE_USES: Array[StringName] = [&"run_stop", &"pivot_turn", &"balance", &"stumble", &"slip_recover",
+	&"wall_touch", &"wall_bump", &"examine_object", &"kneel_inspect", &"wipe_face", &"shake_off", &"rub_hands",
+	&"catch_breath", &"laugh", &"startle", &"relief", &"trunk_close", &"step_up", &"push_door"]
+var _cancel_push := 0.0
 var stair: StairZone
 var _stair_t := 0.0
 var _stair_last := 0
@@ -105,6 +112,8 @@ var _deep_warn_ms := -10000
 
 func _ready() -> void:
 	obstacles = ObstacleSense.new(self)
+	collision_mask |= 256              # objetos soltos (baldes, cestos): esbarra e empurra
+	locomotion = Locomotion.new(self)
 	add_to_group("player")
 	camera_height = stand_camera_height
 	if inventory.stacks.is_empty():
@@ -201,6 +210,16 @@ func _physics_process_impl(delta: float) -> void:
 		_handle_actions()
 
 	var input := Input.get_vector("move_left", "move_right", "move_forward", "move_back", 0.05)
+	# gestos que não prendem: empurrar o controle interrompe (parada, equilíbrio, olhar, alívio...)
+	if _busy > 0.0 and input.length() > 0.6 and _animator.current_use() in CANCELLABLE_USES:
+		_cancel_push += delta
+		if _cancel_push > 0.15:
+			_cancel_push = 0.0
+			_busy = 0.0
+			_animator.cancel_use()
+			_finish_action()
+	else:
+		_cancel_push = 0.0
 	if _busy > 0.0 or stats.is_dead or _jump_timer >= 0.0 or fighting:
 		input = Vector2.ZERO
 	var strength := minf(input.length(), 1.0)
@@ -273,6 +292,10 @@ func _physics_process_impl(delta: float) -> void:
 	_animator.squeeze = obstacles.squeeze if obstacles else 0.0
 	var horizontal := Vector3(velocity.x, 0.0, velocity.z)
 	var rate := acceleration if target_velocity.length_squared() > 0.0 else deceleration
+	if locomotion and not fighting and stair == null:
+		var lr: Array = locomotion.update(delta, direction, strength, target_velocity, rate, _busy > 0.0)
+		target_velocity = lr[0]
+		rate = lr[1]
 	if fighting:
 		rate = 30.0
 	if not is_on_floor():
@@ -285,7 +308,14 @@ func _physics_process_impl(delta: float) -> void:
 		velocity.y -= _gravity * delta
 
 	_try_step_up(delta)
+	var pre_speed := Vector2(velocity.x, velocity.z).length()
 	move_and_slide()
+	# esbarrou em objeto solto (balde, cesto, pote): empurra com o peso do corpo
+	for i in get_slide_collision_count():
+		var sc := get_slide_collision(i)
+		var o := sc.get_collider()
+		if o is KnockableProp and pre_speed > 0.6:
+			(o as KnockableProp).knock(-sc.get_normal(), pre_speed, false, sc.get_position())
 
 	if fighting:
 		# golpe mirado: o corpo gira rápido para o alvo nos primeiros instantes
@@ -457,7 +487,7 @@ func _leave_horse() -> void:
 	_visual.rotation = Vector3(0, h.global_rotation.y, 0)
 	reset_physics_interpolation()
 	collision_layer = 2
-	collision_mask = 1 | 16 | 64 | MOUNT_MASK
+	collision_mask = 1 | 16 | 64 | 256 | MOUNT_MASK
 	h.set_rider(null)
 	_last_prompt = ""
 	Events.interaction_target_changed.emit("", "")
@@ -618,7 +648,7 @@ func _leave_dragon() -> void:
 	_visual.rotation = Vector3(0, d.global_rotation.y - PI * 0.5, 0)
 	reset_physics_interpolation()
 	collision_layer = 2
-	collision_mask = 1 | 16 | 64 | MOUNT_MASK
+	collision_mask = 1 | 16 | 64 | 256 | MOUNT_MASK
 	d.set_rider(null)
 	_last_prompt = ""
 	Events.interaction_target_changed.emit("", "")
@@ -915,6 +945,14 @@ func _footsteps(delta: float, ground_speed: float) -> void:
 				velocity, clampf(ground_speed / 3.0, 0.6, 1.4))
 	var vol := -12.0 if is_crouching else (-4.0 if ground_speed < 2.4 else 0.0)
 	Sfx.play_3d(surface, global_position, vol)
+	# poeira, neve, lama ou areia levantando do pé (pelo material do chão e pela velocidade)
+	if locomotion:
+		StepFX.step(self, global_position + facing() * 0.15, locomotion.surface, ground_speed, locomotion.wet,
+			-Vector3(velocity.x, 0.0, velocity.z).normalized())
+		if locomotion.tall_grass and not is_crouching and randf() < 0.55:
+			Sfx.play_3d(&"rustle", global_position + Vector3.UP * 0.5, -8.0 if ground_speed < 2.4 else -3.0)
+		if locomotion.surface == Locomotion.Surface.MUD and body:
+			body.add_mud(0.004 * (2.5 if ground_speed > 4.0 else 1.0), false)
 	# pegadas na areia, lama e neve
 	var gl := get_tree().get_first_node_in_group("ground_life")
 	if gl:
@@ -926,6 +964,8 @@ func _footsteps(delta: float, ground_speed: float) -> void:
 func _on_landed(drop: float) -> void:
 	if drop < 0.25:
 		return
+	if locomotion:
+		locomotion.on_landed(drop)
 	var river := get_tree().get_first_node_in_group("river") as River
 	if river and river.depth_at(global_position) > 0.05 and drop > 0.6:
 		# caiu dentro do rio: coroa d'água, névoa e ondas fortes

@@ -348,7 +348,7 @@ func _trace_blade() -> void:
 	if pts.is_empty():
 		return
 	var space := _player.get_world_3d().direct_space_state
-	var mask := 1 | 4 | 16
+	var mask := 1 | 4 | 16 | 256
 	var hits: Array = []
 	if _prev_blade.size() == pts.size():
 		for i in pts.size():
@@ -382,6 +382,10 @@ func _trace_blade() -> void:
 
 
 func _on_blade_hit(target: Object, point: Vector3, normal: Vector3) -> void:
+	if target is KnockableProp:
+		var away := (target as Node3D).global_position - _player.global_position
+		(target as KnockableProp).knock(away.normalized(), 5.0, true, point)
+		return
 	var m: Array = MOVES[_move]
 	var dmg := _weapon_damage() * float(m[4])
 	var heavy: bool = m[7]

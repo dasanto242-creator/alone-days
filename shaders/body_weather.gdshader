@@ -10,6 +10,9 @@ uniform float wet = 0.0;
 uniform float sweat = 0.0;
 uniform float dust = 0.0;
 uniform float water_line = -1.0;
+// lama (v0.9): sobe das botas para as pernas com o tempo na lama; "mud_seat" = caiu sentado
+uniform float mud = 0.0;
+uniform float mud_seat = 0.0;
 // 1 = roupa (encharca e escurece muito), 0 = pele, 0.5 = cabelo
 instance uniform float cloth = 1.0;
 
@@ -50,5 +53,13 @@ void fragment() {
 	c *= mix(vec3(1.0), vec3(mix(0.92, 0.7, cloth)), sm * (1.0 - wm * 0.6));
 	float dm = dust * (0.3 + 0.7 * (1.0 - smoothstep(0.15, 0.95, h))) * (1.0 - wm);
 	c *= mix(vec3(1.0), vec3(1.02, 0.93, 0.78), dm * cloth);
+	// lama: manchas irregulares, cheias nas botas e respingando mais alto conforme acumula
+	float blot = hash(floor(mpos.xz * 22.0 + mpos.y * 9.0)) * 0.6 + hash(floor(mpos.xy * 7.0)) * 0.4;
+	float reach = 0.12 + mud * 0.55;
+	float mm = mud * (1.0 - smoothstep(reach - 0.12, reach + 0.04, h + (blot - 0.5) * 0.18));
+	mm = max(mm, mud * 0.6 * step(0.72, blot) * (1.0 - smoothstep(reach + 0.05, reach + 0.3, h)));
+	float seat = mud_seat * smoothstep(0.02, -0.06, mpos.z) * band(h, 0.72, 1.12) * (0.6 + 0.4 * blot);
+	mm = clamp(max(mm, seat), 0.0, 1.0);
+	c *= mix(vec3(1.0), vec3(0.42, 0.33, 0.24), mm * mix(0.6, 1.0, cloth));
 	ALBEDO = c;
 }

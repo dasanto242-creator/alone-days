@@ -26,6 +26,8 @@ varying float vsnow;
 
 // vento do clima (WorldTime): tempestade/ventania sacode mais
 global uniform float weather_wind;
+// galhos baixos e folhas que o jogador toca ao passar se afastam do corpo (v0.9)
+global uniform vec3 player_pos;
 
 void vertex() {
 	vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -54,6 +56,14 @@ void vertex() {
 		float hk = mode < 0.5 ? w : clamp(VERTEX.y / tree_height, 0.0, 1.0);
 		gust += vec3(gd.x, 0.0, gd.z) / max(gdist, 0.1) * gk * hk * hk * (mode < 0.5 ? 0.4 : 1.6)
 			* (0.75 + 0.25 * sin(TIME * 9.0 + gdist));
+	}
+	vec3 tp = wp - (player_pos + vec3(0.0, 1.2, 0.0));
+	float td = length(tp);
+	if (td < 1.6) {
+		// empurra para longe (mais nas pontas, que são finas) e dobra um pouco para baixo
+		float flex = mode < 0.5 ? w : clamp(length(VERTEX.xz) * 0.35, 0.0, 1.0);
+		gust += normalize(tp + vec3(0.0, 0.001, 0.0)) * smoothstep(1.6, 0.25, td) * 0.45 * flex;
+		gust.y -= smoothstep(1.6, 0.25, td) * 0.12 * flex;
 	}
 	VERTEX += (inverse(MODEL_MATRIX) * vec4(gust, 0.0)).xyz;
 	vcol = COLOR.rgb;

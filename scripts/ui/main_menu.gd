@@ -165,6 +165,19 @@ func _new_game() -> void:
 
 ## O que mudou em cada versão (a mais nova em cima).
 const NEWS := [
+	["0.9.0", [
+		"Movimento: soltar correndo derrapa até parar; inverter o rumo planta o pé e vira; ladeira abaixo o passo fica controlado",
+		"Lama, pedra/madeira molhada, grama molhada na ladeira e neve na descida fazem escorregar (às vezes cair sentado)",
+		"Em disparada por pedras o pé pode enganchar (tropeço); cair em chão torto pede equilíbrio",
+		"Abaixa sozinho sob galhos e vigas, salta de bordas de 1–3 m e pula muretas só empurrando contra elas",
+		"Poeira na terra seca, areia no deserto, neve e lama espirrando dos pés; lama acumula nas botas e na roupa",
+		"Capim faz barulho ao passar e galhos baixos das árvores se afastam do corpo",
+		"Bandidos com coragem e medo: cautelosos quando feridos, fogem, se rendem (poupar ou tomar a bolsa), pedem ajuda, lutam com desespero encurralados",
+		"Bandidos aproveitam aberturas (você bebendo, atordoado ou errando um golpe forte) e cobrem o aliado que apanha",
+		"Moradores levam susto, correm para casa ou se encolhem, saem aliviados quando passa e às vezes vão ver o que houve; falas em cima da cabeça",
+		"Baldes, cestos, potes, banquinhos e barriletes soltos nas vilas: são empurrados pelo peso, potes quebram com golpes e flechas",
+		"Gestos (parar, equilíbrio, examinar...) podem ser interrompidos empurrando o controle",
+	]],
 	["0.8.1", [
 		"Desempenho: moradores entre 18 e 60 m pensam, andam e se animam em menos passos (menos CPU nas vilas e na cidade)",
 		"Casas à venda entram na mesma malha das outras casas da vila (menos chamadas de desenho e sombra mais leve)",

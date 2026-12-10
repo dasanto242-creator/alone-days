@@ -8,18 +8,18 @@
 radius = 0.3
 height = 1.8
 
-[node name="Villager" type="CharacterBody3D" unique_id=2067084929]
+[node name="Villager" type="CharacterBody3D" unique_id=450209579]
 collision_layer = 68
 collision_mask = 65
 floor_snap_length = 0.3
 script = ExtResource("1_ohhgr")
 waypoints = PackedVector3Array()
 
-[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=996981181]
+[node name="CollisionShape3D" type="CollisionShape3D" parent="." unique_id=7832221]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
 shape = SubResource("CapsuleShape3D_dy3ij")
 
-[node name="Visual" type="Node3D" parent="." unique_id=2129357170]
+[node name="Visual" type="Node3D" parent="." unique_id=890019640]
 script = ExtResource("2_fk5tp")
 
 [node name="Model" parent="Visual" unique_id=1173249161 instance=ExtResource("3_6mwv6")]

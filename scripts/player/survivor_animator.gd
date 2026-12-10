@@ -44,10 +44,11 @@ const LOOPING: Array[StringName] = [&"idle", &"walk", &"run", &"sprint", &"crouc
 const POSES: Array[StringName] = [&"sit_idle", &"sit_rest", &"sit_talk", &"sit_cards", &"sit_sleep", &"lie_idle",
 	&"wipe_table", &"sweep", &"stir_pot", &"warm_hands", &"sad_idle", &"play_lute", &"hang_laundry",
 	&"idle_cold", &"idle_rain", &"idle_hot", &"kneel_work", &"hammer_stake", &"brush_horse", &"push_heavy", &"sit_ground",
-	&"skin_cut", &"skin_pull", &"carve_meat", &"roast_stick", &"spit_turn", &"fish_idle", &"fish_reel", &"map_read"]
+	&"skin_cut", &"skin_pull", &"carve_meat", &"roast_stick", &"spit_turn", &"fish_idle", &"fish_reel", &"map_read",
+	&"surrender_idle", &"cower"]
 ## Usos que acontecem sentado/deitado (o IK dos pés fica desligado: os pés não estão no chão firme)
 const POSE_USES: Array[StringName] = [&"sit_down", &"stand_up", &"sit_drink", &"sit_eat", &"sit_wipe_mouth",
-	&"lie_down", &"get_up"]
+	&"lie_down", &"get_up", &"slip_fall", &"surrender"]
 const LANDS: Array[StringName] = [&"land", &"land_hard"]
 const AIR: Array[StringName] = [&"jump", &"jump_run", &"fall"]
 const HOLDS: Array[StringName] = [&"hold_melee", &"hold_pistol", &"hold_item", &"aim_pistol", &"hold_sword", &"block",
@@ -64,7 +65,9 @@ const USES: Array[StringName] = [&"drink", &"eat", &"pickup", &"vault", &"climb"
 	&"sit_down", &"stand_up", &"sit_drink", &"sit_eat", &"sit_wipe_mouth", &"lie_down", &"get_up", &"waiter_order",
 	&"place_on_table", &"pour_drink", &"rub_hands", &"wipe_face", &"shake_off", &"catch_breath", &"laugh", &"startle",
 	&"kneel_inspect", &"pull_lever", &"examine_object", &"trunk_open", &"skewer_meat", &"fish_cast", &"fish_catch", &"map_open",
-	&"wall_touch", &"wall_bump", &"wall_bump_hard", &"pet_horse", &"feed_horse", &"push_door", &"trunk_close"]
+	&"wall_touch", &"wall_bump", &"wall_bump_hard", &"pet_horse", &"feed_horse", &"push_door", &"trunk_close",
+	&"run_stop", &"pivot_turn", &"slip_recover", &"slip_fall", &"stumble", &"balance", &"ledge_drop", &"step_up",
+	&"duck_under", &"surrender", &"call_help", &"relief", &"taunt_desperate"]
 const UPPER_BONES := ["spine02", "spine01", "neck", "head", "jaw", "clavicle", "shoulder", "upperarm",
 	"lowerarm", "wrist", "finger"]
 const ACTION_BONES := ["spine04", "spine03"]
@@ -126,6 +129,32 @@ var stairs_slow := false
 var squeeze := 0.0
 
 
+## Moradores e bandidos foram exportados antes de algumas animações (mesmo esqueleto, mesmos
+## caminhos de osso): pega emprestadas do herói as que faltam, uma vez por biblioteca (todos os
+## moradores dividem a mesma), antes de montar a árvore de animação.
+const HERO_MODEL := "res://assets/models/survivor/survivor.glb"
+static var _hero_anims: AnimationLibrary
+
+
+static func borrow_anims(ap: AnimationPlayer) -> void:
+	if ap == null:
+		return
+	var lib := ap.get_animation_library(&"")
+	if lib == null or lib.has_meta("borrowed_v09"):
+		return
+	lib.set_meta("borrowed_v09", true)
+	if _hero_anims == null:
+		var src := (load(HERO_MODEL) as PackedScene).instantiate()
+		var sap := src.find_child("AnimationPlayer", true, false) as AnimationPlayer
+		_hero_anims = sap.get_animation_library(&"") if sap else null
+		src.free()
+	if _hero_anims == null or _hero_anims == lib:
+		return
+	for n in _hero_anims.get_animation_list():
+		if not lib.has_animation(n):
+			lib.add_animation(n, _hero_anims.get_animation(n))
+
+
 func _ready() -> void:
 	_model = get_node(model_path)
 	_model_basis = _model.basis
@@ -157,6 +186,7 @@ func _ready() -> void:
 	for socket in ["Socket_Hand_R", "Socket_Back", "Socket_Back_Pack", "Socket_Holster", "Socket_Shield",
 			"Socket_Back_Shield", "Socket_Hip_L", "Socket_Hand_L", "Socket_Back_Bow", "Socket_Quiver"]:
 		_sockets[socket] = _model.find_child(socket, true, false)
+	borrow_anims(_anim)
 	for anim_name in LOOPING + POSES:
 		if _anim.has_animation(anim_name):
 			_anim.get_animation(anim_name).loop_mode = Animation.LOOP_LINEAR

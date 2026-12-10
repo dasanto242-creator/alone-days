@@ -29,6 +29,8 @@ var fear := 0.0
 var mode: int = Mode.FIGHT
 var called_help := false
 var cornered := false
+## poupado pelo jogador: só quer ir embora (não volta a lutar)
+var locked := false
 var _t := 0.0
 var _mode_t := 0.0
 ## desliga o sistema (testes automáticos antigos esperam o bandido lutar até o fim)
@@ -103,7 +105,7 @@ func update(delta: float, p: PlayerController, dist: float) -> bool:
 	_mode_t += delta
 	fear = maxf(fear - delta * (0.02 + bravery * 0.03), 0.0)
 	_t -= delta
-	if _t > 0.0 or fanatic() or not enabled:
+	if _t > 0.0 or fanatic() or not enabled or locked:
 		return false
 	_t = 0.5
 	var hp := float(b.get("health")) / maxf(float(b.get("max_health")), 1.0)

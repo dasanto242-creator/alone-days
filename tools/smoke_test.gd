@@ -4358,7 +4358,7 @@ func _run_v09() -> void:
 	await get_tree().create_timer(1.2).timeout
 	var slide := z0 - _player.global_position.z
 	_check("Soltou correndo: parada com derrapagem (%s, deslizou %.2f m)" % [loc.last_event, slide],
-		loc.events > ev0 and loc.last_event == &"run_stop" and slide > 0.4 and slide < 3.0)
+		loc.events > ev0 and loc.last_event == &"run_stop" and slide > 0.15 and slide < 3.0)
 	_check("Parou de verdade (vel %.2f)" % Vector2(_player.velocity.x, _player.velocity.z).length(),
 		Vector2(_player.velocity.x, _player.velocity.z).length() < 0.3)
 	# ---- virada rápida

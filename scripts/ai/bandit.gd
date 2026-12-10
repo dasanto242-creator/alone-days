@@ -830,6 +830,8 @@ func _get_up_and_go(thanks: bool) -> void:
 	_anim.set_pose(&"")
 	collision_layer &= ~4
 	morale.mode = Morale.Mode.FLEE
+	morale.cornered = false
+	morale.locked = true
 	_set_state(State.FLEE)
 	_home = global_position + (global_position - _player.global_position).normalized() * 80.0
 	if thanks:

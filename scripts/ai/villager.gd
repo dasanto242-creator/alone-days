@@ -876,8 +876,10 @@ func _look_for_threats() -> void:
 			duel = threat
 			if threat.get("duel") == null:
 				threat.set("duel", self)
-	elif alarm:
+	elif alarm and not _sheltered_home():
 		alarm.danger(threat.global_position, "lobo" if threat.is_in_group("wolves") else "bandido")
+	elif alarm:
+		pass
 	else:
 		if _flee_t <= 0.0 and best < 10.0 and randf() < 0.2:
 			Speech.say(self, "Socorro!", 2.0)
@@ -1327,12 +1329,17 @@ func leave_scene() -> void:
 
 ## Golpe acertado perto (luta na rua): o povo percebe e reage.
 func _on_hit_landed(target: Node, _amount: float, point: Vector3) -> void:
-	if alarm == null or _dead or target == self or not is_inside_tree():
+	if alarm == null or _dead or target == self or not is_inside_tree() or _sheltered_home():
 		return
 	if not (target is Bandit or target is Villager or target is PlayerController or target.is_in_group("wolves")):
 		return
 	if global_position.distance_squared_to(point) < 22.0 * 22.0:
 		alarm.danger(point, "luta")
+
+
+## Já dentro de casa (rotina da família) ou de um lugar fechado: lá fora não chega.
+func _sheltered_home() -> bool:
+	return indoor or (_home_life != null and _home_life.wants(self))
 
 
 ## Alguém vindo correndo de arma na mão: susto, recua e reclama (sem pânico).

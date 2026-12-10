@@ -1158,8 +1158,6 @@ func _village(parent: Node3D, i: int) -> void:
 	# casa à venda (v0.7): casebre nos povoados, casa da vila nas vilas; na beira de uma rua,
 	# de frente para ela (reservada antes das casas dos moradores)
 	_property_on_street(s, occ, dirs, pr, R, "cottage" if hamlet else "house", town, b)
-	# objetos soltos que se derrubam (v0.9): baldes, cestos, potes, banquinhos
-	loose_props(s, occ, R - 3.0, 4 if hamlet else 7, Vector2.ZERO)
 	# bancas da feira na beira da praça, de frente para o centro
 	var kinds := ["food"] if hamlet else ["food", "clothes", "weapons"]
 	var shops := []
@@ -1261,6 +1259,8 @@ func _village(parent: Node3D, i: int) -> void:
 		repair_point(s, T((sm[0] as Vector3).x, 0, (sm[0] as Vector3).z, float(sm[1]) + PI), town)
 	spots["homes"] = _homes
 	_street_life(b, s, occ, R, spots)
+	# objetos soltos que se derrubam (v0.9): baldes, cestos, potes, banquinhos (depois das casas)
+	loose_props(s, occ, R - 3.0, 4 if hamlet else 7, Vector2.ZERO)
 	flush(b, s, "Buildings", 750.0, true, CITY_LAYER)
 	_smoke(s, _chimneys)
 	_map_disc(Vector2(pl[2], pl[3]), pr, Color(0.6, 0.58, 0.54))
@@ -2850,7 +2850,6 @@ func _city(parent: Node3D, i: int) -> void:
 	# casas à venda (v0.7): um casarão de dois andares e uma casa da vila
 	_place_square(occ, half - 4.0, _props().radius("manor"), func(p: Vector2) -> void: _props().build(s, T(p.x, 0, p.y, atan2(-p.x, -p.y)), "manor", town, 0, b))
 	_place_square(occ, half - 4.0, _props().radius("house"), func(p: Vector2) -> void: _props().build(s, T(p.x, 0, p.y, atan2(-p.x, -p.y)), "house", town, 1, b))
-	loose_props(s, occ, half - 4.0, 12, Vector2.ZERO, true)
 	# casas: duas fileiras de cada lado das ruas, mais o miolo das quadras
 	for side in 4:
 		var dv := Vector2(0, -1).rotated(-side * PI * 0.5)
@@ -2888,6 +2887,7 @@ func _city(parent: Node3D, i: int) -> void:
 			towers.append(watchtower(b, Transform3D(tb, tp), wh + 3.0))
 	city_spots["homes"] = _homes
 	_street_life(b, s, occ, half, city_spots)
+	loose_props(s, occ, half - 4.0, 12, Vector2.ZERO, true)
 	flush(b, s, "Buildings", 900.0, true, CITY_LAYER)
 	_smoke(s, _chimneys)
 	_map_disc(Vector2(pl[2], pl[3]), pr, Color(0.62, 0.6, 0.56))

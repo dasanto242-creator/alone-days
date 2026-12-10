@@ -1793,7 +1793,8 @@ func _run_round6() -> void:
 	if fam:
 		(fam.get_meta("home_life") as HomeLife).place_sleeping(fam)
 	await _frames(4)
-	_check("De noite a família dorme na cama de casa", fam != null and fam.anim().current_pose() == &"lie_idle")
+	_check("De noite a família dorme na cama de casa (%s, alarme %s)" % [fam.anim().current_pose() if fam else &"-",
+		fam.alarm.state_name() if fam and fam.alarm else "-"], fam != null and fam.anim().current_pose() == &"lie_idle")
 	wt.hour = 12.0
 
 
@@ -4348,8 +4349,10 @@ func _run_v09() -> void:
 	loc.force_roll = 0.99
 	_teleport(Vector3(-8.0, 0.05, 45.0), 0.0)
 	_rig.set("_yaw_deg", 0.0)
+	_player.set("_busy", 0.0)
 	await _frames(8)
-	await _tap_action("sprint")
+	if not _player.is_sprinting:
+		await _tap_action("sprint")
 	Input.action_press("move_forward", 1.0)
 	await get_tree().create_timer(2.0).timeout
 	var ev0 := loc.events

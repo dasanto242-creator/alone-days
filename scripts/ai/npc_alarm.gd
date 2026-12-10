@@ -118,6 +118,17 @@ func _shelter_door() -> Vector3:
 func think() -> void:
 	if state == State.NONE:
 		return
+	# entrou na rotina de casa (família) enquanto estava assustado: a casa já é o abrigo
+	if v.has_method("_sheltered_home") and v.call("_sheltered_home"):
+		if state == State.HIDDEN:
+			v.visible = true
+			v.set("collision_layer", _layer)
+		if state == State.COWER:
+			var a: SurvivorAnimator = v.get("_anim")
+			if a and a.current_pose() == &"cower":
+				a.set_pose(&"")
+		state = State.NONE
+		return
 	var calm := calm_for() > CALM_S
 	match state:
 		State.HIDDEN, State.COWER, State.FLEE:

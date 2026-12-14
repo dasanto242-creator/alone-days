@@ -7,10 +7,11 @@
 script = ExtResource("2_v16xc")
 id = &"seed_carrot"
 display_name = "Sementes de cenoura"
-description = "Um saco planta um canteiro inteiro: 8 cenouras em 20 horas."
+description = "Para plantar nos canteiros do sítio."
 icon = ExtResource("1_cfjoo")
-max_stack = 20
+weight = 0.02
+max_stack = 50
 price = 1
 world_shape = 2
-world_size = Vector3(0.12, 0.16, 0.08)
-world_color = Color(0.8, 0.5, 0.25, 1)
+world_size = Vector3(0.08, 0.1, 0.06)
+world_color = Color(0.9, 0.55, 0.2, 1)

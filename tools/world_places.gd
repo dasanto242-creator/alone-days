@@ -11,11 +11,11 @@ const SETTLEMENT := "res://scripts/world/settlement.gd"
 const SHOP := "res://scripts/world/shop.gd"
 const CHEST := "res://scripts/world/loot_chest.gd"
 const CAVE_DOOR := "res://scripts/world/cave_door.gd"
-const BANDIT_CAMP := "res://scripts/ai/bandit_camp.gd"
 const PICKUP_SCENE := "res://scenes/world/item_pickup.tscn"
 ## Interiores das cavernas: fora do mapa (ninguém anda por cima) e bem abaixo.
 const CAVE_ORIGIN := Vector3(1500.0, -220.0, 1500.0)
 const STALL_COLORS := {"food": Color(0.72, 0.2, 0.15), "clothes": Color(0.22, 0.34, 0.62), "weapons": Color(0.3, 0.3, 0.32),
+	"tackle": Color(0.15, 0.45, 0.3), "fish": Color(0.2, 0.42, 0.66),
 	"hunter": Color(0.24, 0.36, 0.2)}
 const TINTS := [Color(1.0, 0.85, 0.7), Color(0.7, 0.78, 0.95), Color(0.75, 0.9, 0.7), Color(0.95, 0.7, 0.7),
 	Color(0.85, 0.8, 0.95), Color(1.0, 0.95, 0.75), Color(0.65, 0.6, 0.55), Color(0.9, 0.75, 0.55)]
@@ -622,6 +622,23 @@ func stall(b: Batch, parent: Node3D, origin: Transform3D, xf: Transform3D, kind:
 			box(b, "wood_dark", Vector3(1.4, 1.6, 0.12), xf * T(0, 0.8, -1.7))   # cavalete com escudos
 			for k in 2:
 				cyl(b, "wood", 0.42, 0.42, 0.06, xf * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(-0.35 + k * 0.7, 1.15, -1.62)), 12)
+		"tackle":
+			# loja de pesca: varas encostadas atrás, iscas coloridas e carretilhas no balcão
+			for k in 6:
+				box(b, "wood_dark", Vector3(0.025, 2.2, 0.025), xf * Transform3D(Basis(Vector3.RIGHT, -0.15), Vector3(-1.2 + k * 0.45, 1.1, -1.6)))
+			for k in 6:
+				box(b, ["cloth_food", "cream", "cloth_tackle", "metal", "cloth_fish", "crop"][k], Vector3(0.09, 0.05, 0.05),
+					xf * T(-1.0 + k * 0.38, 1.1, 0.05))
+			for k in 2:
+				cyl(b, "metal", 0.06, 0.06, 0.07, xf * Transform3D(Basis(Vector3.FORWARD, PI * 0.5), Vector3(0.9 + k * 0.3, 1.12, -0.1)), 10)
+		"fish":
+			# peixaria: bandejas com gelo e peixes, balança
+			for k in 3:
+				box(b, "metal", Vector3(0.7, 0.06, 0.45), xf * T(-1.0 + k * 0.8, 1.08, 0.0))
+				box(b, "cream", Vector3(0.62, 0.03, 0.38), xf * T(-1.0 + k * 0.8, 1.12, 0.0))
+				for j in 3:
+					box(b, "metal", Vector3(0.32, 0.04, 0.08), xf * T(-1.12 + k * 0.8 + j * 0.06, 1.15, -0.1 + j * 0.1))
+			box(b, "metal", Vector3(0.3, 0.25, 0.25), xf * T(1.5, 1.2, 0.0))
 		"hunter":
 			# casa de caça: peles penduradas no varal de trás, galhadas e presas no balcão, peixes
 			box(b, "wood_dark", Vector3(2.6, 0.08, 0.08), xf * T(0, 2.0, -1.7))
@@ -661,7 +678,7 @@ func stall(b: Batch, parent: Node3D, origin: Transform3D, xf: Transform3D, kind:
 	shop.add_child(cover)
 	var sign := Label3D.new()
 	sign.name = "Sign"
-	sign.text = {"food": "MERCEARIA", "clothes": "ALFAIATE", "weapons": "ARMEIRO", "hunter": "CASA DE CAÇA"}[kind]
+	sign.text = {"food": "MERCEARIA", "clothes": "ROUPAS E CAMPING", "tackle": "LOJA DE PESCA", "fish": "PEIXARIA · GELO"}.get(kind, "LOJA")
 	sign.font_size = 64
 	sign.pixel_size = 0.0045
 	sign.outline_size = 10
@@ -732,18 +749,6 @@ func snowman(b: Batch, xf: Transform3D) -> void:
 	for sx: float in [-1.0, 1.0]:
 		box(b, "wood_dark", Vector3(0.6, 0.035, 0.035), xf * Transform3D(Basis(Vector3.BACK, sx * 0.5), Vector3(sx * 0.6, 1.08, 0)))
 	b.cols.append([Vector3(0.9, 1.6, 0.9), xf * T(0, 0.8, 0)])
-
-
-## Varal de peles secando (caçadores): armação de madeira com couros esticados.
-func hide_rack(b: Batch, xf: Transform3D) -> void:
-	for sx: float in [-1.0, 1.0]:
-		box(b, "wood_dark", Vector3(0.1, 2.0, 0.1), xf * T(sx * 1.3, 1.0, 0))
-	box(b, "wood_dark", Vector3(2.8, 0.09, 0.09), xf * T(0, 1.95, 0))
-	for k in 3:
-		var key := "fur" if k != 1 else "fur_white"
-		box(b, key, Vector3(0.7, 1.1, 0.04), xf * Transform3D(Basis(Vector3.BACK, rng.randf_range(-0.08, 0.08)), Vector3(-0.85 + k * 0.85, 1.35, 0.02)))
-	box(b, "snow_cap", Vector3(2.8, 0.05, 0.14), xf * T(0, 2.02, 0))
-	b.cols.append([Vector3(2.8, 2.0, 0.3), xf * T(0, 1.0, 0)])
 
 
 ## Braseiro de ferro na praça: fogo aceso dia e noite, os moradores se juntam para esquentar.
@@ -849,8 +854,6 @@ func _snow_town_details(b: Batch, s: Node3D, occ: Array, R: float, pr: float, sp
 			snow_mound(b, T(p.x, 0, p.y, a), Vector3(rng.randf_range(1.4, 2.6), rng.randf_range(0.3, 0.6), 1.2))
 	for k in 3:
 		_place_feature(occ, R, 1.0, func(p: Vector2) -> void: snowman(b, T(p.x, 0, p.y, atan2(-p.x, -p.y))))
-	for k in 3:
-		_place_feature(occ, R, 1.8, func(p: Vector2) -> void: hide_rack(b, T(p.x, 0, p.y, rng.randf() * TAU)))
 	for k in 3:
 		_place_feature(occ, R, 2.5, func(p: Vector2) -> void: woodpile(b, T(p.x, 0, p.y, rng.randf() * TAU)))
 	for k in 14:
@@ -995,41 +998,18 @@ func build_all(root: Node3D, caves_root: Node3D) -> void:
 				_village(places, i)
 			"city":
 				_city(places, i)
-			"ruin":
-				_ruin(places, i)
-			"camp":
-				camp_spots.append(Vector3(wg.places[i][2], wg.place_h[i], wg.places[i][3]))
-			"abandoned":
-				_abandoned(places, i)
-			"temple":
-				_temple(places, i)
-			"castle":
-				_castle(places, i)
 			"wreck":
 				_wreck(places, i)
-			"bones":
-				_giant_bones(places, i)
 			"homestead":
 				homestead = HomesteadGen.new(self)
 				homestead.build_homestead(places, i)
-				# baú de testes (v0.8): moedas para comprar casa, terreno, obras e testar tudo
+				# baú de testes: moedas para comprar equipamento, casa, terreno e testar tudo
 				var tc := chest(homestead.root.get_node("Present") as Node3D, Vector3(3.6, 0.0, 9.0), PI * 0.85, 0, "Baú de testes (30.000 moedas)")
 				tc.set("guaranteed", {"coin": 30000})
-			"lair":
-				var hg := HomesteadGen.new(self)
-				lair = hg.build_lair(places, i)
-				lair_pos = lair.position
 			"farmland":
 				load("res://tools/land_gen.gd").new(self).build_place(places, i)
-	_waterfall_cave(root, caves_root)
 	_roads(root)
-	_hidden_chests(root)
-	_hunting_grounds(root)
-	for k in wg.caves.size():
-		_cave(root, caves_root, k)
-	# masmorras e ruínas antigas (interiores lá embaixo, entradas aqui em cima)
-	var dg = load("res://tools/dungeon_gen.gd").new(self)
-	dg.build_all(root, caves_root)
+	_fishing_spots(root)
 	print("  lugares: %d casas, %d baús, %d pontes, %d cavernas" % [house_count, chest_count, bridges.size(), wg.caves.size()])
 
 
@@ -1159,7 +1139,7 @@ func _village(parent: Node3D, i: int) -> void:
 	# de frente para ela (reservada antes das casas dos moradores)
 	_property_on_street(s, occ, dirs, pr, R, "cottage" if hamlet else "house", town, b)
 	# bancas da feira na beira da praça, de frente para o centro
-	var kinds := ["food"] if hamlet else ["food", "clothes", "weapons"]
+	var kinds := ["fish"] if hamlet else ["food", "tackle", "fish"]
 	var shops := []
 	var a0 := atan2(dirs[0].y, dirs[0].x) + PI / kinds.size() * 0.5 + 0.35
 	for k in kinds.size():
@@ -1169,16 +1149,6 @@ func _village(parent: Node3D, i: int) -> void:
 		var st := stall(b, s, origin, T(p.x, 0, p.y, yaw), kinds[k], town, false)
 		occ.append([p, 2.8])
 		shops.append([st, p + Vector2(cos(a), sin(a)) * 1.2, yaw])
-		if kinds[k] == "weapons":
-			# forja do ferreiro ao lado da banca de armas (procura um canto livre)
-			for tryk in 8:
-				var side := Vector2(-sin(a), cos(a)) * (4.2 + tryk * 0.8) * (1.0 if tryk % 2 == 0 else -1.0) \
-					+ Vector2(cos(a), sin(a)) * (1.6 + tryk * 0.6)
-				var fp := p + side
-				if _free(occ, fp, 1.8):
-					occ.append([fp, 2.0])
-					spots["smith"] = forge(b, s, T(fp.x, 0, fp.y, yaw))
-					break
 	# taverna de frente para a praça (com interior)
 	var tav_done := false
 	for k in 24:
@@ -1240,10 +1210,6 @@ func _village(parent: Node3D, i: int) -> void:
 		_place_feature(occ, R, 1.4, func(p: Vector2) -> void: barrels(b, T(p.x, 0, p.y, rng.randf() * TAU), 2 + k % 3))
 		if _style not in ["desert", "snow"]:
 			_place_feature(occ, R, 1.8, func(p: Vector2) -> void: haystack(b, T(p.x, 0, p.y)))
-	# baús: um escondido atrás das casas (comum), outro raro na vila maior
-	_place_feature(occ, R, 1.2, func(p: Vector2) -> void: chest(s, Vector3(p.x, 0, p.y), rng.randf() * TAU, 0))
-	if not hamlet:
-		_place_feature(occ, R, 1.2, func(p: Vector2) -> void: chest(s, Vector3(p.x, 0, p.y), rng.randf() * TAU, 1))
 	# quadro de avisos na beira da praça, cocheira e serviço de conserto na forja
 	for k in 60:
 		var a := rng.randf() * TAU
@@ -1252,11 +1218,6 @@ func _village(parent: Node3D, i: int) -> void:
 			occ.append([qp, 1.2])
 			quest_board(b, s, T(qp.x, 0, qp.y, atan2(-qp.x, -qp.y)), town)
 			break
-	if not hamlet:
-		_place_feature(occ, R, 6.0, func(p: Vector2) -> void: spots["groom"] = stable(b, s, T(p.x, 0, p.y, atan2(-p.x, -p.y)), town))
-	if spots.has("smith"):
-		var sm: Array = spots["smith"]
-		repair_point(s, T((sm[0] as Vector3).x, 0, (sm[0] as Vector3).z, float(sm[1]) + PI), town)
 	spots["homes"] = _homes
 	_street_life(b, s, occ, R, spots)
 	# objetos soltos que se derrubam (v0.9): baldes, cestos, potes, banquinhos (depois das casas)
@@ -1270,10 +1231,6 @@ func _village(parent: Node3D, i: int) -> void:
 		social.append(Vector3(cos(a), 0, sin(a)) * (pr - 3.0))
 	spots["social"] = social
 	var vres := _residents(s, shops, spots, hamlet, false)
-	# milícia da vila: guardas fazendo ronda pelas ruas (a lei também vale fora da cidade)
-	for k in (1 if hamlet else 2):
-		if not pts.is_empty():
-			vres.append({"pos": pts[rng.randi() % pts.size()], "role": 2, "tint": Color.WHITE, "yaw": 0.0})
 	s.set("residents", vres)
 	_store_spots(s, spots)
 	s.set("street_points", pts)
@@ -1566,38 +1523,6 @@ func repair_point(parent: Node3D, xf: Transform3D, town: String) -> void:
 		{"service": "repair", "town": town, "name": "Anvil"})
 
 
-## Cocheira: telheiro em postes, cocho, feno, cerca e dois cavalos; o cavalariço trabalha ali.
-func stable(b: Batch, parent: Node3D, xf: Transform3D, town: String) -> Array:
-	var w := 9.0
-	var d := 5.0
-	for sx: float in [-1.0, 0.0, 1.0]:
-		for sz: float in [-1.0, 1.0]:
-			box(b, "wood_dark", Vector3(0.22, 3.0, 0.22), xf * T(sx * w * 0.5, 1.5, sz * d * 0.5))
-	box(b, "planks", Vector3(w + 0.3, 2.6, 0.15), xf * T(0, 1.3, -d * 0.5))
-	_roof(b, Vector3(w + 1.0, 1.4, d + 1.2), xf * Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(0, 3.7, 0)) * Transform3D(Basis(Vector3.UP, -PI * 0.5), Vector3.ZERO), "thatch")
-	b.cols.append([Vector3(w, 2.6, 0.3), xf * T(0, 1.3, -d * 0.5)])
-	box(b, "wood", Vector3(3.0, 0.45, 0.6), xf * T(0, 0.35, -d * 0.5 + 0.5), true)
-	box(b, "water", Vector3(2.8, 0.02, 0.45), xf * T(0, 0.55, -d * 0.5 + 0.5))
-	for k in 3:
-		box(b, "thatch", Vector3(1.0, 0.55, 0.7), xf * T(w * 0.5 - 0.8, 0.28 + (k / 2) * 0.55, -d * 0.5 + 0.5 + (k % 2) * 0.75), true)
-	box(b, "wood", Vector3(w, 0.1, 0.08), xf * T(0, 0.9, d * 0.5 + 0.4))
-	for k in 2:
-		var horse := (load("res://assets/models/horse/horse.glb") as PackedScene).instantiate() as Node3D
-		horse.name = "StableHorse%d" % k
-		horse.set_script(load("res://scripts/world/idle_anim.gd"))
-		horse.transform = xf * Transform3D(Basis(Vector3.UP, PI * 0.5 if k == 0 else -PI * 0.5), Vector3(-2.2 + k * 3.6, 0, -0.4))
-		parent.add_child(horse)
-	_interact_body(parent, xf * T(-w * 0.5 + 0.8, 0, d * 0.5 - 0.4), Vector3(1.2, 1.8, 1.2), "res://scripts/world/service_point.gd",
-		{"service": "stable", "town": town, "name": "StableService"})
-	# arreios e ração (v0.7): cenoura, aveia, escova, selas, mantas e bardas
-	box(b, "wood", Vector3(1.4, 0.95, 0.6), xf * T(w * 0.5 - 1.2, 0.47, d * 0.5 - 0.2))
-	box(b, "clay", Vector3(0.5, 0.14, 0.38), xf * T(w * 0.5 - 1.4, 1.02, d * 0.5 - 0.2))
-	_interact_body(parent, xf * T(w * 0.5 - 1.2, 0, d * 0.5 - 0.2), Vector3(1.4, 1.2, 0.8), "res://scripts/world/shop.gd",
-		{"kind": "stable", "town": town, "name": "StableShop"})
-	var spot: Vector3 = xf * Vector3(-0.6, 0, 0.2)
-	return [spot, xf.basis.get_euler().y + PI * 0.5]
-
-
 ## Padaria: casa com forno de cúpula do lado de fora (fumaça), mesa de massa e banca de pão.
 func bakery(b: Batch, parent: Node3D, origin: Transform3D, xf: Transform3D, town: String) -> Array:
 	house(b, origin, xf, 7.0, 5.5, 1, "roof", false, "timber")
@@ -1651,21 +1576,6 @@ func warehouse(b: Batch, xf: Transform3D) -> Vector3:
 	return xf * Vector3(-1.2, 0, 4.9)
 
 
-## Torre de vigia na muralha (com um guarda lá em cima).
-func watchtower(b: Batch, xf: Transform3D, h: float) -> Vector3:
-	box(b, "stone", Vector3(4.2, h, 4.2), xf * T(0, h * 0.5, 0), true)
-	for k in 4:
-		var a := k * PI * 0.5
-		var bb := Basis(Vector3.UP, a)
-		for m in 3:
-			box(b, "stone", Vector3(0.7, 0.8, 0.45), xf * Transform3D(bb, bb * Vector3(-1.4 + m * 1.4, h + 0.4, -1.95)))
-	_roof(b, Vector3(4.6, 2.2, 4.6), xf * T(0, h + 2.4, 0), "roof")
-	for sx: float in [-1.0, 1.0]:
-		for sz: float in [-1.0, 1.0]:
-			box(b, "wood_dark", Vector3(0.18, 1.6, 0.18), xf * T(sx * 1.9, h + 0.8, sz * 1.9))
-	return xf * Vector3(0, h + 0.05, 0)
-
-
 # ================================================================ peças de trabalho e de luz
 
 ## Lampião num poste (a chama acende de noite; a luz de verdade só nos mais perto).
@@ -1702,30 +1612,6 @@ func lamp(b: Batch, parent: Node3D, pos: Vector3, wall := false) -> void:
 	light.distance_fade_begin = 28.0
 	light.distance_fade_length = 12.0
 	l.add_child(light)
-
-
-## Forja: fornalha de pedra com brasa, bigorna, barril d'água e ferramentas. Devolve o lugar
-## onde o ferreiro trabalha [posição local, rumo].
-func forge(b: Batch, parent: Node3D, xf: Transform3D) -> Array:
-	box(b, "stone", Vector3(1.6, 1.0, 1.2), xf * T(-1.0, 0.5, -0.6), true)
-	box(b, "stone", Vector3(0.9, 1.6, 0.9), xf * T(-1.0, 1.8, -0.8))
-	box(b, "lamp_glow", Vector3(0.9, 0.1, 0.6), xf * T(-1.0, 1.02, -0.5))
-	cyl(b, "metal", 0.18, 0.28, 0.55, xf * T(0.6, 0.28, 0.2), 8)
-	box(b, "metal", Vector3(0.75, 0.18, 0.28), xf * T(0.6, 0.62, 0.2), true)
-	cyl(b, "wood_dark", 0.3, 0.3, 0.7, xf * T(1.5, 0.35, -0.5), 10)
-	cyl(b, "water", 0.26, 0.26, 0.02, xf * T(1.5, 0.71, -0.5), 10)
-	var glow := OmniLight3D.new()
-	glow.name = "ForgeGlow"
-	glow.light_color = Color(1.0, 0.45, 0.15)
-	glow.light_energy = 1.2
-	glow.omni_range = 4.5
-	glow.distance_fade_enabled = true
-	glow.distance_fade_begin = 30.0
-	glow.distance_fade_length = 10.0
-	glow.transform = xf * T(-1.0, 1.3, 0.0)
-	parent.add_child(glow)
-	var spot: Vector3 = xf * Vector3(0.6, 0, 1.05)
-	return [spot, xf.basis.get_euler().y + PI]
 
 
 ## Pilha de lenha e um toco de rachar: lugar do lenhador.
@@ -2759,36 +2645,13 @@ func _city(parent: Node3D, i: int) -> void:
 	var wh := 7.5
 	var occ: Array = []
 	var pts := PackedVector3Array()
-	# muralha com ameias, portões no meio de cada lado
+	# entradas (sem muralha: a cidade se abre para as estradas) com placa
 	for side in 4:
 		var yaw := side * PI * 0.5
 		var basis := Basis(Vector3.UP, yaw)
-		for part in [[-half, -4.5], [4.5, half]]:
-			var a0: float = part[0]
-			var a1: float = part[1]
-			var mid := (a0 + a1) * 0.5
-			var len := a1 - a0
-			box(b, "stone", Vector3(len, wh, 2.4), Transform3D(basis, basis * Vector3(mid, wh * 0.5, -half)), true)
-			box(b, "stone", Vector3(len, 0.3, 3.0), Transform3D(basis, basis * Vector3(mid, wh, -half)))
-			var m := a0 + 0.8
-			while m < a1 - 0.5:
-				box(b, "stone", Vector3(0.9, 0.9, 0.5), Transform3D(basis, basis * Vector3(m, wh + 0.6, -half - 1.1)))
-				m += 1.8
-		# portão: duas torres quadradas e um arco
-		for sx: float in [-1.0, 1.0]:
-			box(b, "stone", Vector3(4.0, wh + 3.5, 4.4), Transform3D(basis, basis * Vector3(sx * 6.5, (wh + 3.5) * 0.5, -half)), true)
-			b.add(_prismm(Vector3(4.6, 2.6, 5.0)), Transform3D(basis, basis * Vector3(sx * 6.5, wh + 3.5 + 1.3, -half)), "roof")
-		box(b, "stone", Vector3(9.0, 2.0, 2.6), Transform3D(basis, basis * Vector3(0, wh - 0.4, -half)), true)
-		box(b, "wood_dark", Vector3(0.3, 4.0, 0.3), Transform3D(basis, basis * Vector3(-4.3, 2.0, -half + 1.3)))
 		var gate_dir := basis * Vector3(0, 0, -1)
-		sign_post(b, s, Transform3D(Basis(Vector3.UP, yaw + PI), basis * Vector3(7.5, 0, -half - 7.0)), town)
+		sign_post(b, s, Transform3D(Basis(Vector3.UP, yaw + PI), basis * Vector3(7.5, 0, -half - 2.0)), town)
 		pts.append(gate_dir * (half - 6.0))
-	for cx in [-1.0, 1.0]:
-		for cz in [-1.0, 1.0]:
-			cyl(b, "stone", 4.2, 4.6, 12.0, T(cx * half, 6.0, cz * half), 14)
-			cyl(b, "roof", 0.2, 5.2, 5.0, T(cx * half, 14.5, cz * half), 14)
-			b.cols.append([Vector3(8.0, 12.0, 8.0), T(cx * half, 6.0, cz * half)])
-	_map_wall(Vector2(pl[2], pl[3]), half)
 	# ruas em cruz (pedra) e praça
 	var pr := 17.0
 	cyl(b, "cobble", pr, pr, 0.12, T(0, 0, 0), 28)
@@ -2809,17 +2672,13 @@ func _city(parent: Node3D, i: int) -> void:
 	fountain(b, T(0, 0, 0))
 	# feira
 	var shops := []
-	var kinds := ["food", "clothes", "weapons", "hunter"]
+	var kinds := ["food", "tackle", "fish", "clothes"]
 	for k in 4:
 		var a := PI * 0.25 + k * PI * 0.5
 		var p := Vector2(cos(a), sin(a)) * (pr - 4.5)
 		var yaw := atan2(-p.x, -p.y)
 		var st := stall(b, s, origin, T(p.x, 0, p.y, yaw), kinds[k], town, true)
 		shops.append([st, p + Vector2(cos(a), sin(a)) * 1.2, yaw])
-		if kinds[k] == "weapons":
-			var fp := p + Vector2(-sin(a), cos(a)) * 4.5
-			occ.append([fp, 2.2])
-			city_spots["smith"] = forge(b, s, T(fp.x, 0, fp.y, yaw))
 	# taverna (sudoeste) com interior, fogueira de cozinhar e lampiões nas ruas e muralha
 	_style = "stone"
 	city_spots["tavern"] = tavern(b, s, origin, T(-34.0, 0, 34.0, PI * 0.75), town)
@@ -2834,14 +2693,9 @@ func _city(parent: Node3D, i: int) -> void:
 			var lp2: Vector2 = dv * lt + Vector2(-dv.y, dv.x) * 4.2
 			lamp(b, s, Vector3(lp2.x, 0, lp2.y))
 			lt += 14.0
-		var gb := Basis(Vector3.UP, side * PI * 0.5)
-		for sx: float in [-1.0, 1.0]:
-			lamp(b, s, gb * Vector3(sx * 4.7, 3.4, -half + 1.4), true)
 	# igreja (quadrante nordeste) e castelo (noroeste)
 	_church(b, origin, T(34.0, 0, -36.0, 0.0))
 	occ.append([Vector2(34.0, -36.0), 16.0])
-	_keep(b, origin, T(-38.0, 0, -38.0, 0.0))
-	occ.append([Vector2(-38.0, -38.0), 19.0])
 	# lugares reservados (cocheira, padaria, armazém, quadro de avisos)
 	occ.append([Vector2(14.0, -half + 10.0), 6.5])
 	occ.append([Vector2(18.0, 24.0), 7.5])
@@ -2868,23 +2722,12 @@ func _city(parent: Node3D, i: int) -> void:
 	for k in 6:
 		_place_square(occ, half, 1.4, func(p: Vector2) -> void: barrels(b, T(p.x, 0, p.y, rng.randf() * TAU), 3))
 		_place_square(occ, half, 2.0, func(p: Vector2) -> void: cart(b, T(p.x, 0, p.y, rng.randf() * TAU)))
-	_place_square(occ, half, 1.2, func(p: Vector2) -> void: chest(s, Vector3(p.x, 0, p.y), rng.randf() * TAU, 1, "Baú da cidade"))
 	# quadro de avisos na praça, cocheira perto do portão norte, padaria, armazém, torres de vigia
 	quest_board(b, s, T(pr + 1.8, 0, -4.0, -PI * 0.5), town)
-	city_spots["groom"] = stable(b, s, T(14.0, 0, -half + 10.0, PI), town)
 	var bk := bakery(b, s, origin, T(16.0, 0, 24.0, -PI * 0.5), town)
 	city_spots["baker"] = bk
 	var wh_spot := warehouse(b, T(-24.0, 0, 52.0, 0.0))
 	city_spots["porter"] = [wh_spot, Vector3(cos(PI * 0.75), 0, sin(PI * 0.75)) * (pr - 2.5)]
-	if city_spots.has("smith"):
-		var smv: Array = city_spots["smith"]
-		repair_point(s, T((smv[0] as Vector3).x, 0, (smv[0] as Vector3).z, float(smv[1]) + PI), town)
-	var towers: Array = []
-	for side in 4:
-		var tb := Basis(Vector3.UP, side * PI * 0.5)
-		for sx: float in [-1.0, 1.0]:
-			var tp: Vector3 = tb * Vector3(sx * half * 0.55, 0, -half)
-			towers.append(watchtower(b, Transform3D(tb, tp), wh + 3.0))
 	city_spots["homes"] = _homes
 	_street_life(b, s, occ, half, city_spots)
 	loose_props(s, occ, half - 4.0, 12, Vector2.ZERO, true)
@@ -2899,15 +2742,6 @@ func _city(parent: Node3D, i: int) -> void:
 	city_spots["social"] = social
 	var res := _residents(s, shops, city_spots, false, true)
 	_store_spots(s, city_spots)
-	for side in [0, 1]:   # portões norte e oeste (onde chegam as estradas)
-		var basis := Basis(Vector3.UP, side * PI * 0.5)
-		for sx: float in [-1.0, 1.0]:
-			var gp := basis * Vector3(sx * 3.2, 0, -half + 4.0)
-			res.append({"pos": gp, "role": 2, "tint": Color.WHITE, "yaw": side * PI * 0.5, "stay": true})
-	for k in 2:
-		res.append({"pos": pts[rng.randi() % pts.size()], "role": 2, "tint": Color.WHITE, "yaw": 0.0})
-	for k in [0, 3, 5]:
-		res.append({"pos": towers[k], "role": 2, "tint": Color.WHITE, "yaw": 0.0, "stay": true})
 	s.set("residents", res)
 	s.set("street_points", pts)
 
@@ -2961,83 +2795,7 @@ func _church(b: Batch, origin: Transform3D, xf: Transform3D) -> void:
 	_map_rect(origin, xf * T(0, 0, 12.0), 6.5, 6.5, Color(0.42, 0.26, 0.22))
 
 
-func _keep(b: Batch, origin: Transform3D, xf: Transform3D) -> void:
-	box(b, "stone", Vector3(22.0, 15.0, 22.0), xf * T(0, 7.5, 0), true)
-	for sx: float in [-1.0, 1.0]:
-		for sz: float in [-1.0, 1.0]:
-			cyl(b, "stone", 3.0, 3.2, 20.0, xf * T(sx * 11.0, 10.0, sz * 11.0), 12)
-			cyl(b, "roof", 0.2, 3.8, 5.0, xf * T(sx * 11.0, 22.5, sz * 11.0), 12)
-	for k in 12:
-		for side in 4:
-			var basis := Basis(Vector3.UP, side * PI * 0.5)
-			box(b, "stone", Vector3(1.0, 1.0, 0.6), xf * Transform3D(basis, basis * Vector3(-8.25 + k * 1.5, 15.5, -10.8)))
-	box(b, "wood_dark", Vector3(3.0, 4.5, 0.3), xf * T(0, 2.25, 11.05))
-	for k in 3:
-		_window(b, xf * T(-6.0 + k * 6.0, 9.5, 11.04))
-	_map_rect(origin, xf, 24.0, 24.0, Color(0.5, 0.48, 0.45))
-
-
-func _map_wall(c: Vector2, half: float) -> void:
-	var col := Color(0.45, 0.43, 0.4)
-	for side in 4:
-		var poly := PackedVector2Array()
-		var rot := side * PI * 0.5
-		for p in [Vector2(-half - 1.5, -half - 1.5), Vector2(half + 1.5, -half - 1.5), Vector2(half + 1.5, -half + 1.5),
-				Vector2(-half - 1.5, -half + 1.5)]:
-			poly.append(c + (p as Vector2).rotated(rot))
-		map_polys.append([poly, col])
-
-
 # ================================================================ ruínas
-
-func _ruin(parent: Node3D, i: int) -> void:
-	var pl: Array = wg.places[i]
-	var root := Node3D.new()
-	root.name = String(pl[0]).replace(" ", "")
-	root.position = Vector3(pl[2], wg.place_h[i], pl[3])
-	root.add_to_group("map_labels", true)
-	root.set_meta("label", pl[0])
-	root.set_meta("map_kind", "ruin")
-	parent.add_child(root)
-	var origin := root.transform
-	var b := Batch.new()
-	var r: float = pl[4]
-	var tower := String(pl[0]).contains("Torre") or String(pl[0]).contains("Forte")
-	if tower:
-		# torre redonda partida + pedaços no chão
-		cyl(b, "stone", 4.0, 4.4, 9.0, T(0, 4.5, 0), 16)
-		b.cols.append([Vector3(7.5, 9.0, 7.5), T(0, 4.5, 0)])
-		for k in 7:
-			var a := k * TAU / 7.0 + 0.3
-			var hgt := rng.randf_range(0.6, 3.5)
-			box(b, "stone", Vector3(1.6, hgt, 1.0), T(cos(a) * 4.3, 9.0 + hgt * 0.5 - 0.2, sin(a) * 4.3, -a))
-	# paredes quebradas num retângulo
-	var w := r * 1.3
-	var d := r * 0.9
-	for side in 4:
-		var basis := Basis(Vector3.UP, side * PI * 0.5)
-		var len := w if side % 2 == 0 else d
-		var off := d if side % 2 == 0 else w
-		var x := -len * 0.5
-		while x < len * 0.5:
-			var seg := rng.randf_range(1.5, 3.2)
-			if rng.randf() > 0.3:
-				var hgt := rng.randf_range(0.6, 4.2)
-				box(b, "stone", Vector3(minf(seg, len * 0.5 - x), hgt, 0.9),
-					Transform3D(basis, basis * Vector3(x + seg * 0.5, hgt * 0.5, -off * 0.5)), true)
-			x += seg
-	for k in 14:
-		var p := Vector3(rng.randf_range(-w, w), 0, rng.randf_range(-d, d)) * 0.6
-		var sz := rng.randf_range(0.4, 1.1)
-		box(b, "stone", Vector3(sz * 1.4, sz * 0.7, sz), Transform3D(Basis.from_euler(Vector3(rng.randf() * 0.4, rng.randf() * TAU, rng.randf() * 0.4)), p + Vector3.UP * sz * 0.3))
-	flush(b, root, "Ruin", 600.0)
-	_map_rect(origin, T(0, 0, 0), w, d, Color(0.55, 0.53, 0.48))
-	chest(root, Vector3(0, 0, 0) if not tower else Vector3(0, 0, -5.0), rng.randf() * TAU, 2 if i % 2 == 0 else 1,
-		"Baú antigo")
-	pickup(root, "arrow", Vector3(1.5, 0, 2.0), rng.randi_range(4, 9))
-	if rng.randf() < 0.6:
-		pickup(root, "coin", Vector3(-2.0, 0, 1.2), rng.randi_range(5, 15))
-
 
 # ================================================================ estradas
 
@@ -3066,7 +2824,7 @@ func _roads(root: Node3D) -> void:
 		var wet_start := -1
 		for k in samples.size():
 			var p: Vector2 = samples[k]
-			var wet: bool = wg.river_dist(p.x, p.y) < wg.river_half_width(p.x) + 2.5
+			var wet: bool = wg.channel_edge_dist(p.x, p.y) < 2.5
 			if wet:
 				if wet_start < 0:
 					wet_start = k
@@ -3125,421 +2883,9 @@ func _ribbon(pts: Array, width: float, node_name: String) -> MeshInstance3D:
 
 # ================================================================ baús escondidos
 
-## Baús espalhados pela mata e pelas encostas, longe das estradas: achar dá trabalho.
-func _hidden_chests(root: Node3D) -> void:
-	var node := Node3D.new()
-	node.name = "HiddenChests"
-	root.add_child(node)
-	var placed := 0
-	var tries := 0
-	while placed < 16 and tries < 4000:
-		tries += 1
-		var x := rng.randf_range(-900.0, 900.0)
-		var z := rng.randf_range(-900.0, 900.0)
-		if Vector2(x, z).length() < 160.0 or wg.road_dist(x, z) < 40.0 or wg._cleared(x, z, 6.0):
-			continue
-		var h: float = wg.height(x, z)
-		if h > 150.0 or wg.normal(x, z).y < 0.86 or wg.n_forest.get_noise_2d(x, z) < 0.05:
-			continue
-		var ok := true
-		for c in node.get_children():
-			if (c as Node3D).position.distance_to(Vector3(x, h, z)) < 140.0:
-				ok = false
-		if not ok:
-			continue
-		chest(node, Vector3(x, h - 0.04, z), rng.randf() * TAU, 1 if rng.randf() < 0.45 else 0, "Baú escondido")
-		placed += 1
-
-
 # ================================================================ terrenos de caça
 
-## Em cada terreno de caça (HuntingGrounds.ZONES): mirante de madeira com escada (sobe e vê os
-## bichos), saleiro de pedra, cocho de ração, carcaça velha com ossos e uma trilha de bicho.
-func _hunting_grounds(root: Node3D) -> void:
-	var node := Node3D.new()
-	node.name = "HuntingGrounds"
-	root.add_child(node)
-	for zi in HuntingGrounds.ZONES.size():
-		# um lote por terreno: o alcance de visão conta do centro da malha
-		var b := Batch.new()
-		var z: Dictionary = HuntingGrounds.ZONES[zi]
-		var c: Vector3 = z.at
-		# no meio da clareira do terreno (aberta em build_scenes: keep_clear)
-		var spot := Vector2(c.x, c.z)
-		var h: float = wg.height(spot.x, spot.y)
-		var yaw := float(zi) * 1.3 + 0.4
-		var xf := Transform3D(Basis(Vector3.UP, yaw), Vector3(spot.x, h, spot.y))
-		_high_seat(b, node, xf)
-		# saleiro (pedra com a crosta branca lambida) e cocho a uns 18 m, de frente para o mirante
-		var lick := xf * T(-3.0, 0, -16.0)
-		lick.origin.y = wg.height(lick.origin.x, lick.origin.z)
-		box(b, "stone", Vector3(0.7, 0.45, 0.5), lick * T(0, 0.2, 0), true)
-		box(b, "cream", Vector3(0.62, 0.06, 0.42), lick * T(0, 0.45, 0))
-		var feed := xf * T(5.0, 0, -18.0)
-		feed.origin.y = wg.height(feed.origin.x, feed.origin.z)
-		box(b, "wood_dark", Vector3(1.6, 0.35, 0.5), feed * T(0, 0.35, 0), true)
-		box(b, "crop", Vector3(1.45, 0.12, 0.38), feed * T(0, 0.5, 0))
-		for sx: float in [-0.7, 0.7]:
-			box(b, "wood_dark", Vector3(0.1, 0.4, 0.5), feed * T(sx, 0.18, 0))
-		# carcaça velha: costelas e crânio
-		var bones := xf * T(-9.0, 0, -20.0, rng.randf() * TAU)
-		bones.origin.y = wg.height(bones.origin.x, bones.origin.z)
-		for k in 6:
-			cyl(b, "cream", 0.018, 0.022, 0.42, bones * Transform3D(Basis(Vector3.FORWARD, 1.2).rotated(Vector3.UP, 0.1 * k),
-				Vector3(-0.35 + k * 0.14, 0.12, 0)), 5)
-		box(b, "cream", Vector3(0.16, 0.12, 0.26), bones * T(0.6, 0.06, 0.1))
-		# trilha de bicho: faixa de terra batida passando pelo saleiro
-		for k in 9:
-			var tp := lick * T(-12.0 + k * 3.0, 0, sin(k * 0.8) * 1.5)
-			tp.origin.y = wg.height(tp.origin.x, tp.origin.z) + 0.02
-			box(b, "soil", Vector3(2.8, 0.02, 0.7), tp * T(0, 0, 0, sin(k * 0.8 + 0.4) * 0.5))
-		flush(b, node, "Props%d" % zi, 260.0)
-
-
-func _high_seat(b: Batch, parent: Node3D, xf: Transform3D) -> void:
-	var top := 4.0
-	for sx: float in [-0.75, 0.75]:
-		for sz: float in [-0.75, 0.75]:
-			box(b, "wood_dark", Vector3(0.14, top + 1.2, 0.14), xf * T(sx * 1.08, (top + 1.2) * 0.5, sz * 1.08)
-				* Transform3D(Basis(Vector3(sz, 0, -sx).normalized(), 0.06), Vector3.ZERO), true)
-	box(b, "wood", Vector3(1.8, 0.1, 1.8), xf * T(0, top, 0), true)
-	for k in 4:
-		var bb := Basis(Vector3.UP, k * PI * 0.5)
-		if k == 2:
-			continue   # lado da escada aberto
-		box(b, "wood_dark", Vector3(1.8, 0.08, 0.08), xf * Transform3D(bb, bb * Vector3(0, top + 0.95, -0.88)), true)
-		box(b, "wood", Vector3(1.8, 0.5, 0.04), xf * Transform3D(bb, bb * Vector3(0, top + 0.35, -0.9)))
-	# telhadinho
-	box(b, "roof", Vector3(2.2, 0.06, 2.2), xf * T(0, top + 1.25, 0) * Transform3D(Basis(Vector3.RIGHT, 0.15), Vector3.ZERO))
-	# escada
-	for sx: float in [-0.28, 0.28]:
-		box(b, "wood_dark", Vector3(0.08, top + 0.4, 0.08), xf * T(sx, (top + 0.2) * 0.5, 1.25) * Transform3D(Basis(Vector3.RIGHT, -0.25), Vector3.ZERO))
-	for k in 9:
-		var y := 0.35 + k * 0.45
-		box(b, "wood", Vector3(0.6, 0.05, 0.06), xf * T(0, y, 1.25 - y * 0.25 + 0.5))
-	var seat := StaticBody3D.new()
-	seat.name = "HighSeat"
-	seat.set_script(load("res://scripts/world/high_seat.gd"))
-	seat.set("top", Vector3(0, top + 0.1, 0))
-	seat.set("foot", Vector3(0, 0.2, 2.4))
-	var cs := CollisionShape3D.new()
-	var bs := BoxShape3D.new()
-	bs.size = Vector3(0.9, 1.6, 0.6)
-	cs.shape = bs
-	cs.position = Vector3(0, 0.8, 1.9)
-	seat.add_child(cs)
-	# lá em cima também (para "Descer do mirante")
-	var cs2 := CollisionShape3D.new()
-	var bs2 := BoxShape3D.new()
-	bs2.size = Vector3(0.8, 1.0, 0.5)
-	cs2.shape = bs2
-	cs2.position = Vector3(0, top + 0.6, 0.55)
-	seat.add_child(cs2)
-	seat.transform = xf
-	parent.add_child(seat)
-
-
 # ================================================================ cavernas
-
-func _cave(root: Node3D, caves_root: Node3D, k: int) -> void:
-	var c: Array = wg.caves[k]
-	var dir: Vector2 = c[2]
-	var floor_h: float = c[3]
-	var pos := Vector3(c[0], floor_h, c[1])
-	var names := ["Gruta do Lobo", "Caverna dos Cristais", "Mina Abandonada", "Toca do Urso"]
-	var cave_name: String = names[k % names.size()]
-	var yaw := atan2(dir.x, dir.y)   # a boca olha para dir
-	# --- boca na encosta: arco de pedra, buraco escuro, tochas
-	var ent := Node3D.new()
-	ent.name = "CaveEntrance%d" % k
-	ent.position = pos - Vector3(dir.x, 0, dir.y) * 6.5
-	ent.rotation.y = yaw
-	root.add_child(ent)
-	var b := Batch.new()
-	for sx: float in [-1.0, 1.0]:
-		for j in 3:
-			var sz := Vector3(rng.randf_range(1.6, 2.4), rng.randf_range(1.6, 2.2), rng.randf_range(2.0, 3.0))
-			box(b, "stone", sz, Transform3D(Basis.from_euler(Vector3(rng.randf_range(-0.2, 0.2), rng.randf_range(-0.4, 0.4),
-				rng.randf_range(-0.25, 0.25))), Vector3(sx * (2.8 + j * 0.3), 0.9 + j * 1.6, -0.6 + j * 0.2)), true)
-	for j in 3:
-		box(b, "stone", Vector3(2.6, 1.6, 2.8), Transform3D(Basis.from_euler(Vector3(0.1, rng.randf_range(-0.3, 0.3),
-			rng.randf_range(-0.2, 0.2))), Vector3(-2.2 + j * 2.2, 5.2 + rng.randf_range(-0.2, 0.3), -0.4)), true)
-	# rochedo que encosta a boca no morro
-	box(b, "stone", Vector3(11.0, 7.5, 4.0), T(0, 3.2, -3.2), true)
-	b.add(QuadMesh.new(), T(0, 2.1, -1.15) * Transform3D(Basis().scaled(Vector3(4.6, 4.2, 1.0)), Vector3.ZERO), "mouth")
-	for sx: float in [-1.0, 1.0]:
-		box(b, "wood_dark", Vector3(0.12, 1.6, 0.12), T(sx * 3.6, 0.8, 1.6))
-		box(b, "flame", Vector3(0.22, 0.32, 0.22), T(sx * 3.6, 1.75, 1.6))
-	flush(b, ent, "Arch", 700.0)
-	# pedras de verdade por cima dos blocos (o arco fica com cara de rocha natural)
-	var rock_spots := [[Vector3(-3.4, 0.6, -0.4), 2.6], [Vector3(3.4, 0.6, -0.5), 2.8], [Vector3(-3.0, 3.6, -0.6), 2.3],
-		[Vector3(3.1, 3.5, -0.7), 2.4], [Vector3(0.0, 5.6, -0.8), 3.2], [Vector3(-1.8, 6.4, -2.6), 3.6],
-		[Vector3(2.4, 6.0, -2.8), 3.4], [Vector3(-5.2, 1.6, -2.2), 3.0], [Vector3(5.4, 1.8, -2.4), 3.1]]
-	for ri in rock_spots.size():
-		var rs: Array = rock_spots[ri]
-		var rm := MeshInstance3D.new()
-		rm.name = "Rock%d" % ri
-		rm.mesh = _rocks[ri % 2]
-		var sc: float = rs[1] * rng.randf_range(0.9, 1.15)
-		rm.transform = Transform3D(Basis.from_euler(Vector3(rng.randf_range(-0.3, 0.3), rng.randf() * TAU,
-			rng.randf_range(-0.3, 0.3))).scaled(Vector3(sc, sc * 0.85, sc)), rs[0])
-		rm.visibility_range_end = 400.0
-		ent.add_child(rm)
-	var door := StaticBody3D.new()
-	door.name = "CaveDoor"
-	door.set_script(load(CAVE_DOOR))
-	door.set("cave_name", cave_name)
-	door.position = Vector3(0, 1.0, 0.2)
-	ent.add_child(door)
-	var cs := CollisionShape3D.new()
-	cs.name = "Shape"
-	var sh := BoxShape3D.new()
-	sh.size = Vector3(3.6, 2.0, 1.0)
-	cs.shape = sh
-	door.add_child(cs)
-	_map_disc(Vector2(ent.position.x, ent.position.z), 4.0, Color(0.15, 0.13, 0.12))
-	# --- interior
-	var origin := CAVE_ORIGIN + Vector3(k * 320.0, 0, 0)
-	var inside := _cave_interior(caves_root, k, origin, cave_name)
-	door.set("target", inside[0])
-	door.set("target_yaw", inside[1])
-	var exit_door := inside[2] as Node
-	var out_pos := pos + Vector3(dir.x, 0, dir.y) * 1.5 + Vector3.UP * 0.3
-	exit_door.set("target", out_pos)
-	exit_door.set("target_yaw", atan2(-dir.x, -dir.y))
-
-
-## Túnel escavado: anel de 16 pontos ao longo de um caminho sinuoso, chão plano, paredes com
-## ruído; três salões (o do meio com cristais) e o baú no último. Em pedaços (cada um com
-## poucas luzes por perto) com colisão de malha.
-func _cave_interior(caves_root: Node3D, k: int, origin: Vector3, cave_name: String) -> Array:
-	var root := Node3D.new()
-	root.name = "Interior%d" % k
-	root.position = origin
-	caves_root.add_child(root)
-	var noise := FastNoiseLite.new()
-	noise.seed = 300 + k
-	noise.frequency = 0.18
-	# trechos: [comprimento, raio]
-	var plan := [[10.0, 2.4], [16.0, 6.5], [18.0, 2.3], [18.0, 7.5], [16.0, 2.4], [16.0, 6.8]]
-	var total := 0.0
-	for p in plan:
-		total += p[0]
-	var step := 1.0
-	var n := int(total / step) + 1
-	var centers: Array = []
-	var radii: Array = []
-	var heading := 0.0
-	var turn := rng.randf_range(-0.05, 0.05)
-	var cur := Vector3.ZERO
-	var floor_y := 0.0
-	for i in n:
-		var s := i * step
-		# raio suave entre trechos
-		var acc := 0.0
-		var r := 2.4
-		for j in plan.size():
-			var len: float = plan[j][0]
-			if s <= acc + len or j == plan.size() - 1:
-				var t := clampf((s - acc) / len, 0.0, 1.0)
-				var r0: float = plan[j][1]
-				var prev: float = plan[maxi(j - 1, 0)][1]
-				var nxt: float = plan[mini(j + 1, plan.size() - 1)][1]
-				r = r0
-				if t < 0.25:
-					r = lerpf((prev + r0) * 0.5, r0, smoothstep(0.0, 0.25, t))
-				elif t > 0.75:
-					r = lerpf(r0, (r0 + nxt) * 0.5, smoothstep(0.75, 1.0, t))
-				break
-			acc += len
-		if i % 10 == 0:
-			turn = rng.randf_range(-0.06, 0.06)
-		heading += turn
-		floor_y += sin(i * 0.11 + k) * 0.06
-		centers.append(cur + Vector3(0, floor_y, 0))
-		radii.append(r)
-		cur += Vector3(sin(heading), 0, -cos(heading)) * step
-	# malha em pedaços de 12 anéis
-	var K := 16
-	var F := 1.3   # chão fica F abaixo do eixo
-	var seg_start := 0
-	var piece := 0
-	while seg_start < n - 1:
-		var seg_end := mini(seg_start + 12, n - 1)
-		var st := SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var faces := PackedVector3Array()
-		var rings: Array = []
-		for i in range(seg_start, seg_end + 1):
-			var c: Vector3 = centers[i] + Vector3(0, F, 0)
-			var fwd: Vector3 = ((centers[mini(i + 1, n - 1)] as Vector3) - (centers[maxi(i - 1, 0)] as Vector3)).normalized()
-			fwd.y = 0.0
-			fwd = fwd.normalized()
-			var side := fwd.cross(Vector3.UP).normalized()
-			var r: float = radii[i]
-			var ring: Array = []
-			for j in K:
-				var a := j * TAU / K
-				var ry := r * 0.85
-				var rx := r * 1.15
-				var nz := 1.0 + 0.22 * noise.get_noise_3d(c.x, c.y + sin(a) * 4.0, c.z + cos(a) * 4.0)
-				var off := side * cos(a) * rx * nz + Vector3.UP * sin(a) * ry * nz
-				if off.y < -F:
-					off.y = -F + noise.get_noise_2d(c.x * 2.0 + off.x, c.z * 2.0) * 0.08
-				ring.append(c + off)
-			rings.append(ring)
-		for ri in rings.size() - 1:
-			for j in K:
-				var j2 := (j + 1) % K
-				var a: Vector3 = rings[ri][j]
-				var b2: Vector3 = rings[ri][j2]
-				var cc: Vector3 = rings[ri + 1][j]
-				var d: Vector3 = rings[ri + 1][j2]
-				for v in [a, cc, b2, b2, cc, d]:
-					faces.append(v)
-		# tampas nas pontas
-		if seg_start == 0:
-			_cap(faces, rings[0], centers[0] + Vector3(0, F, 0))
-		if seg_end == n - 1:
-			_cap(faces, rings[rings.size() - 1], centers[n - 1] + Vector3(0, F, 0))
-		for fi in range(0, faces.size(), 3):
-			var p0 := faces[fi]
-			var p1 := faces[fi + 1]
-			var p2 := faces[fi + 2]
-			var nrm := (p1 - p0).cross(p2 - p0).normalized()
-			# normal sempre para dentro (para o eixo do túnel)
-			var ci := clampi(seg_start + fi / (6 * K), 0, n - 1)
-			var axis: Vector3 = centers[ci] + Vector3(0, F, 0)
-			if nrm.dot(axis - p0) < 0.0:
-				nrm = -nrm
-			for p in [p0, p1, p2]:
-				st.set_normal(nrm)
-				st.set_uv(Vector2(p.x + p.z, p.y) * 0.3)
-				st.add_vertex(p)
-		st.generate_tangents()
-		var mi := MeshInstance3D.new()
-		mi.name = "Rock%d" % piece
-		mi.mesh = st.commit()
-		mi.material_override = mats["cave"]
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		root.add_child(mi)
-		var body := StaticBody3D.new()
-		body.name = "RockBody%d" % piece
-		body.collision_layer = 1
-		body.collision_mask = 0
-		root.add_child(body)
-		var shape := ConcavePolygonShape3D.new()
-		shape.set_faces(faces)
-		shape.backface_collision = true
-		var col := CollisionShape3D.new()
-		col.name = "Shape"
-		col.shape = shape
-		body.add_child(col)
-		piece += 1
-		seg_start = seg_end
-	# salões: índices do meio de cada trecho largo
-	var halls: Array = []
-	var acc2 := 0.0
-	for j in plan.size():
-		if plan[j][1] > 5.0:
-			halls.append(int((acc2 + plan[j][0] * 0.5) / step))
-		acc2 += plan[j][0]
-	var deco := Batch.new()
-	for hi in halls.size():
-		var idx: int = halls[hi]
-		var c: Vector3 = centers[idx]
-		var light := OmniLight3D.new()
-		light.name = "HallLight%d" % hi
-		light.position = c + Vector3(0, 4.0, 0)
-		light.omni_range = 15.0
-		light.light_energy = 1.4 if hi != 1 else 1.8
-		light.light_color = Color(1.0, 0.7, 0.42) if hi != 1 else Color(0.45, 0.65, 1.0)
-		light.omni_attenuation = 1.2
-		root.add_child(light)
-		# estalagmites em volta
-		for s in 7:
-			var a := rng.randf() * TAU
-			var p := c + Vector3(cos(a), 0, sin(a)) * rng.randf_range(3.0, 5.5)
-			var hgt := rng.randf_range(0.8, 2.4)
-			cyl(deco, "cave", 0.04, rng.randf_range(0.25, 0.5), hgt, T(p.x, p.y + hgt * 0.5 - 0.1, p.z), 7)
-		if hi == 1:
-			# cristais azuis brilhando
-			for s in 9:
-				var a := rng.randf() * TAU
-				var p := c + Vector3(cos(a), 0, sin(a)) * rng.randf_range(2.0, 6.0)
-				var hgt := rng.randf_range(0.6, 1.8)
-				var xf := Transform3D(Basis.from_euler(Vector3(rng.randf_range(-0.4, 0.4), rng.randf() * TAU, rng.randf_range(-0.4, 0.4))), p + Vector3.UP * hgt * 0.4)
-				cyl(deco, "crystal", 0.02, rng.randf_range(0.15, 0.3), hgt, xf, 6)
-	# tochas nos túneis
-	for t in [5, 30, 40, 68, 75]:
-		if t >= n:
-			continue
-		var c: Vector3 = centers[t]
-		var fwd: Vector3 = ((centers[mini(t + 1, n - 1)] as Vector3) - c).normalized()
-		var side := fwd.cross(Vector3.UP).normalized()
-		var p: Vector3 = c + side * (float(radii[t]) * 0.85) + Vector3(0, 1.9, 0)
-		box(deco, "wood_dark", Vector3(0.08, 0.6, 0.08), T(p.x, p.y, p.z))
-		box(deco, "flame", Vector3(0.16, 0.22, 0.16), T(p.x, p.y + 0.38, p.z))
-		var tl := OmniLight3D.new()
-		tl.name = "Torch%d" % t
-		tl.position = p + Vector3(-side.x * 0.4, 0.5, -side.z * 0.4)
-		tl.omni_range = 8.0
-		tl.light_energy = 1.1
-		tl.light_color = Color(1.0, 0.6, 0.3)
-		root.add_child(tl)
-	flush(deco, root, "Deco", 200.0, false)
-	# saída perto do começo, baú no fundo, achados pelo caminho
-	var start: Vector3 = centers[1]
-	var exit_door := StaticBody3D.new()
-	exit_door.name = "ExitDoor"
-	exit_door.set_script(load(CAVE_DOOR))
-	exit_door.set("cave_name", cave_name)
-	exit_door.set("inside", true)
-	exit_door.position = centers[0] + Vector3(0, 1.0, 0)
-	root.add_child(exit_door)
-	var cs := CollisionShape3D.new()
-	cs.name = "Shape"
-	var shp := BoxShape3D.new()
-	shp.size = Vector3(4.0, 2.0, 1.2)
-	cs.shape = shp
-	exit_door.add_child(cs)
-	var lab := Label3D.new()
-	lab.name = "ExitSign"
-	lab.text = "↑ SAÍDA"
-	lab.font_size = 48
-	lab.pixel_size = 0.005
-	lab.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-	lab.modulate = Color(1.0, 0.85, 0.6)
-	lab.position = centers[2] + Vector3(0, 2.2, 0)
-	root.add_child(lab)
-	var end_c: Vector3 = centers[n - 4]
-	chest(root, end_c + Vector3(0, -0.02, 0), rng.randf() * TAU, 2, "Baú do tesouro")
-	pickup(root, "coin", centers[halls[0]] + Vector3(1.5, 0, 0.8), rng.randi_range(6, 16))
-	pickup(root, "arrow", centers[halls[1]] + Vector3(-1.2, 0, 1.4), rng.randi_range(5, 12))
-	if k % 2 == 0:
-		# bandidos morando no primeiro salão
-		var camp := Node3D.new()
-		camp.name = "CaveBandits"
-		camp.set_script(load(BANDIT_CAMP))
-		camp.set("max_alive", 2)
-		camp.set("skill", 0.55)
-		camp.position = centers[halls[0]]
-		root.add_child(camp)
-		for m in 2:
-			var mk := Marker3D.new()
-			mk.name = "Spawn%d" % m
-			mk.position = Vector3(1.5 - m * 3.0, 0, 0.5)
-			camp.add_child(mk)
-	var fwd0: Vector3 = (centers[3] as Vector3) - (centers[1] as Vector3)
-	return [origin + start + Vector3(0, 0.2, 0), atan2(-fwd0.x, -fwd0.z), exit_door]
-
-
-func _cap(faces: PackedVector3Array, ring: Array, center: Vector3) -> void:
-	for j in ring.size():
-		faces.append(center)
-		faces.append(ring[j])
-		faces.append(ring[(j + 1) % ring.size()])
-
 
 # ================================================================ lugares escondidos e histórias
 
@@ -3587,186 +2933,6 @@ func note(parent: Node3D, pos: Vector3, yaw: float, key: String) -> void:
 	n.add_child(cs)
 
 
-## Esqueleto humano largado no chão (história contada pela cena).
-func skeleton(b: Batch, xf: Transform3D) -> void:
-	b.add(_cylm(0.11, 0.11, 0.2, 8), xf * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0.1, -0.85)), "bone")
-	cyl(b, "bone", 0.025, 0.025, 0.6, xf * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0.05, -0.35)), 5)
-	for k in 5:
-		var rib := TorusMesh.new()
-		rib.inner_radius = 0.12
-		rib.outer_radius = 0.15
-		rib.rings = 8
-		rib.ring_segments = 4
-		b.add(rib, xf * Transform3D(Basis(Vector3.RIGHT, PI * 0.5).scaled(Vector3(1, 1, 0.6)), Vector3(0, 0.07, -0.6 + k * 0.08)), "bone")
-	for sx: float in [-1.0, 1.0]:
-		cyl(b, "bone", 0.022, 0.022, 0.65, xf * Transform3D(Basis(Vector3.RIGHT, PI * 0.5).rotated(Vector3.UP, sx * 0.2), Vector3(sx * 0.12, 0.04, 0.3)), 5)
-		cyl(b, "bone", 0.02, 0.02, 0.55, xf * Transform3D(Basis(Vector3.RIGHT, PI * 0.5).rotated(Vector3.UP, sx * 0.8), Vector3(sx * 0.35, 0.04, -0.5)), 5)
-
-
-## Brejo Velho: aldeia abandonada no pântano (casas sem telhado, trepadeiras, poço de lama,
-## carroça quebrada, esqueletos e o diário de quem ficou). As economias da família estão
-## num baú dentro da casa do ferreiro.
-func _abandoned(parent: Node3D, i: int) -> void:
-	var pl: Array = wg.places[i]
-	var root := Node3D.new()
-	root.name = String(pl[0]).replace(" ", "")
-	root.position = Vector3(pl[2], wg.place_h[i], pl[3])
-	parent.add_child(root)
-	var origin := root.transform
-	discovery(root, pl[0], "abandoned", 40.0)
-	var b := Batch.new()
-	well(b, T(0, 0, 0))
-	var homes := []
-	for k in 7:
-		var a := k * TAU / 7.0 + rng.randf_range(-0.2, 0.2)
-		var p := Vector2(cos(a), sin(a)) * rng.randf_range(14.0, 22.0)
-		var yaw := atan2(-p.x, -p.y)
-		house(b, origin, T(p.x, 0, p.y, yaw), rng.randf_range(5.5, 7.5), rng.randf_range(4.6, 5.8), 1, "thatch", false, "ruin")
-		homes.append([p, yaw])
-	cart(b, T(4.0, 0, -6.0, 0.7) * Transform3D(Basis(Vector3.BACK, 0.35), Vector3.ZERO))
-	skeleton(b, T(2.0, 0, 3.0, 0.5))
-	skeleton(b, T(-5.0, 0, 7.5, 2.2))
-	flush(b, root, "Ruins", 500.0)
-	var smith: Array = homes[2]
-	var sp: Vector2 = smith[0]
-	chest(root, Vector3(sp.x, 0, sp.y), smith[1], 1, "Economias da família")
-	note(root, Vector3(1.5, 0.0, 2.2), 0.3, "brejo")
-
-
-## Templo Afundado: plataforma de pedra, colunas (algumas caídas), estátuas, trepadeiras e um
-## altar com mecanismo que baixa a parede do fundo e revela a cripta (baú épico, esqueleto).
-func _temple(parent: Node3D, i: int) -> void:
-	var pl: Array = wg.places[i]
-	var root := Node3D.new()
-	root.name = "TemploAfundado"
-	root.position = Vector3(pl[2], wg.place_h[i], pl[3])
-	root.rotation.y = rng.randf() * TAU
-	parent.add_child(root)
-	var origin := root.transform
-	discovery(root, pl[0], "temple", 35.0)
-	var b := Batch.new()
-	box(b, "stone", Vector3(16.0, 1.0, 24.0), T(0, 0.5, 0), true)
-	for k in 3:
-		box(b, "stone", Vector3(6.0, 0.33, 0.8), T(0, 0.17 + k * 0.33, 12.4 + (2 - k) * 0.8), true)
-	for row: float in [-1.0, 1.0]:
-		for k in 6:
-			var z := -9.0 + k * 3.6
-			var broken := rng.randf() < 0.3
-			var hh := 6.5 if not broken else rng.randf_range(1.5, 3.5)
-			cyl(b, "stone", 0.5, 0.58, hh, T(row * 6.0, 1.0 + hh * 0.5, z), 10)
-			b.cols.append([Vector3(1.1, hh, 1.1), T(row * 6.0, 1.0 + hh * 0.5, z)])
-			if not broken:
-				box(b, "stone", Vector3(1.4, 0.4, 1.4), T(row * 6.0, 1.0 + hh + 0.2, z))
-			if rng.randf() < 0.5:
-				box(b, "vines", Vector3(0.9, hh * 0.8, 0.08), T(row * 6.0 + row * -0.52, 1.0 + hh * 0.4, z))
-	# coluna caída
-	cyl(b, "stone", 0.5, 0.58, 6.0, T(-2.0, 1.5, 4.0) * Transform3D(Basis(Vector3.BACK, PI * 0.5).rotated(Vector3.UP, 0.4), Vector3.ZERO), 10)
-	b.cols.append([Vector3(6.0, 1.0, 1.1), T(-2.0, 1.5, 4.0, 0.4)])
-	# fundo: paredes do santuário, estátuas e altar
-	box(b, "stone", Vector3(12.0, 5.0, 1.2), T(0, 3.5, -11.4), true)
-	for sx: float in [-1.0, 1.0]:
-		box(b, "stone", Vector3(1.2, 5.0, 7.0), T(sx * 6.0, 3.5, -8.0), true)
-		# estátua (guardião com escudo)
-		box(b, "stone", Vector3(1.0, 0.6, 1.0), T(sx * 3.8, 1.3, -9.5))
-		box(b, "stone", Vector3(0.7, 1.6, 0.5), T(sx * 3.8, 2.4, -9.5))
-		box(b, "stone", Vector3(0.45, 0.45, 0.45), T(sx * 3.8, 3.45, -9.5))
-		cyl(b, "stone", 0.5, 0.5, 0.12, T(sx * 3.8, 2.4, -9.15) * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3.ZERO), 10)
-	box(b, "stone", Vector3(2.4, 1.1, 1.2), T(0, 1.55, -8.6), true)
-	# cripta atrás da parede do fundo (fechada até puxar a alavanca)
-	box(b, "stone", Vector3(6.0, 0.4, 6.0), T(0, 0.8, -15.2))
-	box(b, "stone", Vector3(6.6, 0.5, 6.6), T(0, 4.3, -15.2), true)
-	for sx: float in [-1.0, 1.0]:
-		box(b, "stone", Vector3(0.6, 3.5, 6.0), T(sx * 3.3, 2.55, -15.2), true)
-	box(b, "stone", Vector3(6.6, 3.5, 0.6), T(0, 2.55, -18.5), true)
-	skeleton(b, T(1.5, 1.0, -16.5, 1.2))
-	flush(b, root, "Temple", 600.0)
-	# porta secreta: um bloco da parede do fundo, que afunda
-	var door := StaticBody3D.new()
-	door.name = "SecretDoor"
-	door.position = Vector3(0, 2.2, -11.4)
-	root.add_child(door)
-	var db := Batch.new()
-	box(db, "stone", Vector3(2.6, 3.2, 1.3), T(0, 0, 0), true)
-	flush(db, door, "Block", 500.0)
-	var dcs := CollisionShape3D.new()
-	dcs.name = "Shape"
-	var dsh := BoxShape3D.new()
-	dsh.size = Vector3(2.6, 3.2, 1.3)
-	dcs.shape = dsh
-	door.add_child(dcs)
-	var lever := StaticBody3D.new()
-	lever.name = "AltarLever"
-	lever.set_script(load("res://scripts/world/secret_lever.gd"))
-	lever.set("door", NodePath("../SecretDoor"))
-	lever.set("prompt", "Tocar o altar")
-	lever.position = Vector3(0, 2.2, -8.0)
-	root.add_child(lever)
-	var lcs := CollisionShape3D.new()
-	lcs.name = "Shape"
-	var lsh := BoxShape3D.new()
-	lsh.size = Vector3(2.4, 0.6, 0.8)
-	lcs.shape = lsh
-	lever.add_child(lcs)
-	chest(root, Vector3(-1.2, 1.0, -16.8), 0.0, 2, "Baú da cripta")
-	note(root, Vector3(4.6, 1.0, -9.0), 0.0, "temple")
-	note(root, Vector3(2.4, 1.0, -15.6), 0.4, "crypt")
-	_map_rect(origin, T(0, 0, 0), 16.0, 24.0, Color(0.55, 0.53, 0.48))
-
-
-## Castelo de Varn: muralha arrebentada, torres caídas, torre de menagem sem teto, entulho;
-## Varn, o Carrasco (chefe) e seus homens; baú dele no alto da torre.
-func _castle(parent: Node3D, i: int) -> void:
-	var pl: Array = wg.places[i]
-	var root := Node3D.new()
-	root.name = "CasteloDeVarn"
-	root.position = Vector3(pl[2], wg.place_h[i], pl[3])
-	parent.add_child(root)
-	var origin := root.transform
-	discovery(root, pl[0], "castle", 45.0)
-	var b := Batch.new()
-	var half := 24.0
-	for side in 4:
-		var basis := Basis(Vector3.UP, side * PI * 0.5)
-		var x := -half
-		while x < half:
-			var seg := rng.randf_range(3.0, 6.0)
-			var gate := side == 0 and absf(x + seg * 0.5) < 3.5
-			if not gate and rng.randf() > 0.18:
-				var hh := rng.randf_range(2.5, 7.5)
-				box(b, "stone", Vector3(minf(seg, half - x), hh, 2.0), Transform3D(basis, basis * Vector3(x + seg * 0.5, hh * 0.5, half)), true)
-			x += seg
-	for cx: float in [-1.0, 1.0]:
-		for cz: float in [-1.0, 1.0]:
-			var hh := rng.randf_range(4.0, 11.0)
-			cyl(b, "stone", 3.2, 3.6, hh, T(cx * half, hh * 0.5, cz * half), 12)
-			b.cols.append([Vector3(6.4, hh, 6.4), T(cx * half, hh * 0.5, cz * half)])
-	# torre de menagem (sem teto) com escada de pedra até o andar de cima
-	for side in 4:
-		var basis := Basis(Vector3.UP, side * PI * 0.5)
-		var hh := 10.0 if side != 0 else 9.0
-		if side == 0:
-			box(b, "stone", Vector3(4.0, hh, 1.4), Transform3D(basis, basis * Vector3(-4.0, hh * 0.5, 7.0)), true)
-			box(b, "stone", Vector3(4.0, hh, 1.4), Transform3D(basis, basis * Vector3(4.0, hh * 0.5, 7.0)), true)
-			box(b, "stone", Vector3(4.0, hh - 3.0, 1.4), Transform3D(basis, basis * Vector3(0, 3.0 + (hh - 3.0) * 0.5, 7.0)), true)
-		else:
-			box(b, "stone", Vector3(14.0, hh, 1.4), Transform3D(basis, basis * Vector3(0, hh * 0.5, 7.0)), true)
-	box(b, "planks", Vector3(12.5, 0.3, 6.0), T(0, 5.0, -3.5), true)
-	for k in 12:
-		box(b, "stone", Vector3(2.0, 0.45, 0.8), T(-4.5, 0.22 + k * 0.42, 5.5 - k * 0.75), true)
-	# entulho
-	for k in 30:
-		var p := Vector3(rng.randf_range(-half, half), 0, rng.randf_range(-half, half)) * 0.9
-		var sz := rng.randf_range(0.4, 1.3)
-		box(b, "stone", Vector3(sz * 1.5, sz * 0.7, sz), Transform3D(Basis.from_euler(Vector3(rng.randf() * 0.5, rng.randf() * TAU, rng.randf() * 0.5)), p + Vector3.UP * sz * 0.3))
-	skeleton(b, T(10.0, 0, 12.0, 0.4))
-	skeleton(b, T(-14.0, 0, -6.0, 2.0))
-	flush(b, root, "Castle", 800.0)
-	chest(root, Vector3(2.0, 5.15, -4.5), PI, 2, "Baú de Varn")
-	note(root, Vector3(-2.0, 5.15, -5.0), 0.0, "castle")
-	camp_bosses.append([root, Vector3(0, 0, -1.0)])
-	_map_rect(origin, T(0, 0, 0), half * 2.0, half * 2.0, Color(0.5, 0.48, 0.44))
-
-
 var camp_bosses: Array = []   # [nó, posição local] — build_scenes monta o acampamento do chefe
 
 
@@ -3799,81 +2965,79 @@ func _wreck(parent: Node3D, i: int) -> void:
 	box(b, "cream", Vector3(4.0, 0.03, 3.0), Transform3D(Basis(Vector3.BACK, 0.2) * Basis(Vector3.RIGHT, 0.3), Vector3(7.0, 0.6, 3.0)))
 	for k in 4:
 		barrels(b, T(rng.randf_range(-4, 6), 0, rng.randf_range(-6, 8), rng.randf() * TAU), 1 + k % 2)
-	skeleton(b, T(-2.5, 0, 9.5, 0.9))
 	flush(b, root, "Wreck", 600.0)
-	chest(root, Vector3(0.4, 0.2, -3.0), 0.5, 2, "Baú do capitão")
-	note(root, Vector3(-2.0, 0.0, 9.0), 0.0, "wreck")
 
 
-## Ossada do Gigante: crânio do tamanho de uma carroça e costelas como portões no deserto.
-func _giant_bones(parent: Node3D, i: int) -> void:
-	var pl: Array = wg.places[i]
-	var root := Node3D.new()
-	root.name = "OssadaDoGigante"
-	root.position = Vector3(pl[2], wg.place_h[i], pl[3])
-	root.rotation.y = 1.1
-	parent.add_child(root)
-	discovery(root, pl[0], "bones", 40.0)
-	var b := Batch.new()
-	var skull := SphereMesh.new()
-	skull.radius = 3.2
-	skull.height = 4.0
-	skull.radial_segments = 14
-	skull.rings = 8
-	b.add(skull, Transform3D(Basis().scaled(Vector3(1.0, 0.8, 1.5)), Vector3(0, 1.0, -14.0)), "bone")
-	b.cols.append([Vector3(6.0, 3.0, 9.0), T(0, 1.2, -14.0)])
-	for k in 9:
-		var rib := TorusMesh.new()
-		rib.inner_radius = 5.6 - absf(k - 3.0) * 0.4
-		rib.outer_radius = rib.inner_radius + 0.45
-		rib.rings = 18
-		rib.ring_segments = 5
-		b.add(rib, Transform3D(Basis(Vector3.RIGHT, PI * 0.5) * Basis(Vector3.FORWARD, 0.15 * (k % 2)), Vector3(0, -0.8, -8.0 + k * 2.2)), "bone")
-	for k in 14:
-		cyl(b, "bone", 0.5, 0.6, 1.6, T(0, 0.5, -10.0 + k * 1.7) * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3.ZERO), 8)
-	flush(b, root, "Bones", 900.0)
-	chest(root, Vector3(2.0, 0, -9.0), 0.3, 1, "Mantimentos do estudioso")
-	note(root, Vector3(1.0, 0, -8.0), 0.0, "bones")
+
+# ================================================================ pontos de pesca (v1.0)
+
+## Estruturas dos pontos de pesca (wg.spots): deque de madeira sobre a água com banco e suporte
+## de vara, píer comprido na foz, lajes de pedra na beira do poço da cachoeira, tronco na prainha.
+func _fishing_spots(root: Node3D) -> void:
+	var parent := Node3D.new()
+	parent.name = "FishingSpots"
+	root.add_child(parent)
+	for k in wg.spots.size():
+		var sp: Dictionary = wg.spots[k]
+		var at: Vector3 = sp.at
+		var node := Node3D.new()
+		node.name = "Spot%d" % k
+		node.position = at
+		node.rotation.y = float(sp.yaw)
+		node.set_script(load("res://scripts/world/fishing_spot.gd"))
+		node.set("place_name", sp.name)
+		node.set("water", sp.water)
+		node.set("target", sp.target)
+		node.set("structure", sp.kind)
+		node.set("radius", 26.0)
+		parent.add_child(node)
+		var xf := node.transform
+		var tgt: Vector3 = sp.target
+		var lvl := tgt.y
+		var b := Batch.new()
+		match String(sp.kind):
+			"deck", "pier":
+				var reach := 5.0 if sp.kind == "deck" else 10.0
+				var deck_y := maxf(lvl + 0.55, at.y + 0.15) - at.y
+				var z := 1.5
+				while z > -reach:
+					box(b, "planks", Vector3(2.4, 0.1, 1.0), T(0, deck_y, z), true)
+					for sx: float in [-1.1, 1.1]:
+						var gx := xf * Vector3(sx, 0, z)
+						var gh := wg.height(gx.x, gx.z) - at.y
+						var hh := deck_y - gh + 0.5
+						if hh > 0.2:
+							box(b, "wood_dark", Vector3(0.14, hh, 0.14), T(sx, deck_y - hh * 0.5, z))
+					z -= 1.0
+				# banco e suportes de vara no deque
+				box(b, "wood", Vector3(1.4, 0.07, 0.36), T(0.0, deck_y + 0.45, 0.4), true)
+				for sx: float in [-0.55, 0.55]:
+					box(b, "wood_dark", Vector3(0.08, 0.42, 0.3), T(sx, deck_y + 0.21, 0.4))
+				for sx: float in [-1.0, 1.0]:
+					box(b, "metal", Vector3(0.04, 0.7, 0.04), Transform3D(Basis(Vector3.RIGHT, 0.45), Vector3(sx, deck_y + 0.35, -reach + 1.2)))
+				box(b, "wood_dark", Vector3(0.12, 0.9, 0.12), T(-1.1, deck_y + 0.45, -reach + 0.6))
+				box(b, "wood_dark", Vector3(0.12, 0.9, 0.12), T(1.1, deck_y + 0.45, -reach + 0.6))
+			"rocks":
+				for r in 4:
+					var off := Vector3(rng.randf_range(-1.8, 1.8), 0, rng.randf_range(-1.6, 1.2))
+					var g := xf * off
+					var gh2 := wg.height(g.x, g.z) - at.y
+					box(b, "stone", Vector3(rng.randf_range(1.2, 2.2), 0.5, rng.randf_range(1.0, 1.8)),
+						T(off.x, gh2 + 0.1, off.z, rng.randf() * TAU), true)
+			"sand":
+				cyl(b, "wood_dark", 0.22, 0.25, 3.2, Transform3D(Basis(Vector3.FORWARD, PI * 0.5) * Basis(Vector3.UP, 0.3),
+					Vector3(0.0, 0.25, 1.2)), 8)
+				b.cols.append([Vector3(3.2, 0.45, 0.45), T(0.0, 0.25, 1.2, 0.3)])
+		flush(b, node, "Structure", 350.0)
+		map_polys.append([_disc_poly(Vector2(at.x, at.z), 3.0), Color(0.35, 0.6, 0.85)])
 
 
-## A gruta atrás da cachoeira: a boca fica no pé do paredão, escondida pela água caindo.
-func _waterfall_cave(root: Node3D, caves_root: Node3D) -> void:
-	var lx := WorldGen.LAKE.x + 3.0
-	var lz := WorldGen.LAKE.y - 67.0
-	var gy := wg.height(lx, lz)
-	var ent := Node3D.new()
-	ent.name = "WaterfallCave"
-	ent.position = Vector3(lx, gy, lz)
-	root.add_child(ent)
-	discovery(ent, "Gruta da Cascata", "cave", 12.0)
-	var b := Batch.new()
-	b.add(QuadMesh.new(), T(0, 1.5, -0.6) * Transform3D(Basis().scaled(Vector3(2.6, 3.0, 1.0)), Vector3.ZERO), "mouth")
-	for sx: float in [-1.0, 1.0]:
-		box(b, "stone", Vector3(1.6, 3.6, 1.6), T(sx * 1.9, 1.6, -0.4, sx * 0.2), true)
-	box(b, "stone", Vector3(4.6, 1.2, 1.8), T(0, 3.6, -0.5), true)
-	flush(b, ent, "Mouth", 300.0)
-	var door := StaticBody3D.new()
-	door.name = "CaveDoor"
-	door.set_script(load(CAVE_DOOR))
-	door.set("cave_name", "Gruta da Cascata")
-	door.position = Vector3(0, 1.0, 0.3)
-	door.set("hidden_on_map", true)
-	ent.add_child(door)
-	var cs := CollisionShape3D.new()
-	cs.name = "Shape"
-	var sh := BoxShape3D.new()
-	sh.size = Vector3(2.4, 2.0, 1.0)
-	cs.shape = sh
-	door.add_child(cs)
-	var origin := CAVE_ORIGIN + Vector3(4 * 320.0, 0, 0)
-	var inside := _cave_interior(caves_root, 4, origin, "Gruta da Cascata")
-	door.set("target", inside[0])
-	door.set("target_yaw", inside[1])
-	(inside[2] as Node).set("target", Vector3(lx, gy + 0.3, lz + 2.5))
-	(inside[2] as Node).set("target_yaw", PI)
-	note(inside[2].get_parent() as Node3D, (inside[2] as Node3D).position + Vector3(1.6, -1.0, -2.0), 0.0, "waterfall")
-
-
+func _disc_poly(c: Vector2, r: float) -> PackedVector2Array:
+	var out := PackedVector2Array()
+	for i in 10:
+		var a := TAU * i / 10.0
+		out.append(c + Vector2(cos(a), sin(a)) * r)
+	return out
 
 # ================================================================ rotas (caravanas, viajantes)
 

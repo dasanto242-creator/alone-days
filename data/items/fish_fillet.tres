@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="1_pgfga"]
+
+[resource]
+script = ExtResource("1_pgfga")
+id = &"fish_fillet"
+display_name = "Filé de peixe"
+description = "Peixe limpo, pronto para a grelha, a panela ou para cortar isca. Estraga rápido fora do gelo."
+category = 0
+weight = 0.3
+max_stack = 10
+price = 9
+use_verb = "Comer cru"
+restore_food = 6.0
+world_size = Vector3(0.2, 0.03, 0.08)
+world_color = Color(0.92, 0.82, 0.78, 1)

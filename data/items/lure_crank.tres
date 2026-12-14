@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="1_ti4h3"]
+
+[resource]
+script = ExtResource("1_ti4h3")
+id = &"lure_crank"
+display_name = "Isca de meia-água"
+description = "Mergulha ao recolher e rebola: tucunaré, dourado, robalo."
+category = 7
+weight = 0.03
+price = 55
+gear = &"lure_crank"
+world_size = Vector3(0.12, 0.06, 0.12)
+world_color = Color(0.2, 0.55, 0.3, 1)

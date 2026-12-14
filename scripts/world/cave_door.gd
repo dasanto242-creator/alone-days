@@ -38,7 +38,7 @@ func get_interaction_name() -> String:
 
 
 func interact(actor: Node) -> void:
-	if actor.get("horse") != null or actor.get("dragon") != null:
+	if actor.get("vehicle") != null:
 		Events.notify.emit("Desça da montaria primeiro")
 		return
 	var sys := get_tree().get_first_node_in_group("cave_system")

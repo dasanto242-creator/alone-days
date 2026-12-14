@@ -26,21 +26,16 @@ var _target_label: Label
 @onready var _interact_button: ActionButton = %InteractButton
 @onready var _crouch_button: ActionButton = %CrouchButton
 @onready var _sprint_button: ActionButton = %SprintButton
-@onready var _attack_button: ActionButton = %AttackButton
-@onready var _reload_button: ActionButton = %ReloadButton
 @onready var _alt_button: ActionButton = %AltInteractButton
 @onready var _jump_button: ActionButton = %JumpButton
-@onready var _aim_button: ActionButton = %AimButton
-@onready var _block_button: ActionButton = %BlockButton
-@onready var _dodge_button: ActionButton = %DodgeButton
-@onready var _lock_button: ActionButton = %LockButton
-@onready var _horse_button: ActionButton = %CallHorseButton
-@onready var _flap_button: ActionButton = %DragonFlapButton
-@onready var _land_button: ActionButton = %DragonLandButton
-@onready var _roar_button: ActionButton = %DragonRoarButton
-var _driving := false   # montado a cavalo
-var _dragon: Dragon = null
-var _weapon_kind := 0
+@onready var _rod_button: ActionButton = %RodButton
+@onready var _gas_button: ActionButton = %GasButton
+@onready var _brake_button: ActionButton = %BrakeButton
+@onready var _lights_button: ActionButton = %LightsButton
+## "foot" (a pé), "drive" (dirigindo), "fish" (pescando: a tela da pesca tem os botões dela),
+## "carry" (carregando o cooler: sem pular nem correr)
+var mode := "foot"
+var _has_rod := false
 
 
 func _ready() -> void:
@@ -64,17 +59,37 @@ func _ready() -> void:
 	_interact_button.add_child(_target_label)
 	Events.interaction_target_changed.connect(_on_interaction_target_changed)
 	Events.modal_changed.connect(func(open: bool) -> void: set_enabled(not open))
-	Events.weapon_state_changed.connect(_on_weapon_state_changed)
-	_on_weapon_state_changed(ItemData.WeaponKind.NONE, "", false)
+	Events.weapon_state_changed.connect(func(_k: int, _a: String, has: bool) -> void:
+		_has_rod = has
+		_apply_mode())
 	Events.player_movement_state_changed.connect(_on_player_movement_state_changed)
-	Events.horse_changed.connect(_on_horse_changed)
-	Events.aim_changed.connect(func(on: bool) -> void: _aim_button.highlighted = on)
-	Events.lock_changed.connect(func(t: Node) -> void: _lock_button.highlighted = t != null)
-	for b in [_flap_button, _land_button, _roar_button, _reload_button, _aim_button, _block_button, _lock_button]:
-		b.visible = false
-	Events.dragon_changed.connect(_on_dragon_changed)
+	Events.vehicle_changed.connect(func(v: Node) -> void: set_mode("drive" if v != null else "foot"))
+	Events.fishing_changed.connect(func(on: bool) -> void: set_mode("fish" if on else "foot"))
+	Events.carry_changed.connect(func(obj: Node) -> void: set_mode("carry" if obj != null else "foot"))
 	get_viewport().size_changed.connect(_apply_safe_area)
 	_apply_safe_area()
+	_apply_mode()
+
+
+func set_mode(m: String) -> void:
+	mode = m
+	_apply_mode()
+
+
+func _apply_mode() -> void:
+	var foot := mode == "foot"
+	var drive := mode == "drive"
+	_set_button_visible(_jump_button, foot or drive)
+	_jump_button.label = "Freio de mão" if drive else "Pular"
+	_set_button_visible(_crouch_button, foot or mode == "carry")
+	_set_button_visible(_sprint_button, foot)
+	_set_button_visible(_rod_button, foot and _has_rod)
+	_set_button_visible(_gas_button, drive)
+	_set_button_visible(_brake_button, drive)
+	_set_button_visible(_lights_button, drive)
+	if mode == "fish":
+		_set_button_visible(_interact_button, false)
+		_set_button_visible(_alt_button, false)
 
 
 ## Desliga os controles (ex.: inventário aberto) e solta tudo que estava pressionado.
@@ -172,7 +187,7 @@ func _set_action(action: StringName, strength: float) -> void:
 
 
 func _on_interaction_target_changed(verb: String, target_name: String) -> void:
-	_interact_button.visible = not verb.is_empty()
+	_interact_button.visible = not verb.is_empty() and mode != "fish"
 	_interact_button.label = verb
 	_target_label.text = target_name
 	if verb.is_empty():
@@ -180,21 +195,6 @@ func _on_interaction_target_changed(verb: String, target_name: String) -> void:
 			if _button_fingers[finger] == _interact_button:
 				_interact_button.release()
 				_button_fingers.erase(finger)
-
-
-## Botões de arma só aparecem quando fazem sentido.
-func _on_weapon_state_changed(kind: int, _ammo: String, _has_weapons: bool) -> void:
-	_weapon_kind = kind
-	if _driving or _dragon:
-		return
-	var melee := kind == ItemData.WeaponKind.MELEE
-	var ranged := kind == ItemData.WeaponKind.PISTOL or kind == ItemData.WeaponKind.BOW
-	_set_button_visible(_attack_button, kind != ItemData.WeaponKind.NONE)
-	_attack_button.label = "Atirar" if ranged else "Atacar"
-	_set_button_visible(_reload_button, kind == ItemData.WeaponKind.PISTOL)
-	_set_button_visible(_aim_button, ranged)
-	_set_button_visible(_block_button, melee)
-	_set_button_visible(_lock_button, melee)
 
 
 func _set_button_visible(button: ActionButton, value: bool) -> void:
@@ -206,49 +206,6 @@ func _set_button_visible(button: ActionButton, value: bool) -> void:
 			if _button_fingers[finger] == button:
 				button.release()
 				_button_fingers.erase(finger)
-
-
-## A cavalo: "Correr" vira Galopar, "Pular" vira Empinar; somem os botões de luta a pé.
-func _on_horse_changed(horse: Node) -> void:
-	_driving = horse != null
-	_set_button_visible(_crouch_button, not _driving)
-	_set_button_visible(_horse_button, not _driving)
-	_set_button_visible(_dodge_button, not _driving)
-	_sprint_button.label = "Galopar" if _driving else "Correr"
-	_jump_button.label = "Empinar" if _driving else "Pular"
-	if _driving:
-		for b in [_alt_button, _attack_button, _reload_button, _aim_button, _block_button, _lock_button]:
-			_set_button_visible(b, false)
-	else:
-		_on_weapon_state_changed(_weapon_kind, "", false)
-
-
-## Montado no dragão: botões Voar/Bater asas, Pousar (só voando) e Rugir.
-func _on_dragon_changed(dragon: Node) -> void:
-	_dragon = dragon as Dragon
-	var riding := _dragon != null
-	for b in [_jump_button, _crouch_button, _sprint_button, _dodge_button, _horse_button]:
-		_set_button_visible(b, not riding)
-	for b in [_flap_button, _roar_button]:
-		_set_button_visible(b, riding)
-	_set_button_visible(_land_button, false)
-	if riding:
-		_set_button_visible(_alt_button, false)
-		_set_button_visible(_attack_button, false)
-		_set_button_visible(_reload_button, false)
-		_set_button_visible(_aim_button, false)
-		_set_button_visible(_block_button, false)
-		_set_button_visible(_lock_button, false)
-	else:
-		_on_weapon_state_changed(_weapon_kind, "", false)
-
-
-func _process(_delta: float) -> void:
-	if _dragon == null or not is_instance_valid(_dragon):
-		return
-	var flying := _dragon.is_flying()
-	_flap_button.label = "Bater asas" if flying else "Voar"
-	_set_button_visible(_land_button, _dragon.state == Dragon.State.FLYING)
 
 
 func _on_player_movement_state_changed(is_crouching: bool, is_sprinting: bool) -> void:

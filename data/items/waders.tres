@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="1_lsrig"]
+
+[resource]
+script = ExtResource("1_lsrig")
+id = &"waders"
+display_name = "Macacão impermeável (wader)"
+description = "Macacão de borracha até o peito: dá para entrar no rio até a cintura e pescar de dentro da água."
+category = 4
+weight = 2.2
+max_durability = 450.0
+price = 390
+equip_slot = 9
+warmth = 0.35
+world_size = Vector3(0.45, 0.1, 0.4)
+world_color = Color(0.22, 0.24, 0.2, 1)

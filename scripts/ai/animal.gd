@@ -131,9 +131,9 @@ func display_name() -> String:
 		return LEGENDS[legend].name
 	if rare:
 		return "Lobo branco"
-	var n: String = {"deer": "Cervo", "wolf": "Lobo", "boar": "Javali"}[species]
+	var n: String = {"deer": "Veado-campeiro", "wolf": "Lobo-guará", "boar": "Queixada"}[species]
 	if young:
-		n = {"deer": "Filhote de cervo", "wolf": "Filhote de lobo", "boar": "Leitão"}[species]
+		n = {"deer": "Filhote de veado", "wolf": "Filhote de lobo-guará", "boar": "Filhote de queixada"}[species]
 	return n
 
 
@@ -392,29 +392,8 @@ func _physics_process_impl(delta: float) -> void:
 			_play("trot", _speed / (3.6 * k))
 		elif _speed > 0.2:
 			_play("walk", _speed / (1.7 * k))
-		_marks()
 	elif state in [S.WANDER, S.FLEE, S.HUNT] and _anim and _anim.current_animation.ends_with("walk"):
 		_play("idle")
-
-
-## Pegadas (a cada passo largo), sangue (ferido) e às vezes pelo no mato.
-func _marks() -> void:
-	var tr := Tracks.instance
-	if tr == null or young:
-		return
-	var p := global_position
-	if _last_mark != Vector3.INF and p.distance_squared_to(_last_mark) < 2.6:
-		return
-	_last_mark = p
-	var what := legend if legend != "" else species
-	var hurt := health < max_health * 0.8
-	var kind := "giant" if legend != "" else Tracks.kind_for(species)
-	if StillWater.depth_at(p.x, p.z) <= 0.0:
-		tr.add(kind, p, rotation.y + PI, get_instance_id(), what, hurt)
-	if hurt or _bleed > 0.0:
-		tr.add("blood", p + Vector3(randf_range(-0.2, 0.2), 0, randf_range(-0.2, 0.2)), randf() * TAU, get_instance_id(), what, true)
-	if randf() < 0.04:
-		tr.add("fur", p + global_basis.x * randf_range(-0.5, 0.5), randf() * TAU, get_instance_id(), what, hurt)
 
 
 func _face(dir: Vector3, delta: float, rate: float) -> void:
@@ -528,13 +507,13 @@ func _deer_think(dist: float) -> void:
 	if state in [S.FLEE, S.TRAPPED, S.ALERT]:
 		return
 	var hear := 24.0
-	if _player.is_sprinting or _player.horse != null:
+	if _player.is_sprinting or _player.vehicle != null:
 		hear = 38.0
 	if _player.is_crouching:
 		hear = 11.0
 	# manto do Cervo Branco: os bichos percebem bem menos
 	if _player.inventory and _player.inventory.equipped(ItemData.Slot.CLOAK) \
-			and _player.inventory.equipped(ItemData.Slot.CLOAK).item_id == &"stag_mantle":
+			and false:
 		hear *= 0.6
 	hear *= _hear
 	if dist < hear:
@@ -550,7 +529,7 @@ func _boar_think(dist: float) -> void:
 	if state in [S.FLEE, S.CHARGE, S.TRAPPED, S.ALERT]:
 		return
 	var hear := 18.0 * _hear
-	if _player.is_sprinting or _player.horse != null:
+	if _player.is_sprinting or _player.vehicle != null:
 		hear *= 1.5
 	if _player.is_crouching:
 		hear *= 0.45
@@ -566,8 +545,8 @@ func _boar_think(dist: float) -> void:
 		return
 	_threat = threat
 	var d := threat.global_position.distance_to(global_position)
-	# encurralado, ferido, com leitões ou o Presa-de-Ferro: investe; senão foge
-	var brave := d < 7.0 or health < max_health * 0.7 or _has_young() or legend != ""
+	# queixada só bate o dente e encara quando encurralada bem de perto; não ataca ninguém
+	var brave := false and d < 3.0
 	if brave and not young:
 		_set_state(S.CHARGE)
 		Sfx.play_3d(&"wolf_growl", global_position + Vector3.UP * 0.5, 2.0, 0.6)
@@ -590,7 +569,7 @@ func _gore(foe: Node3D) -> void:
 	if foe == _player:
 		var r := _player.receive_attack(self, dmg, true)
 		if r == "hit":
-			BloodEffect.spawn(get_parent(), _player.global_position + Vector3.UP * 0.7, -global_basis.z)
+			pass
 			_player.velocity += _charge_dir * 6.0 + Vector3.UP * 2.5
 	elif foe.has_method("duel_hit"):
 		foe.duel_hit(dmg, self)
@@ -617,62 +596,27 @@ func _alarm(threat: Node3D) -> void:
 				(o as Animal)._set_state(S.FLEE)
 
 
+## Lobo-guará: bicho tímido, anda sozinho no fim da tarde e à noite; percebe gente de longe e
+## some no mato. Nunca ataca. À noite late/uiva de vez em quando.
 func _wolf_think(dist: float, _delta: float) -> void:
 	var night := WorldTime.instance != null and WorldTime.instance.is_night()
-	var aggro := 20.0 if night else 9.0
-	if rare:
-		aggro = 30.0
-	if legend != "":
-		aggro = 38.0 if night else 16.0
-	if young:
+	if state in [S.FLEE, S.TRAPPED, S.ALERT]:
 		return
-	if has_meta("feral"):
-		# fera das profundezas: ataca tudo que se mexe, não caça nem uiva
-		if dist < 40.0 and not _player.stats.is_dead and state != S.ATTACK:
-			_engage()
+	var hear := 28.0 * _hear
+	if _player.is_sprinting or _player.vehicle != null:
+		hear *= 1.5
+	if _player.is_crouching:
+		hear *= 0.5
+	if dist < hear and not _player.stats.is_dead:
+		_alarm(_player)
 		return
-	# caçando mas o jogador chegou perto demais: larga a presa e vem nele
-	if state in [S.HUNT, S.EAT] and dist < aggro * 0.6 and not _player.stats.is_dead and not is_instance_valid(duel):
-		_engage()
-		return
-	if state in [S.FLEE, S.EAT, S.ATTACK, S.HUNT, S.TRAPPED]:
-		if state == S.ATTACK and health < max_health * 0.3 and not rare:
-			_threat = _player
-			_set_state(S.FLEE)
-			if legend != "":
-				# o Ancião foge para voltar depois: vida volta um pouco
-				health = minf(max_health, health + max_health * 0.25)
-		return
-	if dist < aggro and not _player.stats.is_dead:
-		_engage()
-		return
-	if is_instance_valid(duel):
-		_set_state(S.ATTACK)
-		return
-	# caça: cervo (ou javali/leitão) por perto
-	var best: Animal = null
-	var bd := 70.0
-	for g in ["deer", "boars"]:
-		for d in get_tree().get_nodes_in_group(g):
-			var a := d as Animal
-			if a.is_dead() or a.legend != "":
-				continue
-			var dd := a.global_position.distance_to(global_position) * (0.7 if a.young else 1.0)
-			if dd < bd:
-				bd = dd
-				best = a
-	if best:
-		_prey = best
-		_set_state(S.HUNT)
-		for o in herd:
-			if is_instance_valid(o) and o != self and (o as Animal).state in [S.WANDER, S.IDLE]:
-				(o as Animal)._prey = best
-				(o as Animal)._set_state(S.HUNT)
-	elif night:
+	if state in [S.HUNT, S.ATTACK, S.CHARGE, S.EAT]:
+		_set_state(S.WANDER)
+	if night:
 		_howl_t -= 0.3
 		if _howl_t <= 0.0:
-			_howl_t = randf_range(40.0, 90.0)
-			Sfx.play_3d(&"wolf_howl", global_position + Vector3.UP, 8.0 if legend != "" else 4.0)
+			_howl_t = randf_range(60.0, 140.0)
+			Sfx.play_3d(&"wolf_howl", global_position + Vector3.UP, -2.0)
 
 
 func _engage() -> void:
@@ -695,22 +639,9 @@ func _bite(foe: Node3D) -> void:
 	if foe == _player:
 		var result := _player.receive_attack(self, dmg, legend != "")
 		if result == "hit":
-			BloodEffect.spawn(get_parent(), _player.global_position + Vector3.UP * 0.9, -global_basis.z)
+			pass
 	elif foe.has_method("duel_hit"):
 		foe.duel_hit(dmg, self)
-
-
-## Preso numa armadilha de laço.
-func catch_in(trap: Node3D) -> bool:
-	if state in [S.DEAD, S.TRAPPED] or legend != "":
-		return false
-	_trap = trap
-	global_position = Vector3(trap.global_position.x, global_position.y, trap.global_position.z)
-	velocity = Vector3.ZERO
-	_set_state(S.TRAPPED)
-	if species == "deer":
-		Sfx.play_3d(&"deer_call", global_position + Vector3.UP, 2.0)
-	return true
 
 
 # ---------------------------------------------------------------- dano, morte, esfolar
@@ -726,9 +657,7 @@ func apply_damage(amount: float, source: Node, point: Vector3) -> void:
 	if legend == "iron_tusk":
 		amount *= 0.7    # couro grosso como armadura
 	health -= amount
-	BloodEffect.spawn(get_parent(), point, Vector3.UP)
 	set_meta("hud_hit_t", Time.get_ticks_msec())
-	HitFlash.flash(_visual, Color(1, 1, 1), 0.15, 0.6)
 	if has_meta("dungeon_foe"):
 		Sfx.play_3d(&"crawler_hurt", global_position + Vector3.UP * 0.6, 0.0, 0.12)
 	if health <= 0.0:
@@ -755,21 +684,9 @@ func apply_damage(amount: float, source: Node, point: Vector3) -> void:
 		_engage()
 
 
-## Flecha de caça (ponta larga): ferida que sangra e deixa rastro de sangue.
-func bleed(seconds: float) -> void:
-	_bleed = maxf(_bleed, seconds)
-
-
 func die(_by: String) -> void:
 	if state == S.DEAD:
 		return
-	if _by == "player":
-		Reputation.deed("lobos" if species == "wolf" else "caca", global_position)
-		if legend != "":
-			Reputation.deed("lendarios", global_position)
-			Events.notify.emit("Você abateu o %s! A notícia vai correr por todas as vilas." % LEGENDS[legend].name)
-			Hunting.legend_killed(legend)
-		Hunting.on_kill(self)
 	if is_instance_valid(_trap):
 		_trap.call("release")
 	_set_state(S.DEAD)
@@ -785,52 +702,13 @@ func die(_by: String) -> void:
 	var tw := create_tween()
 	tw.tween_property(_visual, "rotation:z", deg_to_rad(88.0), 0.5).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.parallel().tween_property(_visual, "position:y", 0.12 * _visual.scale.y, 0.5)
-	get_tree().create_timer(600.0 if legend != "" else 240.0, false).timeout.connect(_despawn)
-
-
-## A carcaça some com o tempo, mas não no meio do trabalho de quem está esfolando.
-func _despawn() -> void:
-	var job := get_node_or_null("Skinning") as Skinning
-	if (job and job.is_working()) or _skinned:
-		if not _skinned:
-			get_tree().create_timer(30.0, false).timeout.connect(_despawn)
-		return
-	queue_free()
-
-
-func get_interaction_prompt() -> String:
-	if state != S.DEAD or _skinned:
-		return ""
-	var job := get_node_or_null("Skinning") as Skinning
-	if job and job.is_working():
-		return ""
-	return "Continuar esfolando" if job and job.stage != Skinning.St.APPROACH else "Esfolar"
+	get_tree().create_timer(60.0, false).timeout.connect(queue_free)
 
 
 func get_interaction_name() -> String:
 	if state != S.DEAD:
 		return ""
 	return display_name()
-
-
-## Esfolar: o jogador se ajoelha do lado da barriga e faz tudo com a faca, etapa por etapa
-## (Skinning): abrir o couro, arrancar, cortar a carne em pedaços e recolher. Quem não é o
-## jogador (testes, NPC) pega os despojos direto.
-func interact(actor: Node) -> void:
-	if state != S.DEAD or _skinned:
-		return
-	if actor is PlayerController and actor.is_inside_tree():
-		var pc := actor as PlayerController
-		if pc.get("_busy") > 0.0 or pc.horse != null:
-			return
-		Skinning.for_animal(self).begin(pc)
-		return
-	var inv: Inventory = actor.get("inventory")
-	if inv == null:
-		return
-	for e in Hunting.loot_for(self):
-		inv.add_item(e[0], e[1], 100.0)
-	_after_skinned()
 
 
 ## Depois de esfolado: a carcaça vermelha fica um tempo no chão, murcha e some.

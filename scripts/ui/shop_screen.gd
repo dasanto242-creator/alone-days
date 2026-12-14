@@ -32,7 +32,7 @@ func open(shop: Node) -> void:
 		return
 	_shop = shop
 	_title.text = _shop.shop_title().to_upper()
-	_craft_btn.visible = _shop.kind in ["clothes", "weapons"]
+	_craft_btn.visible = _shop.kind == "tackle"
 	_info.text = "Toque num item à venda para comprar • toque num item seu para vender"
 	if not _player.inventory.changed.is_connected(_refresh):
 		_player.inventory.changed.connect(_refresh)
@@ -94,7 +94,7 @@ func _build() -> void:
 	_craft_btn.text = "Encomendar"
 	_craft_btn.custom_minimum_size = Vector2(160, 60)
 	_craft_btn.pressed.connect(func() -> void:
-		var st := "tailor" if _shop.kind == "clothes" else "smith"
+		var st := "tackle"
 		close()
 		Crafting.show_menu(_player, st, func() -> void: Events.shop_requested.emit(_shop)))
 	header.add_child(_craft_btn)

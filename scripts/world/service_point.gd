@@ -3,13 +3,11 @@ extends StaticBody3D
 ## Serviços das vilas:
 ##   sleep  — cama da hospedaria: dorme até de manhã (ou 6 h), recupera vida e fôlego.
 ##   repair — bigorna do ferreiro: conserta armas e armaduras gastas (preço pelo desgaste).
-##   stable — cocheira: trata do seu cavalo (escova, água e feno: vida e fôlego cheios).
 
-@export_enum("sleep", "repair", "stable") var service := "sleep"
+@export_enum("sleep", "repair") var service := "sleep"
 @export var town := ""
 
 const SLEEP_COST := 8
-const STABLE_COST := 5
 
 
 func _ready() -> void:
@@ -39,11 +37,11 @@ func get_interaction_prompt() -> String:
 			var c := _repair_cost(p.get("inventory")) if p else 0
 			return "Consertar equipamento (%d moedas)" % c if c > 0 else "Equipamento em ordem"
 		_:
-			return "Tratar do cavalo (%d moedas)" % STABLE_COST
+			return ""
 
 
 func get_interaction_name() -> String:
-	return {"sleep": "Cama da hospedaria", "repair": "Bigorna do ferreiro", "stable": "Cocheira"}[service]
+	return {"sleep": "Cama da pousada", "repair": "Oficina de equipamento"}.get(service, "")
 
 
 func interact(actor: Node) -> void:
@@ -71,32 +69,7 @@ func interact(actor: Node) -> void:
 			inv.changed.emit()
 			Sfx.play_3d(&"forge_hammer", global_position, 0.0)
 			Events.notify.emit("O ferreiro deixou tudo como novo (-%d moedas)" % c)
-		"stable":
-			var horse: Node = null
-			var bd := 40.0
-			for h in get_tree().get_nodes_in_group("horses"):
-				var d := (h as Node3D).global_position.distance_to(global_position)
-				if d < bd:
-					bd = d
-					horse = h
-			if horse == null:
-				Events.notify.emit("Traga seu cavalo até a cocheira")
-				return
-			if inv.count_of(&"coin") < STABLE_COST:
-				Events.notify.emit("Moedas insuficientes")
-				return
-			inv.consume(&"coin", STABLE_COST)
-			if "stamina" in horse:
-				horse.set("stamina", 100.0)
-			if "health" in horse:
-				horse.set("health", horse.get("max_health") if "max_health" in horse else 100.0)
-			var hc: HorseCare = horse.get("care")
-			if hc:
-				hc.hunger = 100.0
-				hc.clean = 100.0
-				hc.bond = minf(hc.bond + 2.0, 100.0)
-				horse.set("stamina", hc.stamina_max())
-			Events.notify.emit("O cavalariço escovou e alimentou seu cavalo (vida e fôlego cheios)")
+
 
 
 func _sleep(actor: Node) -> void:

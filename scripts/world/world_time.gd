@@ -121,7 +121,7 @@ func wind_strength() -> float:
 ## noite), chuva, tempestade, vento, neve e nuvens.
 func temperature_at(p: Vector3) -> float:
 	var daylight := 0.5 - 0.5 * cos((hour - 3.0) / 24.0 * TAU)   # 0 às 3h, 1 às 15h
-	var t := 9.0 + 15.0 * daylight
+	var t := 17.0 + 13.0 * daylight    # clima tropical: 17 °C de madrugada, 30 °C à tarde
 	var des := Biomes.desert(p)
 	t += des * (12.0 * daylight - 6.0 * (1.0 - daylight))
 	t -= clampf((p.y - 45.0) * 0.22, 0.0, 30.0)
@@ -129,6 +129,27 @@ func temperature_at(p: Vector3) -> float:
 	t -= rain * 4.0 + storm * 3.0 + wind * 2.0 + snow * 6.0
 	t -= cloud * 2.0 * daylight
 	return t
+
+
+## Temperatura da água (°C): segue a média do lugar e só um pouco o vaivém do dia (água tem
+## inércia); riacho de serra é frio, rio de corredeira um pouco mais fresco, lagoa rasa esquenta.
+func water_temperature_at(p: Vector3, water_type := "") -> float:
+	var h0 := hour
+	var air := temperature_at(p)
+	hour = 9.0
+	var mean := temperature_at(p)
+	hour = h0
+	var t := mean + (air - mean) * 0.25 + 1.0
+	match water_type:
+		"creek_cold":
+			t = minf(t - 6.0, 17.0)
+		"creek", "pool":
+			t -= 2.0
+		"lagoon", "swamp":
+			t += 1.5
+		"sea", "estuary":
+			t = lerpf(t, 24.0, 0.6)
+	return clampf(t, 2.0, 34.0)
 
 
 ## Muda o clima já (testes, eventos). kind = índice de W.
@@ -315,6 +336,8 @@ func _apply_light_x(_delta: float, update_sky: bool) -> void:
 		var swamp_mist := 0.0
 		if _player:
 			swamp_mist = Biomes.swamp(_player.global_position) * 0.6
+			# neblina sobre rios e lagos ao amanhecer (água mais quente que o ar da madrugada)
+			swamp_mist = maxf(swamp_mist, _water_mist())
 		var density := _base_fog * (1.0 + fog * 3.2 + rain * 1.2 + storm * 1.0 + swamp_mist * 1.6) + sand_k * 0.016
 		# dentro de casa não tem neblina de chuva/tempestade (ficava um véu cinza lá dentro)
 		_indoor_k = move_toward(_indoor_k, 1.0 if _roof else 0.0, _delta * 1.5)
@@ -498,6 +521,7 @@ func _update_fx(delta: float, in_desert: bool, _high: bool, sand_k: float) -> vo
 		mist_k = maxf(fog, Biomes.swamp(_player.global_position))
 		var dawn := clampf(1.0 - absf(hour - 6.3) / 1.2, 0.0, 1.0)
 		mist_k = maxf(mist_k, dawn * 0.7)
+		mist_k = maxf(mist_k, _water_mist() * 1.4)
 	_mist.global_position = Vector3(cp.x, (_player.global_position.y if _player else cp.y) + 0.6, cp.z)
 	_mist.emitting = mist_k > 0.3
 	# as partículas acompanham a câmera e vivem 14 s: sem esconder, a névoa de fora entrava
@@ -643,3 +667,27 @@ func _update_lamps_x() -> void:
 		var light := (near[i][1] as Node3D).get_node_or_null("Light") as OmniLight3D
 		if light:
 			light.visible = true
+
+
+var _wm_t := 0.0
+var _wm := 0.0
+
+
+## Neblina da água: de madrugada até umas 8h30, mais forte perto de rio/lago, mais fraca com vento.
+func _water_mist() -> float:
+	var now := Time.get_ticks_msec() * 0.001
+	if now - _wm_t < 1.0 or _player == null:
+		return _wm
+	_wm_t = now
+	var k := clampf(1.0 - absf(hour - 6.0) / 2.5, 0.0, 1.0) * (1.0 - wind * 0.7) * (1.0 - rain * 0.5)
+	if k <= 0.0:
+		_wm = 0.0
+		return 0.0
+	var p := _player.global_position
+	var wet := 0
+	for o: Vector2 in [Vector2.ZERO, Vector2(14, 0), Vector2(-14, 0), Vector2(0, 14), Vector2(0, -14)]:
+		if Waters.depth_at(p.x + o.x, p.z + o.y) > 0.3:
+			wet += 1
+	_wm = k * clampf(wet / 3.0, 0.0, 1.0) * 0.8
+	return _wm
+

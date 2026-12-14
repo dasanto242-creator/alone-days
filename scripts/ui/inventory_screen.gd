@@ -107,10 +107,11 @@ func _build() -> void:
 	weight_box.add_child(_weight_bar)
 	var rep_btn := Button.new()
 	rep_btn.name = "ReputationButton"
-	rep_btn.text = "Reputação"
-	rep_btn.custom_minimum_size = Vector2(150, 60)
+	rep_btn.text = "Diário de pesca"
+	rep_btn.custom_minimum_size = Vector2(190, 60)
 	rep_btn.pressed.connect(func() -> void:
-		Events.note_requested.emit("Reputação e fama", Reputation.summary_text()))
+		close()
+		JournalScreen.open(get_tree()))
 	header.add_child(rep_btn)
 	var close_btn := Button.new()
 	close_btn.name = "CloseButton"
@@ -304,23 +305,18 @@ func _refresh_detail() -> void:
 
 	var equipped_selected := _selected_slot >= 0
 	var is_wood := has and d.id == &"firewood" and not equipped_selected
-	var is_arrow := has and d.category == ItemData.Category.AMMO and not equipped_selected
+	var is_arrow := false
 	_btn_primary.visible = has and (equipped_selected or d.is_usable() or d.is_equipment() or is_wood or is_arrow)
 	if _btn_primary.visible:
 		_btn_primary.text = "Desequipar" if equipped_selected else (d.use_verb if d.is_usable() else "Equipar")
-		if is_arrow:
-			var wh := _player.get_node_or_null("Weapons") as WeaponHandler
-			var cur := wh != null and wh.arrow_id() == d.id
-			_btn_primary.text = "Flechas em uso" if cur else "Usar no arco"
-			_btn_primary.disabled = cur
-		elif is_wood:
+		if is_wood:
 			_btn_primary.text = "Fazer fogueira (3)"
 			_btn_primary.disabled = _player.inventory.count_of(&"firewood") < 3
 		else:
 			_btn_primary.disabled = false
-	_btn_help.visible = has and HELP.has(d.id)
+	_btn_help.visible = has and (HELP.has(d.id) or FishingGear.is_gear(d.id))
 	if _btn_help.visible:
-		_btn_help.text = String(HELP[d.id][0])
+		_btn_help.text = String(HELP[d.id][0]) if HELP.has(d.id) else "Montar a vara"
 	_btn_drop_one.visible = has
 	_btn_drop_one.text = "Largar 1" if has and s.quantity > 1 else "Largar"
 	_btn_drop_all.visible = has and s.quantity > 1
@@ -342,51 +338,26 @@ func _condition_name(value: float) -> String:
 ## Itens com passo a passo (botão "Como usar").
 const HELP := {
 	&"camp_kit": ["Como acampar", "TravelCamp"],
-	&"snare": ["Como armar o laço", "snare"],
-	&"fishing_rod": ["Como pescar", "fishing"],
-	&"venison": ["Como assar", "roast"],
-	&"boar_meat": ["Como assar", "roast"],
-	&"sword": ["Como lutar", "fight"],
-	&"steel_sword": ["Como lutar", "fight"],
-	&"bow": ["Como usar o arco", "bow"],
-	&"horn_bow": ["Como usar o arco", "bow"],
-	&"father_bow": ["Como usar o arco", "bow"],
-	&"war_bow": ["Como usar o arco", "bow"],
 }
-
-const FIGHT_GUIDE := """Atacar: toques no ritmo fazem a sequência de até 4 golpes. Segurar = golpe forte (quebra a defesa).
-Defender: segure. Quando a lâmina do inimigo brilhar DOURADO, aperte Defender NAQUELA HORA para APARAR: ele perde o equilíbrio e o próximo ataque vira contra-ataque.
-Brilho VERMELHO = golpe forte: melhor esquivar.
-Esquivar: rolando em cima do golpe (no último instante) sai a ESQUIVA PERFEITA: o tempo fica lento e o contra-ataque fica liberado.
-Postura: cada golpe, defesa e aparada esvazia a barra amarela do inimigo. Zerou: ele fica atordoado ("EXECUTAR") e o próximo ataque é uma EXECUÇÃO (dano triplo).
-Travar: prende a câmera e o corpo no inimigo; andar vira passo de lado.
-Monstros de pedra e chefes aguentam muito mais na postura."""
-
-const BOW_GUIDE := """Mirar e Atirar: segure Atirar para puxar a corda. Quanto mais puxada, mais forte, rápida e certeira a flecha (o anel em volta da mira enche).
-Quando o anel ficar DOURADO piscando, solte: é o TIRO PERFEITO (+25% de dano, rastro dourado).
-Segurar muito tempo cansa o braço e a mira treme.
-Toque rápido em Atirar = tiro rápido e mais fraco.
-Na cabeça o dano dobra (marcador dourado). A mira puxa de leve para o alvo perto dela (assistência; desliga em Configurações).
-O rastro da flecha mostra a curva: ajuste o próximo tiro por ele."""
 
 
 func _on_help() -> void:
 	var s := _selected_stack()
-	if s == null or not HELP.has(s.data().id):
+	if s == null:
+		return
+	if FishingGear.is_gear(s.data().id):
+		close()
+		Events.rig_requested.emit()
+		return
+	if not HELP.has(s.data().id):
 		return
 	match String(HELP[s.data().id][1]):
 		"TravelCamp":
 			Events.note_requested.emit("Como acampar", TravelCamp.GUIDE)
-		"snare":
-			Events.note_requested.emit("Como armar o laço", SnareTrap.GUIDE)
 		"roast":
 			Events.note_requested.emit("Como assar carne", FireRoast.GUIDE)
 		"fishing":
 			Events.note_requested.emit("Como pescar", Fishing.GUIDE)
-		"fight":
-			Events.note_requested.emit("Como lutar", FIGHT_GUIDE)
-		"bow":
-			Events.note_requested.emit("Como usar o arco", BOW_GUIDE)
 
 
 func _on_primary() -> void:
@@ -400,13 +371,7 @@ func _on_primary() -> void:
 	if d.id == &"firewood":
 		close()
 		_player.build_campfire()
-	elif d.category == ItemData.Category.AMMO:
-		var wh := _player.get_node_or_null("Weapons") as WeaponHandler
-		if wh:
-			wh.choose_arrows(d.id)
-			Events.notify.emit("No arco: %s" % d.display_name)
-		_refresh()
-	elif d.id in [&"snare", &"camp_kit", &"fishing_rod", &"hunting_map"]:
+	elif d.id == &"camp_kit" or FishingGear.kind_of(d.id) == "rod":
 		close()
 		_player.use_item(_selected_index)
 	elif d.is_usable():

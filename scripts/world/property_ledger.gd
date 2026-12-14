@@ -32,7 +32,7 @@ static func open_menu(p: Property, actor: Node) -> void:
 	var opts: Array = []
 	var cost := p.upgrade_cost()
 	if cost > 0:
-		var what := "cama melhor, vidraças, lampião, mais espaço" if p.level == 1 else "cama de dossel, cocheira com cocho para o cavalo, mais espaço"
+		var what := "cama melhor, vidraças, lampião, mais espaço" if p.level == 1 else "cama de casal, garagem coberta, mais espaço"
 		opts.append({"text": "Reformar para nível %d (%d moedas)" % [p.level + 1, cost], "hint": what,
 			"disabled": have < cost, "cb": _do_upgrade.bind(p, actor)})
 	opts.append({"text": "Decorar…", "cb": _decor_menu.bind(p, actor)})

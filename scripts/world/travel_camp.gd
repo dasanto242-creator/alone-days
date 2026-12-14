@@ -60,9 +60,8 @@ Como montar
 Usando
 • Fogueira: "Assar carne" (com carne crua na bolsa) ou "Adicionar lenha".
 • Trempe (ao lado do fogo): "Cozinhar" receitas no espeto grande e na panela.
-• Tocos: "Sentar perto do fogo" (aquecer as mãos, comer, enfaixar feridas, afiar o equipamento, fazer flechas e laços, descansar).
+• Tocos: "Sentar perto do fogo" (aquecer as mãos, comer, enfaixar feridas, cuidar do equipamento de pesca, descansar).
 • Barraca: "Dormir na barraca". No segundo botão de ação (o de cima) aparece "Desmontar acampamento": tudo volta para o kit.
-• Se veio a cavalo: "Cuidar do cavalo".
 
 Se não montar, a mensagem na tela diz o motivo (chão inclinado, sem espaço, dentro da vila, molhado...)."""
 
@@ -121,7 +120,6 @@ static func restore(player: PlayerController, xf: Transform3D, lit: bool, is_hid
 	c._part("spot_cook", c._spot("CookSpot", FIRE + Vector3(0.9, 0.5, 0.0), "cook"))
 	for i in SEATS.size():
 		c._part("spot_seat%d" % i, c._spot("SeatSpot%d" % i, SEATS[i] + Vector3(0, 0.5, 0), "seat"))
-	c._part("spot_horse", c._spot("HorseSpot", Vector3(-2.6, 0.6, 1.0), "horse"))
 	for k in c._parts:
 		(c._parts[k] as Node3D).scale = Vector3.ONE
 	c._merge_static.call_deferred()
@@ -137,7 +135,7 @@ static func _ground(player: Node3D, p: Vector3) -> Vector3:
 static func _site_problem(player: PlayerController) -> String:
 	if player.global_position.y < -50.0 or player.get_meta("indoor", false):
 		return "Aqui dentro não dá para acampar"
-	if player.horse != null or player.is_busy():
+	if player.vehicle != null or player.is_busy():
 		return "Agora não"
 	if StillWater.depth_at(player.global_position.x, player.global_position.z) > 0.05:
 		return "Molhado demais para acampar"
@@ -174,11 +172,6 @@ static func _site_problem(player: PlayerController) -> String:
 
 ## Escondido: longe das estradas (caravanas) e das vilas.
 static func _is_hidden(player: Node3D, p: Vector3) -> bool:
-	for c in player.get_tree().get_nodes_in_group("caravans"):
-		var route: PackedVector3Array = (c as Caravan).route
-		for i in range(0, route.size(), 4):
-			if route[i].distance_to(p) < 70.0:
-				return false
 	for s in player.get_tree().get_nodes_in_group("settlements"):
 		if (s as Node3D).global_position.distance_to(p) < float(s.get("radius")) + 140.0:
 			return false
@@ -230,10 +223,9 @@ func _build_sequence() -> void:
 		_part("spot_cook", _spot("CookSpot", FIRE + Vector3(0.9, 0.5, 0.0), "cook"))
 		for i in SEATS.size():
 			_part("spot_seat%d" % i, _spot("SeatSpot%d" % i, SEATS[i] + Vector3(0, 0.5, 0), "seat"))
-		_part("spot_horse", _spot("HorseSpot", Vector3(-2.6, 0.6, 1.0), "horse"))
 		p.set("_busy", 0.3)
 		_after(0.6, _merge_static)
-		Events.notify.emit("Acampamento montado.%s" % (" Ninguém vai achar você aqui." if hidden else " Perto da estrada: cuidado com bandidos.")))
+		Events.notify.emit("Acampamento montado.%s" % (" Ninguém vai achar você aqui." if hidden else " Perto da estrada: vai passar caminhão a noite toda.")))
 
 
 ## Depois de montado, junta as peças paradas (pedras, tocos, cavalete, lona, catre) numa malha
@@ -612,11 +604,9 @@ func join(npc: Node3D) -> void:
 # ---------------------------------------------------------------- cozinha
 
 const RECIPES := [
-	{"id": &"roast_venison", "name": "Lombo de cervo no espeto", "needs": {&"venison": 1}, "gives": 1, "time": 9.0, "how": "spit"},
-	{"id": &"roast_boar", "name": "Pernil de javali no espeto", "needs": {&"boar_meat": 2}, "gives": 1, "time": 11.0, "how": "spit"},
-	{"id": &"hunter_stew", "name": "Ensopado do caçador (panela)", "needs": {&"venison": 1, &"can_beans": 1, &"water_bottle": 1}, "alt": {&"boar_meat": 1, &"bread": 1, &"water_bottle": 1}, "gives": 2, "time": 12.0, "how": "pot"},
-	{"id": &"herbal_tea", "name": "Chá de ervas (panela)", "needs": {&"herbs": 2, &"water_bottle": 1}, "gives": 2, "time": 7.0, "how": "pot"},
-	{"id": &"cereal_bar", "name": "Defumar carne seca", "needs": {&"venison": 1}, "alt": {&"boar_meat": 1}, "gives": 2, "time": 10.0, "how": "spit"},
+	{"id": &"roast_fish", "name": "Peixe na brasa (grelha)", "needs": {&"fish_fillet": 1}, "gives": 1, "time": 8.0, "how": "spit"},
+	{"id": &"stew", "name": "Moqueca de peixe (panela)", "needs": {&"fish_fillet": 2, &"water_bottle": 1}, "gives": 2, "time": 12.0, "how": "pot"},
+	{"id": &"coffee", "name": "Passar um café (panela)", "needs": {&"water_bottle": 1}, "gives": 1, "time": 6.0, "how": "pot"},
 ]
 
 
@@ -795,7 +785,7 @@ func _maintain(player: PlayerController) -> void:
 			fixed += 1
 	_after(4.0, func() -> void:
 		player.animator().set_pose(&"sit_ground")
-		Events.notify.emit("Lâminas afiadas, correias apertadas, flechas endireitadas (%d itens cuidados)." % fixed if fixed > 0 else "Tudo já estava em ordem.")
+		Events.notify.emit("Varas limpas, carretilhas lubrificadas, anzóis afiados (%d itens cuidados)." % fixed if fixed > 0 else "Tudo já estava em ordem.")
 		player.inventory.changed.emit()
 		_seated_menu(player))
 
@@ -819,9 +809,6 @@ func _observe(player: PlayerController) -> void:
 		for nm in near:
 			lines.append("%s ao %s" % [nm, Rumors.direction_word(global_position, near[nm][1])])
 		var tip := ""
-		var legend := Hunting.legend_here(global_position)
-		if legend != "":
-			tip = " Um silêncio estranho caiu sobre o mato... algo grande anda por perto."
 		for d in get_tree().get_nodes_in_group("discovery_sites"):
 			if not d.get("discovered") and (d as Node3D).global_position.distance_to(global_position) < 260.0:
 				tip += " Ao longe, ao %s, uma silhueta de pedra que não parece natural." % Rumors.direction_word(global_position, (d as Node3D).global_position)
@@ -839,32 +826,6 @@ func stand(player: PlayerController) -> void:
 
 
 # ---------------------------------------------------------------- cavalo
-
-func care_for_horse(player: PlayerController) -> void:
-	var best: Horse = null
-	var bd := 30.0
-	for h in get_tree().get_nodes_in_group("horses"):
-		var d := (h as Node3D).global_position.distance_to(player.global_position)
-		if d < bd and not (h as Horse).is_occupied():
-			bd = d
-			best = h
-	if best == null:
-		Events.notify.emit("Nenhum cavalo por perto (assobie para chamar o seu)")
-		return
-	var at := player.global_position + player.facing() * 1.4
-	best.global_position = Vector3(at.x, best.global_position.y, at.z)
-	best.rotation.y = player.facing_yaw() + PI * 0.5
-	player.animator().set_pose(&"brush_horse")
-	player.set("_busy", 6.0)
-	Sfx.play_3d(&"horse_snort", best.global_position + Vector3.UP * 1.5, -2.0)
-	_after(6.0, func() -> void:
-		if is_instance_valid(player):
-			player.animator().set_pose(&"")
-		if is_instance_valid(best):
-			best.stamina = 100.0
-			Sfx.play_3d(&"horse_neigh", best.global_position + Vector3.UP * 1.6, -6.0)
-		Events.notify.emit("Cavalo escovado, alimentado e descansado: fôlego cheio."))
-
 
 # ---------------------------------------------------------------- desmontar
 
@@ -921,12 +882,6 @@ func _night_tick(force := false) -> void:
 
 func roll_event() -> String:
 	var opts := ["wolves", "traveler", "sounds", "weather", "merchant"]
-	if not hidden:
-		opts += ["bandits", "bandits"]
-	elif Reputation.total_bounty() > 0:
-		opts.append("sounds")
-	if Reputation.total_bounty() >= 100 and not hidden:
-		opts.append("patrol")
 	return opts.pick_random()
 
 
@@ -941,7 +896,6 @@ func sleep_roll(hours: float) -> Array:
 
 
 func start_event(kind: String) -> void:
-	var ed := get_tree().get_first_node_in_group("event_director") as EventDirector
 	var wl := get_tree().get_first_node_in_group("wildlife") as Wildlife
 	var away := global_position + Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized() * 45.0
 	match kind:
@@ -950,10 +904,10 @@ func start_event(kind: String) -> void:
 				var pack := wl.spawn_wolves_at(_ground(_player, away), randi_range(2, 3))
 				for w in pack:
 					(w as Animal)._target = global_position
-				Events.notify.emit("Olhos brilhando no escuro, além da fogueira... Lobos rondando o acampamento!")
+				Events.notify.emit("Olhos brilhando além da fogueira... um lobo-guará curioso rondando o acampamento (é arisco, não ataca).")
 		"traveler":
-			if ed:
-				var v := ed._villager(away, Villager.Role.WANDER, Color(0.55, 0.45, 0.35))
+			if true:
+				var v := _spawn_villager(away, Villager.Role.WANDER, Color(0.55, 0.45, 0.35))
 				v.set_meta("traveler", true)
 				_visitors.append(v)
 				var xf := seat_transform(2)
@@ -971,38 +925,34 @@ func start_event(kind: String) -> void:
 		"sounds":
 			Sfx.play_3d(&"tree_creak", away, 6.0)
 			_after(2.0, func() -> void: Sfx.play_3d(&"wood_knock", away, 4.0))
-			var t := Tracks.instance
-			if t:
-				for k in 6:
-					t.add("giant", away.lerp(global_position, k / 12.0), randf() * TAU, 999, "elder_wolf" if randf() < 0.5 else "iron_tusk")
-			Events.notify.emit("Galhos estalando no escuro... algo enorme passou perto do acampamento. De manhã dá para ver as marcas.")
-		"bandits":
-			if ed:
-				for k in 2:
-					var b := ed._bandit(away + Vector3(k * 1.5, 0, 0), 0.5)
-					b.set_meta("camp_raider", true)
-				Events.notify.emit("Vozes baixas e o brilho de lâminas na escuridão... Bandidos atrás do seu acampamento!")
+			Events.notify.emit("Galhos estalando no escuro... um bicho passou perto do acampamento (capivara? anta?) e voltou para a água.")
 		"weather":
 			var wt := WorldTime.instance
 			if wt:
 				wt.set_weather(WorldTime.W.STORM if randf() < 0.5 else WorldTime.W.RAIN)
 				Events.notify.emit("O vento muda, cheiro de chuva: o tempo vira. Ainda bem que a barraca está firme.")
 		"merchant":
-			if ed:
-				var v := ed._villager(away, Villager.Role.SHOPKEEPER, Color(0.5, 0.35, 0.25))
+			if true:
+				var v := _spawn_villager(away, Villager.Role.SHOPKEEPER, Color(0.5, 0.35, 0.25))
 				var shop := Shop.new()
 				shop.kind = "general"
 				v.add_child(shop)
 				v.set_meta("shop", shop)
 				v.waypoints = PackedVector3Array([seat_transform(2).origin])
 				_visitors.append(v)
-				Events.notify.emit("Um mercador de estrada para no seu fogo: \"Algo para comprar ou vender, caçador?\"")
+				Events.notify.emit("Um mercador de estrada para no seu fogo: \"Precisa de isca, linha ou gelo, pescador?\"")
 				_after(300.0, func() -> void:
 					if is_instance_valid(v):
 						v.queue_free())
-		"patrol":
-			if ed:
-				for k in 2:
-					var g := ed._villager(away + Vector3(k * 1.2, 0, 0), Villager.Role.GUARD)
-					g.waypoints = PackedVector3Array([global_position])
-				Events.notify.emit("Tochas na estrada... uma patrulha está seguindo o rastro do seu fogo!")
+
+
+const _VILLAGER := "res://scenes/characters/villager.tscn"
+
+
+func _spawn_villager(at: Vector3, role: int, tint := Color.WHITE) -> Villager:
+	var v := (Preloader.get_res(_VILLAGER) as PackedScene).instantiate() as Villager
+	v.role = role
+	v.jacket_tint = tint
+	get_parent().add_child(v)
+	v.global_position = _ground(_player, at) + Vector3.UP * 0.1
+	return v

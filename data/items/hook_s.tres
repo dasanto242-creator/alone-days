@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="1_af7a5"]
+
+[resource]
+script = ExtResource("1_af7a5")
+id = &"hook_s"
+display_name = "Anzóis pequenos nº 10"
+description = "Para lambari, piau, tilápia e mandi. Abre com peixe grande."
+category = 6
+weight = 0.01
+max_stack = 20
+price = 6
+gear = &"hook_s"
+world_size = Vector3(0.12, 0.06, 0.12)
+world_color = Color(0.4, 0.42, 0.45, 1)

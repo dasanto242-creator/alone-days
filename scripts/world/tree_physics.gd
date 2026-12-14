@@ -95,27 +95,21 @@ func _physics_process(delta: float) -> void:
 
 func _physics_process_impl(delta: float) -> void:
 	_hint_t = maxf(_hint_t - delta, 0.0)
-	for d in get_tree().get_nodes_in_group("dragons"):
-		var dragon := d as Dragon
-		if dragon and dragon.state != Dragon.State.LYING:
-			_dragon_contacts(dragon, delta)
+	for v in get_tree().get_nodes_in_group("vehicles"):
+		var rb := v as RigidBody3D
+		if rb and rb.linear_velocity.length_squared() > 1.0:
+			_dragon_contacts(rb, delta)
 	_simulate(delta)
 
 
-## Esferas que representam o dragão: corpo, peito, cauda e (voando) as pontas das asas.
-func _probes(dragon: Dragon) -> Array:
-	var x := dragon.global_transform
-	var out := [[x * Vector3(0, 2.1, -0.5), 1.4], [x * Vector3(0, 2.6, -3.0), 1.0], [x * Vector3(0, 1.6, 2.8), 0.9],
-		[x * Vector3(0, 1.0, 5.0), 0.6]]
-	if dragon.is_flying():
-		for s in [-1.0, 1.0]:
-			out.append([x * Vector3(s * 4.0, 2.6, -0.6), 1.0])
-			out.append([x * Vector3(s * 7.2, 2.6, -0.2), 0.8])
-	return out
+## Esferas que representam a caminhonete (frente, meio e traseira): galhos e arvoretas cedem.
+func _probes(v: RigidBody3D) -> Array:
+	var x := v.global_transform
+	return [[x * Vector3(0, 1.0, -2.0), 1.1], [x * Vector3(0, 1.1, 0.0), 1.2], [x * Vector3(0, 1.0, 2.0), 1.1]]
 
 
-func _dragon_contacts(dragon: Dragon, delta: float) -> void:
-	var vel := dragon.velocity
+func _dragon_contacts(dragon: RigidBody3D, delta: float) -> void:
+	var vel := dragon.linear_velocity
 	var speed := vel.length()
 	var probes := _probes(dragon)
 	var c := dragon.global_position
@@ -129,7 +123,7 @@ func _dragon_contacts(dragon: Dragon, delta: float) -> void:
 				_touch(t, dragon, probes, vel, speed, delta)
 
 
-func _touch(t: TreeRef, dragon: Dragon, probes: Array, vel: Vector3, speed: float, delta: float) -> void:
+func _touch(t: TreeRef, dragon: Node3D, probes: Array, vel: Vector3, speed: float, delta: float) -> void:
 	var o: Vector3 = t.base.origin
 	for p in probes:
 		var pos: Vector3 = p[0]
@@ -156,19 +150,7 @@ func _touch(t: TreeRef, dragon: Dragon, probes: Array, vel: Vector3, speed: floa
 			t.creak = 1.2
 			Sfx.play_3d(&"tree_creak", o + Vector3.UP * t.height * 0.5, -2.0, 0.15)
 			_leaves(o + Vector3.UP * clampf(y, 2.0, t.height - 1.0), push_dir, 10)
-		# tronco: colisão de verdade (só na altura do tronco/copa baixa)
-		if dist < TRUNK_R + r * 0.8 and y < t.height * 0.8:
-			if into > BREAK_SPEED or (dragon.is_flying() and speed > BREAK_SPEED * 1.2):
-				_break(t, push_dir, into, y)
-				dragon.velocity *= 0.75
-			else:
-				# empurra o dragão para fora e tira a velocidade que entrava na árvore
-				var n3 := Vector3(-push_dir.x, 0.0, -push_dir.y)
-				var vin := dragon.velocity.dot(-n3)
-				if vin > 0.0:
-					dragon.velocity += n3 * vin * 1.2
-				dragon.global_position += n3 * (TRUNK_R + r * 0.8 - dist) * 0.5
-			return
+		# tronco: a colisão de verdade é da física (a caminhonete bate e para)
 
 
 ## Mola amortecida: cada árvore volta para o prumo balançando.

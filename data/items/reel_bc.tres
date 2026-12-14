@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="1_2dgec"]
+
+[resource]
+script = ExtResource("1_2dgec")
+id = &"reel_bc"
+display_name = "Carretilha perfil baixo"
+description = "Carretilha de arremesso preciso e recolhimento rápido. Fricção até 7 kg."
+category = 6
+weight = 0.22
+price = 390
+gear = &"reel_bc"
+world_shape = 1
+world_size = Vector3(0.09, 0.07, 0.09)
+world_color = Color(0.4, 0.42, 0.45, 1)

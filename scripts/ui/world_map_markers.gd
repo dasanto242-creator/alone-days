@@ -1,21 +1,21 @@
 class_name WorldMapMarkers
 extends RefCounted
-## Ícones do mapa (minimapa e mapa inteiro): cavalos, dragão, acampamento, inimigos e jogador.
+## Ícones do mapa (minimapa e mapa inteiro): caminhonete, cooler, acampamento, pedido e jogador.
 
 
 ## Lista de marcadores: {kind, pos, always (aparece mesmo longe, na borda do minimapa)}.
 static func collect(tree: SceneTree) -> Array:
 	var out := []
-	for h in tree.get_nodes_in_group("horses"):
-		if not h.get("rider"):
-			out.append({"kind": "horse", "pos": (h as Node3D).global_position, "always": false})
-	for d in tree.get_nodes_in_group("dragons"):
-		if not d.get("rider"):
-			out.append({"kind": "dragon", "pos": (d as Node3D).global_position, "always": true})
+	# caminhonete (sempre no mapa: é por ela que o pescador volta)
+	for v in tree.get_nodes_in_group("vehicles"):
+		if v.get("driver") == null:
+			out.append({"kind": "truck", "pos": (v as Node3D).global_position, "always": true})
+	# cooler largado no chão (longe da caminhonete)
+	for c in tree.get_nodes_in_group("coolers"):
+		if not c.get("in_truck") and not c.get("carried"):
+			out.append({"kind": "cooler", "pos": (c as Node3D).global_position, "always": true})
 	for q in tree.get_nodes_in_group("quest_markers"):
 		out.append({"kind": "quest", "pos": (q as Node3D).global_position, "always": true})
-	for c in tree.get_nodes_in_group("bandit_camps"):
-		out.append({"kind": "camp", "pos": (c as Node3D).global_position, "always": true})
 	# bichos avistados do mirante (marcados por alguns segundos)
 	var now := Time.get_ticks_msec()
 	for a in tree.get_nodes_in_group("animals"):
@@ -24,15 +24,20 @@ static func collect(tree: SceneTree) -> Array:
 	# acampamento de viagem montado
 	if is_instance_valid(TravelCamp.current):
 		out.append({"kind": "tent", "pos": TravelCamp.current.global_position, "always": true})
-	for b in tree.get_nodes_in_group("bandits"):
-		if not b.is_dead() and float(b.get("awareness")) >= 1.0:
-			out.append({"kind": "enemy", "pos": (b as Node3D).global_position, "always": false})
 	return out
 
 
 static func draw_icon(ci: CanvasItem, kind: String, at: Vector2, s: float) -> void:
 	var shadow := Color(0, 0, 0, 0.55)
 	match kind:
+		"truck":
+			ci.draw_rect(Rect2(at - Vector2(7, 4) * s, Vector2(14, 8) * s), Color(0.12, 0.1, 0.1))
+			ci.draw_rect(Rect2(at - Vector2(6, 3) * s, Vector2(12, 6) * s), Color(0.75, 0.18, 0.14))
+			ci.draw_rect(Rect2(at + Vector2(-6, -3) * s, Vector2(5, 6) * s), Color(0.55, 0.12, 0.1))
+		"cooler":
+			ci.draw_rect(Rect2(at - Vector2(5, 3.5) * s, Vector2(10, 7) * s), Color(0.1, 0.1, 0.12))
+			ci.draw_rect(Rect2(at - Vector2(4, 2.5) * s, Vector2(8, 5) * s), Color(0.92, 0.92, 0.95))
+			ci.draw_rect(Rect2(at - Vector2(4, 2.5) * s, Vector2(8, 1.6) * s), Color(0.2, 0.45, 0.8))
 		"horse":
 			ci.draw_circle(at, 6.5 * s, shadow)
 			ci.draw_circle(at, 5.0 * s, Color(0.78, 0.55, 0.3))

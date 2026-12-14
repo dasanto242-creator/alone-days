@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="1_0431d"]
+
+[resource]
+script = ExtResource("1_0431d")
+id = &"cutbait"
+display_name = "Isca de peixe (filé)"
+description = "Pedaço de peixe: bagres, traíra, pintado. Dá para cortar de um peixe do cooler."
+category = 7
+weight = 0.03
+max_stack = 30
+price = 2
+gear = &"cutbait"
+world_size = Vector3(0.12, 0.06, 0.12)
+world_color = Color(0.4, 0.42, 0.45, 1)

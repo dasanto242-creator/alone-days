@@ -1,17 +1,14 @@
 class_name TownLife
 extends Node3D
-## Acontecimentos da vida medieval dentro das vilas e da cidade (perto do jogador):
+## Acontecimentos da vida nas vilas e na cidade (perto do jogador):
 ##   festa     — à noite, fogueira na praça, música e gente dançando em roda;
 ##   feira     — dia de feira: bancas extras de mercadores de fora e mais gente na praça;
-##   arco      — competição de arco e flecha (dá para participar: 3 alvos, 45 s, prêmio);
 ##   incêndio  — uma casa pega fogo: moradores correm com baldes; ajude a apagar (recompensa);
 ##   briga     — dois comerciantes discutindo na praça (dá para apartar);
-##   cavalo    — um cavalo fugiu da cocheira e corre pela vila (pegue e devolva).
 ## Festa, feira e competição seguem um calendário por vila (dia do jogo); incêndio, briga e
 ## cavalo fugido são sorteados de tempos em tempos, sem repetir em seguida.
 
 const VILLAGER := "res://scenes/characters/villager.tscn"
-const HORSE_MODEL := "res://assets/models/horse/horse.glb"
 
 var _player: Node3D
 var _tick := 0.0
@@ -61,12 +58,10 @@ func _process(delta: float) -> void:
 		_festa()
 	if not _active.has("feira") and h >= 8.5 and h < 15.0 and cal == 1:
 		_feira()
-	if not _active.has("arco") and h >= 9.5 and h < 16.5 and cal == 2 and _town.kind != "hamlet":
-		_arco()
 	_random_t -= 2.0
 	if _random_t <= 0.0 and h >= 7.0 and h < 20.0:
 		_random_t = randf_range(150.0, 300.0)
-		var opts := ["incendio", "briga", "cavalo"].filter(func(k: String) -> bool: return k != _last_random and not _active.has(k))
+		var opts := ["incendio", "briga"].filter(func(k: String) -> bool: return k != _last_random and not _active.has(k))
 		if not opts.is_empty():
 			var k: String = opts.pick_random()
 			_last_random = k
@@ -333,73 +328,6 @@ func _fair_stall(at: Vector3, kind: String, yaw: float) -> Node3D:
 
 # ---------------------------------------------------------------- competição de arco
 
-func _arco() -> void:
-	var nodes: Array = []
-	var c := _plaza()
-	var out := (Vector3(1, 0, 0.4)).normalized()
-	var base := c + out * (float(_town.radius) * 0.55)
-	var judge := _villager(base, "", Color(0.3, 0.35, 0.6))
-	judge.set_meta("archery", true)
-	judge.role = Villager.Role.SHOPKEEPER
-	judge.face_yaw = atan2(-out.x, -out.z) + PI
-	nodes.append(judge)
-	var side := out.cross(Vector3.UP)
-	var targets: Array = []
-	for k in 3:
-		var tp := _ground(base + out * (14.0 + k * 4.0) + side * (k - 1) * 4.0)
-		var t := StaticBody3D.new()
-		t.set_script(load("res://scripts/world/archery_target.gd"))
-		add_child(t)
-		t.global_position = tp
-		t.look_at(Vector3(base.x, tp.y, base.z))
-		nodes.append(t)
-		targets.append(t)
-	for k in 4:
-		var v := _villager(base + side * randf_range(-5, 5) - out * randf_range(2, 5))
-		v.wander_radius = 3.0
-		nodes.append(v)
-	_active["arco"] = {"nodes": nodes, "town": _town, "targets": targets}
-	Events.notify.emit("Competição de arco e flecha em %s! Fale com o juiz para participar" % _town.place_name)
-
-
-## O juiz chama isto quando o jogador paga a inscrição.
-func start_archery() -> void:
-	if not _active.has("arco"):
-		return
-	var ev: Dictionary = _active["arco"]
-	for t in ev.targets:
-		if is_instance_valid(t):
-			t.set("hits", 0)
-			t.set("score", 0)
-	ev["running_until"] = Time.get_ticks_msec() + 45000
-	Events.notify.emit("Valendo! 45 segundos: acerte os alvos (o centro vale mais)")
-	get_tree().create_timer(45.0, false).timeout.connect(func() -> void:
-		if not _active.has("arco"):
-			return
-		var total := 0
-		for t in (_active["arco"] as Dictionary).targets:
-			if is_instance_valid(t):
-				total += int(t.get("score"))
-		var prize := 0
-		var msg := ""
-		if total >= 25:
-			prize = 60
-			msg = "Primeiro lugar! %d pontos." % total
-		elif total >= 12:
-			prize = 25
-			msg = "Segundo lugar! %d pontos." % total
-		else:
-			msg = "%d pontos. Não foi desta vez." % total
-		if prize > 0 and _player.get("inventory"):
-			(_player.get("inventory") as Inventory).add_item(&"coin", prize)
-			msg += " Prêmio: %d moedas" % prize
-		Events.notify.emit(msg))
-
-
-func archery_running() -> bool:
-	return _active.has("arco") and Time.get_ticks_msec() < int((_active["arco"] as Dictionary).get("running_until", 0))
-
-
 # ---------------------------------------------------------------- incêndio
 
 func _incendio() -> void:
@@ -461,24 +389,3 @@ func calm_argument() -> void:
 				v.set("role", Villager.Role.WANDER)
 		_active["briga"].until = Time.get_ticks_msec() + 20000
 
-
-func _cavalo() -> void:
-	var c := _plaza()
-	var h := (Preloader.get_res(HORSE_MODEL) as PackedScene).instantiate() as Node3D
-	var loose := StaticBody3D.new()
-	loose.set_script(load("res://scripts/world/loose_horse.gd"))
-	add_child(loose)
-	loose.add_child(h)
-	loose.global_position = _ground(c + Vector3(12, 0, 8))
-	loose.set("center", c)
-	loose.set("life", self)
-	_active["cavalo"] = {"nodes": [loose], "town": _town, "until": Time.get_ticks_msec() + 180000}
-	Events.notify.emit("Um cavalo fugiu da cocheira em %s!" % _town.place_name)
-
-
-func horse_caught() -> void:
-	if _player.get("inventory"):
-		(_player.get("inventory") as Inventory).add_item(&"coin", 15)
-	Events.notify.emit("Você segurou o cavalo. O cavalariço agradece: +15 moedas")
-	if _active.has("cavalo"):
-		_active["cavalo"].until = Time.get_ticks_msec() + 4000

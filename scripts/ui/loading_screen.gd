@@ -6,15 +6,15 @@ extends CanvasLayer
 ## Depois some com um esmaecer curto.
 
 const TIPS := [
-	"Examine pegadas, sangue e tufos de pelo para seguir um bicho.",
-	"Na loja de caça da cidade, couros e troféus valem muito mais.",
-	"O mapa de caça mostra onde vivem os animais lendários.",
 	"Peixes mordem mais ao amanhecer, ao entardecer e com chuva.",
-	"Carne assada no ponto enche mais e dá o bônus \"farto\".",
+	"Gelo no cooler: sem ele o peixe estraga em poucas horas no calor.",
+	"Fisgue quando a boia afundar de vez — cedo demais o peixe solta.",
+	"Fricção travada com peixe grande arrebenta a linha. Afrouxe quando ele correr.",
+	"Traíra, dourado e piranha cortam linha: use empate de aço.",
+	"O mural da cidade paga mais que a banca por encomendas de peixe fresco.",
+	"A peixaria do porto paga mais pelo peixe do mar; a da serra, pela truta.",
 	"O jogo salva sozinho a cada minuto e nos momentos importantes.",
-	"Acampe longe das estradas: os bandidos acham menos.",
-	"Fama ruim fecha portas: lojas cobram mais e os guardas te procuram.",
-	"No frio, fique perto do fogo e use roupas de pele.",
+	"Peixe abaixo da medida não vende: solte e ganhe fama no pesque e solte.",
 ]
 
 static var active: LoadingScreen

@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="1_tc2uj"]
+
+[resource]
+script = ExtResource("1_tc2uj")
+id = &"coffee"
+display_name = "Café (garrafa térmica)"
+description = "Café passado de manhã cedo. Acorda e firma a mão."
+category = 1
+weight = 0.8
+max_stack = 2
+price = 7
+use_verb = "Beber"
+restore_water = 15.0
+restore_stamina = 35.0
+buff = "vigor"
+buff_time = 600.0
+world_shape = 1
+world_size = Vector3(0.09, 0.28, 0.09)
+world_color = Color(0.6, 0.12, 0.1, 1)

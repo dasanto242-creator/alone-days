@@ -6,16 +6,13 @@
 [resource]
 script = ExtResource("2_meqyy")
 id = &"bread"
-display_name = "Pão"
-description = "Pão redondo da padaria, ainda morno. Barato e enche bem."
+display_name = "Miolo de pão"
+description = "Bolinha de pão: tilápia e tainha."
 icon = ExtResource("1_5xdh6")
-category = 0
-weight = 0.3
-max_stack = 6
-price = 2
-use_verb = "Comer"
-restore_food = 22.0
-restore_stamina = 6.0
-world_shape = 1
-world_size = Vector3(0.18, 0.08, 0.18)
-world_color = Color(0.78, 0.55, 0.28, 1)
+category = 7
+weight = 0.01
+max_stack = 30
+price = 1
+gear = &"bread"
+world_size = Vector3(0.12, 0.06, 0.12)
+world_color = Color(0.4, 0.42, 0.45, 1)

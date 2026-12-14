@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="1_v3w2o"]
+
+[resource]
+script = ExtResource("1_v3w2o")
+id = &"reel_6000"
+display_name = "Molinete 6000"
+description = "Molinete grande para praia e peixe de rio grande. Fricção até 11 kg."
+category = 6
+weight = 0.5
+price = 430
+gear = &"reel_6000"
+world_shape = 1
+world_size = Vector3(0.09, 0.07, 0.09)
+world_color = Color(0.4, 0.42, 0.45, 1)

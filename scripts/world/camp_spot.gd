@@ -13,8 +13,6 @@ func get_interaction_prompt() -> String:
 			return "Cozinhar" if camp.fire_lit() else "Acender a fogueira"
 		"seat":
 			return "Sentar perto do fogo"
-		"horse":
-			return "Cuidar do cavalo"
 	return ""
 
 
@@ -23,7 +21,7 @@ func get_alt_prompt() -> String:
 
 
 func get_interaction_name() -> String:
-	return {"tent": "Barraca", "cook": "Trempe e espeto", "seat": "Toco", "horse": "Amarração do cavalo"}.get(kind, "Acampamento")
+	return {"tent": "Barraca", "cook": "Trempe e espeto", "seat": "Toco"}.get(kind, "Acampamento")
 
 
 func interact(actor: Node) -> void:
@@ -43,8 +41,6 @@ func interact(actor: Node) -> void:
 		"seat":
 			var i := int(String(name).trim_prefix("SeatSpot")) if String(name).begins_with("SeatSpot") else 0
 			camp.sit(p, i)
-		"horse":
-			camp.care_for_horse(p)
 
 
 func interact_alt(actor: Node) -> void:

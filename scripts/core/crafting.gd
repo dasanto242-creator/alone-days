@@ -1,38 +1,24 @@
 class_name Crafting
 extends RefCounted
-## Fabricação com o que a caça e as ruínas dão.
-##   camp  — no acampamento (sentado no fogo): curtir couro, flechas, laços, carne seca.
-##   tailor — alfaiate e couros (loja de roupas): capas de pele, gibão forrado, mantos lendários.
-##   smith — ferreiro e armeiro: armadura reforçada, escudo Presa-de-Ferro, arco de chifre,
-##           pontas perfurantes.
+## Pequenos preparos de pescador.
+##   camp  — no acampamento (sentado no fogo): isca de filé, massa de pesca, bolinhas de pão.
+##   tackle — na loja de pesca: o vendedor monta terminais (empate de aço, chumbadas).
 ## Cada receita: o que pede, o que dá, quanto tempo leva (o personagem trabalha nesse tempo) e,
-## nos artesãos, quanto custa o serviço.
+## nos serviços de loja, quanto custa.
 
 const RECIPES := [
 	# ---- acampamento
-	{"station": "camp", "id": &"leather", "qty": 1, "needs": {&"deer_hide": 1}, "time": 5.0, "name": "Curtir pele de cervo na fumaça"},
-	{"station": "camp", "id": &"leather", "qty": 2, "needs": {&"boar_hide": 1}, "time": 6.0, "name": "Curtir couro de javali"},
-	{"station": "camp", "id": &"arrow", "qty": 8, "needs": {&"firewood": 1, &"bones": 1}, "time": 5.0, "name": "Talhar flechas"},
-	{"station": "camp", "id": &"arrow_broad", "qty": 6, "needs": {&"firewood": 1, &"bones": 2}, "time": 6.0, "name": "Flechas de caça (ponta de osso larga)"},
-	{"station": "camp", "id": &"snare", "qty": 2, "needs": {&"leather": 1, &"firewood": 1}, "time": 4.0, "name": "Trançar laços"},
-	{"station": "camp", "id": &"bandage", "qty": 2, "needs": {&"leather": 1, &"herbs": 1}, "time": 3.0, "name": "Compressas de ervas"},
-	# ---- alfaiate e couros
-	{"station": "tailor", "id": &"leather", "qty": 3, "needs": {&"deer_hide": 2}, "fee": 4, "time": 2.0, "name": "Curtir peles"},
-	{"station": "tailor", "id": &"fur_cloak", "qty": 1, "needs": {&"wolf_pelt": 3, &"leather": 1}, "fee": 15, "time": 3.0, "name": "Capa de pele de lobo"},
-	{"station": "tailor", "id": &"jacket_fur", "qty": 1, "needs": {&"jacket": 1, &"wolf_pelt": 2}, "fee": 10, "time": 3.0, "name": "Forrar o gibão de pele"},
-	{"station": "tailor", "id": &"stag_mantle", "qty": 1, "needs": {&"white_stag_pelt": 1, &"leather": 1}, "fee": 40, "time": 4.0, "name": "Manto do Cervo Branco"},
-	{"station": "tailor", "id": &"elder_cloak", "qty": 1, "needs": {&"elder_pelt": 1, &"leather": 2}, "fee": 40, "time": 4.0, "name": "Capa do Lobo Ancião"},
-	# ---- ferreiro e armeiro
-	{"station": "smith", "id": &"leather_armor_plus", "qty": 1, "needs": {&"leather_armor": 1, &"leather": 2, &"bones": 4}, "fee": 25, "time": 3.0, "name": "Reforçar a armadura de couro"},
-	{"station": "smith", "id": &"iron_tusk_shield", "qty": 1, "needs": {&"shield": 1, &"iron_tusk": 1, &"boar_hide": 1}, "fee": 60, "time": 4.0, "name": "Escudo Presa-de-Ferro"},
-	{"station": "smith", "id": &"horn_bow", "qty": 1, "needs": {&"bow": 1, &"antlers": 2, &"leather": 1}, "fee": 30, "time": 3.0, "name": "Arco de chifre"},
-	{"station": "smith", "id": &"arrow_bodkin", "qty": 10, "needs": {&"arrow": 10}, "fee": 15, "time": 2.0, "name": "Pontas perfurantes (10 flechas)"},
-	{"station": "smith", "id": &"iron_shield", "qty": 1, "needs": {&"shield": 1, &"tusks": 2}, "fee": 45, "time": 3.0, "name": "Forrar escudo com ferro e presas"},
+	{"station": "camp", "id": &"cutbait", "qty": 6, "needs": {&"fish_fillet": 1}, "time": 3.0, "name": "Cortar isca de filé"},
+	{"station": "camp", "id": &"dough", "qty": 10, "needs": {&"bread": 2, &"water_bottle": 1}, "time": 4.0, "name": "Fazer massa de pesca"},
+	{"station": "camp", "id": &"bread", "qty": 0, "needs": {}, "time": 0.0, "name": "", "hidden": true},
+	# ---- loja de pesca
+	{"station": "tackle", "id": &"leader_steel", "qty": 5, "needs": {&"line_mono35": 1}, "fee": 15, "time": 2.0, "name": "Montar empates de aço (5)"},
+	{"station": "tackle", "id": &"sinker", "qty": 10, "needs": {}, "fee": 12, "time": 1.0, "name": "Chumbadas (10)"},
 ]
 
 
 static func for_station(station: String) -> Array:
-	return RECIPES.filter(func(r: Dictionary) -> bool: return r.station == station)
+	return RECIPES.filter(func(r: Dictionary) -> bool: return r.station == station and not r.get("hidden", false))
 
 
 static func can_make(inv: Inventory, r: Dictionary) -> bool:

@@ -39,7 +39,7 @@ const BUILDS := {
 const ROLES := {
 	"farmhand": ["Lavrador", 6, "planta e colhe os canteiros (sementes e colheita no celeiro)"],
 	"herder": ["Cuidador dos bichos", 5, "recolhe ovos, leite e maçãs e leva para o celeiro"],
-	"guard": ["Guarda", 10, "vigia a fazenda: ninguém rouba o celeiro e enfrenta lobos e bandidos"],
+	"guard": ["Guarda", 10, "vigia a fazenda: ninguém mexe no celeiro e espanta bicho da roça"],
 }
 ## semente -> [colheita, quantidade, horas para crescer, nome]
 const CROPS := {

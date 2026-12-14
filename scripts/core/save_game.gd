@@ -59,12 +59,9 @@ func reset_globals() -> void:
 	Reputation.reset()
 	Quests.active = {}
 	Quests.reputation = {}
-	Hunting.killed.clear()
-	Dungeons.cleared.clear()
-	SymbolPillar.solved.clear()
 	DiscoverySite.discovered_count = 0
-	Fishing.records.clear()
-	Story.reset()
+	CatchLog.reset()
+	FishingRig.reset_to_starter()
 	playtime = 0.0
 
 
@@ -162,23 +159,17 @@ func collect() -> Dictionary:
 			"buffs": st.buffs.duplicate(true),
 			"inv": p.inventory.to_dict(),
 			"wield": wh.wielded_slot if wh else -1,
-			"arrow": String(wh.arrow_id()) if wh else "arrow",
 		},
 		"time": {},
 		"rep": {"towns": Reputation.towns.duplicate(true), "factions": Reputation.factions.duplicate(true),
 			"deeds": Reputation.deeds.duplicate(true), "stolen": Reputation.stolen.duplicate(true),
 			"titles": Reputation._titles.duplicate(true)},
 		"quests": {"reputation": Quests.reputation.duplicate(true), "active": _plain(Quests.active)},
-		"hunting": {"killed": Hunting.killed.duplicate()},
-		"dungeons": {"cleared": Dungeons.cleared.duplicate(), "solved": SymbolPillar.solved.duplicate()},
-		"fishing": {"records": Fishing.records.duplicate(true)},
+		"fishing": {"log": CatchLog.to_dict(), "rig": FishingRig.to_dict()},
 		"objects": _collect_objects(tree),
-		"story": Story.to_dict(),
 	}
 	if WorldTime.instance:
 		d["time"] = {"hour": WorldTime.instance.hour, "day": WorldTime.instance.day, "weather": WorldTime.instance.weather}
-	if p.horse:
-		d["horse"] = String(tree.current_scene.get_path_to(p.horse))
 	if is_instance_valid(TravelCamp.current) and TravelCamp.current.is_ready():
 		var c := TravelCamp.current
 		d["camp"] = {"xf": c.global_transform, "lit": c.fire_lit(), "hidden": c.hidden}
@@ -196,9 +187,6 @@ func _place_name(p: Vector3) -> String:
 	for st in get_tree().get_nodes_in_group("settlements"):
 		if (st as Node3D).global_position.distance_to(p) < float(st.get("radius")) + 20.0:
 			return String(st.get("place_name"))
-	var z := HuntingGrounds.zone_at(p)
-	if not z.is_empty():
-		return String(z.name)
 	return {"swamp": "Pântano", "coast": "Costa", "snow": "Terras geladas", "desert": "Deserto",
 		"mountain": "Montanhas", "plains": "Campos"}.get(Biomes.region(p), "")
 
@@ -227,13 +215,6 @@ func _plain(v: Variant) -> Variant:
 func _collect_objects(tree: SceneTree) -> Dictionary:
 	var root := tree.current_scene
 	var out := {}
-	var gates := {}
-	for r in tree.get_nodes_in_group("dungeon_rooms"):
-		var gp: NodePath = r.get("gate")
-		if not gp.is_empty():
-			var g := (r as Node).get_node_or_null(gp)
-			if g:
-				gates[g] = true
 	for n in tree.get_nodes_in_group("discovery_sites"):
 		if n.get("discovered"):
 			out[String(root.get_path_to(n))] = {"discovered": true}
@@ -244,27 +225,6 @@ func _collect_objects(tree: SceneTree) -> Dictionary:
 		var ch := n as LootChest
 		if ch and ch.get("_filled"):
 			out[String(root.get_path_to(ch))] = {"filled": true, "inv": ch.inventory.to_dict(), "key": String(ch.get("key_item"))}
-	for n in tree.get_nodes_in_group("dungeon_doors"):
-		if n is DungeonDoor and (n as DungeonDoor).opened and not gates.has(n):
-			out[String(root.get_path_to(n))] = {"opened": true}
-	for n in tree.get_nodes_in_group("dungeon_levers"):
-		var lv := n as DungeonLever
-		if lv and (lv.pulled or not lv.hidden):
-			out[String(root.get_path_to(lv))] = {"pulled": lv.pulled, "hidden": lv.hidden}
-	for n in tree.get_nodes_in_group("traps"):
-		var tp := n as PressureTrap
-		if tp and (not tp.armed or tp.revealed):
-			out[String(root.get_path_to(tp))] = {"armed": tp.armed, "revealed": tp.revealed}
-	for n in tree.get_nodes_in_group("symbol_pillars"):
-		if not n is SymbolPillar:
-			continue
-		out[String(root.get_path_to(n))] = {"face": int(n.get("face"))}
-	for n in tree.get_nodes_in_group("dungeon_rooms"):
-		var room := n as DungeonRoom
-		var done: bool = room.get("_done")
-		var cleared := Dungeons.cleared.has(String(room.get_meta("dungeon", "")))
-		if done and ((room.boss as Array).is_empty() or cleared):
-			out[String(root.get_path_to(room))] = {"done": true}
 	for n in tree.get_nodes_in_group("hunting_maps_world"):
 		out[String(root.get_path_to(n))] = {"taken": true}
 	# v0.7: quem sabe se salvar sozinho (cavalos, casas...)
@@ -272,7 +232,9 @@ func _collect_objects(tree: SceneTree) -> Dictionary:
 		if n.has_method("save_state") and root.is_ancestor_of(n):
 			var st: Dictionary = n.call("save_state")
 			if not st.is_empty():
-				out[String(root.get_path_to(n))] = {"state": st}
+				# objetos que mudam de pai (o cooler vai para a caçamba) salvam por um nome fixo
+				var key := "#" + String(n.get_meta("save_key")) if n.has_meta("save_key") else String(root.get_path_to(n))
+				out[key] = {"state": st}
 	return out
 
 
@@ -313,9 +275,9 @@ func apply_pending() -> void:
 	var d := pending
 	pending = {}
 	if d.has("new_campaign"):
-		# jogo novo: a abertura conta a história e entrega o que o pai deixou
-		Story.intro_pending = true
-		IntroCutscene.start(get_tree())
+		var p := _player()
+		if p:
+			starter_kit(p)
 		return
 	apply(d)
 
@@ -339,15 +301,17 @@ func apply(d: Dictionary) -> void:
 	Reputation.deeds = rep.get("deeds", {})
 	Reputation.stolen = rep.get("stolen", {})
 	Reputation._titles = rep.get("titles", {})
-	Hunting.killed = (d.get("hunting", {}) as Dictionary).get("killed", {})
-	Dungeons.cleared = (d.get("dungeons", {}) as Dictionary).get("cleared", {})
-	SymbolPillar.solved = (d.get("dungeons", {}) as Dictionary).get("solved", {})
-	Fishing.records = (d.get("fishing", {}) as Dictionary).get("records", {})
-	Story.load_dict(d.get("story", {}))
+	var fd: Dictionary = d.get("fishing", {})
+	CatchLog.from_dict(fd.get("log", {}))
+	FishingRig.from_dict(fd.get("rig", {}))
 	# coisas do mapa
 	var objs: Dictionary = d.get("objects", {})
+	var keyed := {}
+	for n in tree.get_nodes_in_group("saveable"):
+		if (n as Node).has_meta("save_key"):
+			keyed["#" + String(n.get_meta("save_key"))] = n
 	for path in objs:
-		var n := root.get_node_or_null(NodePath(path))
+		var n: Node = keyed.get(path) if String(path).begins_with("#") else root.get_node_or_null(NodePath(path))
 		if n == null:
 			continue
 		_apply_object(n, objs[path])
@@ -369,39 +333,23 @@ func apply(d: Dictionary) -> void:
 	p.animator().show_equipment(p.inventory)
 	var wh := p.get_node_or_null("Weapons") as WeaponHandler
 	if wh:
-		wh.choose_arrows(StringName(pd.get("arrow", "arrow")))
 		var slot := int(pd.get("wield", -1))
 		if slot >= 0:
 			wh.set_wielded(slot, false)
 	var cam := tree.get_first_node_in_group("camera_rig")
 	if cam and cam.has_method("snap_to_target"):
 		cam.call("snap_to_target")
-	# cavalo que estava usando: fica do lado
-	if d.has("horse"):
-		var h := root.get_node_or_null(NodePath(String(d["horse"]))) as Node3D
-		if h:
-			h.global_position = p.global_position + p.facing().cross(Vector3.UP).normalized() * -1.6
 	# contrato
 	var q: Dictionary = d.get("quests", {})
 	Quests.reputation = q.get("reputation", {})
 	var act: Dictionary = q.get("active", {})
 	if not act.is_empty():
-		var state := String(act.get("state", "going"))
-		var count := int(act.get("count", 0))
 		Quests.accept(act)
-		Quests.active["state"] = state
-		Quests.active["count"] = count
 	# acampamento
 	if d.has("camp"):
 		var cd: Dictionary = d["camp"]
 		TravelCamp.restore(p, cd.get("xf", Transform3D()), bool(cd.get("lit", false)), bool(cd.get("hidden", false)))
 	Reputation.changed.emit()
-	# história: alçapão aberto, égua selada, dragão domado...
-	tree.call_group("story_refresh", "refresh_story")
-	if not Story.intro_done:
-		# saiu do jogo no meio da abertura: começa de novo (ela termina o que faltou)
-		Story.intro_pending = true
-		IntroCutscene.start(tree)
 
 
 func _apply_object(n: Node, s: Dictionary) -> void:
@@ -424,38 +372,22 @@ func _apply_object(n: Node, s: Dictionary) -> void:
 		ch.set("_filled", true)
 		ch.inventory.load_dict(s.get("inv", {}))
 		ch.set("key_item", String(s.get("key", "")))
-	elif n is DungeonDoor:
-		var dr := n as DungeonDoor
-		if s.get("opened", false) and not dr.opened:
-			dr.opened = true
-			dr.position.y -= dr.drop
-			for c in dr.find_children("*", "CollisionShape3D", true, false):
-				(c as CollisionShape3D).disabled = true
-	elif n is DungeonLever:
-		var lv := n as DungeonLever
-		if lv.hidden and not bool(s.get("hidden", true)):
-			var cover := lv.get_node_or_null("Cover") as Node3D
-			if cover:
-				cover.position.z += 0.4
-		lv.hidden = bool(s.get("hidden", lv.hidden))
-		lv.pulled = bool(s.get("pulled", false))
-		var handle := lv.get_node_or_null("Handle") as Node3D
-		if lv.pulled and handle:
-			handle.rotation_degrees.x = 70.0
-	elif n is PressureTrap:
-		var tp := n as PressureTrap
-		if s.get("revealed", false):
-			tp.reveal()
-		if not s.get("armed", true):
-			tp.disarm()
-	elif n is SymbolPillar:
-		var sp := n as SymbolPillar
-		sp.face = int(s.get("face", sp.face))
-		sp.rotation.y = sp.face * PI * 0.5
-	elif n is DungeonRoom:
-		n.set("_done", bool(s.get("done", false)))
 	elif s.get("taken", false):
 		n.queue_free()
+
+
+## Jogo novo: o pescador começa com a vara telescópica nas costas, molinete, linha, anzóis,
+## boias, minhocas, massa e um pouco de dinheiro. A caminhonete e o cooler já estão no rancho.
+static func starter_kit(p: PlayerController) -> void:
+	var inv := p.inventory
+	inv.add_item(&"coin", 300)
+	for e in [[&"rod_tele", 1], [&"reel_1000", 1], [&"line_mono25", 1], [&"hook_m", 10], [&"hook_s", 10],
+			[&"float_cork", 3], [&"sinker", 5], [&"worm", 20], [&"dough", 20], [&"water_bottle", 2], [&"can_beans", 1]]:
+		inv.add_item(e[0], e[1], 100.0)
+	var ri := inv.index_of(&"rod_tele")
+	if ri >= 0:
+		inv.equip(ri)
+	FishingRig.reset_to_starter()
 
 
 # ---------------------------------------------------------------- aviso "salvando"

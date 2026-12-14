@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="1_75jgg"]
+
+[resource]
+script = ExtResource("1_75jgg")
+id = &"reel_bc_heavy"
+display_name = "Carretilha pesada 400"
+description = "Carretilha robusta para os gigantes do rio. Fricção até 16 kg."
+category = 6
+weight = 0.45
+price = 820
+gear = &"reel_bc_heavy"
+world_shape = 1
+world_size = Vector3(0.09, 0.07, 0.09)
+world_color = Color(0.4, 0.42, 0.45, 1)

@@ -7,6 +7,12 @@ extends Node3D
 ## flechas, quedas e o vento das asas do dragão criam círculos que o shader da água desenha.
 
 @export var samples := PackedVector4Array()
+## Afluentes (v1.0): amostras a cada 2 m (x, z, nível, meia-largura), tipo e nome de cada um.
+@export var stream_samples: Array[PackedVector4Array] = []
+@export var stream_types := PackedStringArray()
+@export var stream_names := PackedStringArray()
+const GRID := 16.0
+var _grid := {}    # Vector2i -> PackedInt32Array de (afluente << 16 | amostra)
 
 const STEP := 2.0
 const MAX_RIPPLES := 16
@@ -25,6 +31,7 @@ var _spray_t := 0.0
 
 func _ready() -> void:
 	add_to_group("river")
+	_build_grid()
 	_sound = AudioStreamPlayer3D.new()
 	var st: AudioStream = Sfx.stream(&"river_loop")
 	if st is AudioStreamWAV:
@@ -100,8 +107,61 @@ func sample_at(x: float) -> Vector4:
 	return samples[i]
 
 
-## Ponto do meio do rio mais perto de `p` (busca nas amostras vizinhas em x).
+func _build_grid() -> void:
+	_grid.clear()
+	for si in stream_samples.size():
+		var sm := stream_samples[si]
+		for i in sm.size():
+			var c := Vector2i(floori(sm[i].x / GRID), floori(sm[i].y / GRID))
+			for dj in [-1, 0, 1]:
+				for di in [-1, 0, 1]:
+					var k := Vector2i(c.x + di, c.y + dj)
+					var arr: PackedInt32Array = _grid.get(k, PackedInt32Array())
+					arr.append((si << 16) | i)
+					_grid[k] = arr
+
+
+## Ponto do meio do rio (ou do afluente) mais perto de `p`. Inclui "stream" (-1 = rio grande),
+## "index" (amostra) e "type" (tipo de água).
 func nearest(p: Vector3) -> Dictionary:
+	var main := _nearest_main(p)
+	var arr: PackedInt32Array = _grid.get(Vector2i(floori(p.x / GRID), floori(p.z / GRID)), PackedInt32Array())
+	if arr.is_empty():
+		return main
+	var best := -1
+	var best_d := INF
+	for code in arr:
+		var smp := stream_samples[code >> 16][code & 0xFFFF]
+		var d := (smp.x - p.x) * (smp.x - p.x) + (smp.y - p.z) * (smp.y - p.z)
+		if d < best_d:
+			best_d = d
+			best = code
+	var dist := sqrt(best_d)
+	if not main.is_empty() and float(main.dist) - float(main.half_width) < dist - stream_samples[best >> 16][best & 0xFFFF].w:
+		return main
+	var b := stream_samples[best >> 16][best & 0xFFFF]
+	return {"point": Vector3(b.x, b.z, b.y), "dist": dist, "level": b.z, "half_width": b.w, "stream": best >> 16,
+		"index": best & 0xFFFF, "type": stream_types[best >> 16] if (best >> 16) < stream_types.size() else "creek"}
+
+
+## Correnteza em `p` (direção × velocidade, m/s); zero fora d'água.
+func current_at(p: Vector3) -> Vector3:
+	var n := nearest(p)
+	if n.is_empty() or float(n.dist) > float(n.half_width) + 0.5:
+		return Vector3.ZERO
+	var si: int = n.get("stream", -1)
+	var i: int = n.get("index", 0)
+	var sm: PackedVector4Array = samples if si < 0 else stream_samples[si]
+	var a := sm[maxi(i - 2, 0)]
+	var b := sm[mini(i + 2, sm.size() - 1)]
+	var dir := Vector3(b.x - a.x, 0.0, b.y - a.y).normalized()
+	var fall := maxf(a.z - b.z, 0.0)
+	var spd := clampf(0.5 + fall * 6.0 + 2.5 / maxf(float(n.half_width), 1.0), 0.3, 2.6)
+	var edge := clampf(1.0 - pow(float(n.dist) / maxf(float(n.half_width), 1.0), 2.0), 0.1, 1.0)
+	return dir * spd * edge
+
+
+func _nearest_main(p: Vector3) -> Dictionary:
 	if samples.is_empty():
 		return {}
 	var i0 := clampi(int(round((p.x - samples[0].x) / STEP)), 0, samples.size() - 1)
@@ -114,7 +174,8 @@ func nearest(p: Vector3) -> Dictionary:
 			best_d = d
 			best = i
 	var b := samples[best]
-	return {"point": Vector3(b.x, b.z, b.y), "dist": sqrt(best_d), "level": b.z, "half_width": b.w}
+	return {"point": Vector3(b.x, b.z, b.y), "dist": sqrt(best_d), "level": b.z, "half_width": b.w, "stream": -1, "index": best,
+		"type": "estuary" if b.x > 740.0 else "river"}
 
 
 ## Profundidade da água no ponto (0 = seco).
@@ -197,20 +258,17 @@ func _scan_bodies(dt: float) -> void:
 	var player := get_tree().get_first_node_in_group("player") as Node3D
 	if player:
 		bodies.append(player)
-	for g in ["horses", "bandits", "dragons"]:
+	for g in ["animals", "villagers", "vehicles"]:
 		for b in get_tree().get_nodes_in_group(g):
 			var b3 := b as Node3D
 			if player == null or b3.global_position.distance_squared_to(player.global_position) < 90.0 * 90.0:
 				bodies.append(b3)
 	for b: Node3D in bodies:
-		if b == player and (player.get("horse") != null or player.get("dragon") != null):
+		if b == player and player.get("vehicle") != null:
 			continue
 		var pos := b.global_position
 		var lv := surface_at(pos)
 		var wet := not is_nan(lv) and pos.y < lv - 0.02 and pos.y > lv - 2.5
-		if b is Dragon:
-			_dragon_wind(b as Dragon)
-			wet = wet and not (b as Dragon).is_flying()
 		var was: bool = _was_wet.get(b, false)
 		_was_wet[b] = wet
 		if not wet:
@@ -221,7 +279,7 @@ func _scan_bodies(dt: float) -> void:
 		if b is CharacterBody3D:
 			v = (b as CharacterBody3D).velocity
 		var spd := Vector2(v.x, v.z).length()
-		var big := 1.6 if b is Dragon else (1.25 if b.is_in_group("horses") else 1.0)
+		var big := 1.25 if b.is_in_group("animals") else 1.0
 		var t: float = _emit.get(b, 0.0) - dt
 		if t <= 0.0:
 			var at := Vector3(pos.x, lv, pos.z)
@@ -240,19 +298,3 @@ func _scan_bodies(dt: float) -> void:
 			_was_wet.erase(k)
 			_emit.erase(k)
 
-
-## Dragão voando baixo sobre o rio: o vento das asas arrepia a água e levanta borrifo.
-func _dragon_wind(d: Dragon) -> void:
-	if d.gust < 0.2:
-		return
-	var lv := surface_at(d.global_position)
-	if is_nan(lv) or d.global_position.y - lv > 14.0:
-		return
-	var a := randf() * TAU
-	var r := randf_range(1.0, 7.0)
-	var at := Vector3(d.global_position.x + cos(a) * r, lv, d.global_position.z + sin(a) * r)
-	add_ripple(at, 0.6 + d.gust * 0.6)
-	_spray_t -= 0.05
-	if _spray_t <= 0.0:
-		_spray_t = 0.35
-		WaterFX.spawn(get_parent(), at, "spray", Vector3(cos(a), 0, sin(a)), d.gust)

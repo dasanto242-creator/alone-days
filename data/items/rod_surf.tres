@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="1_4mcll"]
+
+[resource]
+script = ExtResource("1_4mcll")
+id = &"rod_surf"
+display_name = "Vara de praia 3,9 m"
+description = "Vara longa de arremesso: passa a arrebentação. Para pesca de praia e de foz."
+category = 6
+weight = 0.6
+max_durability = 600.0
+price = 480
+equip_slot = 6
+gear = &"rod_surf"
+world_rotation = Vector3(90, 0, 0)
+world_size = Vector3(0.03, 0.03, 1.6)
+world_color = Color(0.85, 0.85, 0.82, 1)

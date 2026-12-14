@@ -6,15 +6,15 @@
 [resource]
 script = ExtResource("2_bvgx7")
 id = &"jacket"
-display_name = "Gibão acolchoado"
-description = "Gibão de linho em camadas costuradas. Amortece golpes e aquece."
+display_name = "Jaqueta impermeável"
+description = "Corta-vento e chuva. Esquenta na serra e no fim de tarde."
 icon = ExtResource("1_b24sl")
 category = 4
-weight = 1.5
-max_durability = 100.0
-price = 25
+weight = 0.8
+max_durability = 300.0
+price = 260
 equip_slot = 2
-capacity_bonus = 4.0
-warmth = 0.35
+capacity_bonus = 2.0
+warmth = 0.55
 world_size = Vector3(0.45, 0.08, 0.35)
-world_color = Color(0.36, 0.29, 0.2, 1)
+world_color = Color(0.2, 0.32, 0.45, 1)

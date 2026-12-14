@@ -6,16 +6,16 @@
 [resource]
 script = ExtResource("2_ekmji")
 id = &"milk"
-display_name = "Jarra de leite"
-description = "Leite das vacas do curral, ainda morno."
+display_name = "Leite"
+description = "Leite fresco."
 icon = ExtResource("1_g5qrw")
 category = 1
-weight = 0.7
+weight = 1.0
 max_stack = 4
 price = 4
 use_verb = "Beber"
-restore_food = 8.0
-restore_water = 30.0
+restore_food = 10.0
+restore_water = 20.0
 world_shape = 1
-world_size = Vector3(0.1, 0.2, 0.1)
-world_color = Color(0.96, 0.95, 0.9, 1)
+world_size = Vector3(0.1, 0.25, 0.1)
+world_color = Color(0.97, 0.97, 0.95, 1)

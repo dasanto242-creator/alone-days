@@ -70,7 +70,7 @@ func _ready() -> void:
 	title.add_theme_color_override("font_color", GOLD)
 	col.add_child(title)
 	var sub := Label.new()
-	sub.text = "Sobreviva  ·  Cace  ·  Explore"
+	sub.text = "Explore  ·  Pesque  ·  Viva o rio"
 	title_font(sub, 22, false)
 	sub.add_theme_color_override("font_color", Color(0.85, 0.82, 0.74))
 	col.add_child(sub)
@@ -165,94 +165,24 @@ func _new_game() -> void:
 
 ## O que mudou em cada versão (a mais nova em cima).
 const NEWS := [
-	["0.9.0", [
-		"Movimento: soltar correndo derrapa até parar; inverter o rumo planta o pé e vira; ladeira abaixo o passo fica controlado",
-		"Lama, pedra/madeira molhada, grama molhada na ladeira e neve na descida fazem escorregar (às vezes cair sentado)",
-		"Em disparada por pedras o pé pode enganchar (tropeço); cair em chão torto pede equilíbrio",
-		"Abaixa sozinho sob galhos e vigas, salta de bordas de 1–3 m e pula muretas só empurrando contra elas",
-		"Poeira na terra seca, areia no deserto, neve e lama espirrando dos pés; lama acumula nas botas e na roupa",
-		"Capim faz barulho ao passar e galhos baixos das árvores se afastam do corpo",
-		"Bandidos com coragem e medo: cautelosos quando feridos, fogem, se rendem (poupar ou tomar a bolsa), pedem ajuda, lutam com desespero encurralados",
-		"Bandidos aproveitam aberturas (você bebendo, atordoado ou errando um golpe forte) e cobrem o aliado que apanha",
-		"Moradores levam susto, correm para casa ou se encolhem, saem aliviados quando passa e às vezes vão ver o que houve; falas em cima da cabeça",
-		"Baldes, cestos, potes, banquinhos e barriletes soltos nas vilas: são empurrados pelo peso, potes quebram com golpes e flechas",
-		"Gestos (parar, equilíbrio, examinar...) podem ser interrompidos empurrando o controle",
-	]],
-	["0.8.1", [
-		"Desempenho: moradores entre 18 e 60 m pensam, andam e se animam em menos passos (menos CPU nas vilas e na cidade)",
-		"Casas à venda entram na mesma malha das outras casas da vila (menos chamadas de desenho e sombra mais leve)",
-		"Trabalhadores da fazenda chegam um de cada vez (antes nasciam todos juntos e o jogo engasgava)",
-		"Resolução automática troca menos vezes (cada troca dava uma travadinha)",
-		"Cavalo só calcula o movimento da cabeça quando está olhando para algo; cerca e canteiros sem sombra",
-	]],
-	["0.8.0", [
-		"Terrenos à venda para fazenda: hortas perto de Pedra Funda e Recanto, sítios na Várzea do Riacho e no Moinho, e a grande Fazenda de Valdoria",
-		"Lavoura de verdade: compre sacos de sementes (trigo, cenoura, aveia), plante nos canteiros, veja crescer com as horas e colha",
-		"Livro da fazenda: construa celeiro, poço (cresce mais rápido), galinheiro com galinhas, curral com vacas, casa dos trabalhadores e pomar",
-		"Contrate gente: lavradores plantam e colhem sozinhos, o cuidador recolhe ovos, leite e maçãs, o guarda protege o celeiro dos ladrões",
-		"Cofre da fazenda: os salários saem dele toda manhã; sem pagamento ninguém trabalha, e três dias sem receber vão embora",
-		"Venda a produção do celeiro direto pelo livro (o dinheiro vai para o cofre)",
-		"Baú de testes no Sítio do Riacho, ao lado de onde você começa, com 30.000 moedas",
-		"Moedas não têm mais limite na mochila",
-	]],
-	["0.7.0", [
-		"Casas à venda: Casebre nos povoados, Casa da vila nas vilas e Casarão de dois andares na cidade (placa na frente)",
-		"A casa é sua de verdade: porta que só abre para você, sua cama (dormir escolhendo as horas), mesa e lareira",
-		"Guardar coisas: baú (tudo), armeiro (armas, armaduras e munição) e despensa (comida e bebida), tudo salvo",
-		"Livro da casa: reformas (cama melhor, vidraças, lampião, mais espaço; nível 3 com cocheira e cocho) e enfeites",
-		"Cuidar do cavalo: afagar, alimentar (cenoura, aveia, trigo, maçã), escovar; vínculo de Arisco até Inseparável",
-		"Selas, mantas e bardas (couro e ferro) na Cocheira; o cavalo melhora a velocidade e o fôlego com a estrada",
-		"O cavalo vira a cabeça para você, fica alerta com lobos e javalis, foge do perigo e vem correndo quando tem vínculo",
-		"Painel pequeno do cavalo (vínculo, fôlego, fome e limpeza) quando você monta ou chega perto",
-		"Escadas: animações de subir, descer, subir devagar e descer com cuidado, com cada pé em cima do degrau",
-		"Paredes: andando encosta a mão e para; correndo bate com as mãos e recua; desvia de postes e árvores no caminho",
-		"Abrir portas empurrando com a mão",
-	]],
-	["0.6.0", [
-		"Nova abertura cinematográfica em 4 atos: a infância com o pai, a noite dos Corvos, os anos passando e a volta",
-		"Falas com legenda e boca mexendo no ritmo, expressões no rosto, câmeras de cinema e trilha própria (dá para pular)",
-		"Jogo novo começa no Sítio do Riacho (a casa queimada da família): sem itens soltos pelo chão",
-		"O baú do pai: mochila, o arco do seu pai, espada, flechas, mantimentos e uma carta (item de verdade: Ler)",
-		"Estrela, a égua da família (estrela branca na testa): Tomé guardou para você; o assobio chama ela de qualquer lugar",
-		"Tomé, o vizinho: fica no sítio e conta o que sabe dos Corvos, do seu pai e do dragão",
-		"Marcador no mapa: o Acampamento do Corvo, onde começa a trilha dos homens que mataram seu pai",
-		"O dragão agora é selvagem e mora longe, no Ninho do Dragão (planalto gelado ao norte)",
-		"Luta contra o dragão: mordida, sopro de fogo, rabada, rugido e voo com fogo do alto; barra de chefe",
-		"Só vencendo: com 15% da vida ele cai exausto — aí dá para domá-lo e montá-lo (fica salvo)",
-	]],
-	["0.5.0", [
-		"Combate: postura dos inimigos (barra amarela); quebrou = atordoado e EXECUÇÃO com câmera lenta",
-		"Aviso na lâmina do inimigo: dourado = hora de defender para aparar, vermelho = golpe forte",
-		"Esquiva perfeita (rolar em cima do golpe): câmera lenta e contra-ataque",
-		"Rastro das lâminas, clarão no corpo de quem apanha, câmera lenta no último inimigo",
-		"Barras de vida e postura sobre os inimigos na luta",
-		"Arco: segure para puxar (mais força e precisão), solte no dourado = tiro perfeito",
-		"Arco: assistência de mira (dá para desligar), marcador de acerto, tiro na cabeça de verdade, rastro da flecha",
-		"Masmorras com monstros de verdade: esqueleto guerreiro, guardião de pedra com runas e a fera rastejante",
-		"Sons próprios dos monstros (ossos chocalhando, pedra rangendo, guincho da fera)",
-	]],
-	["0.4.0", [
-		"Mapa de caça seguro com as duas mãos, inteiro na tela, sem o cabelo na frente",
-		"Minimapa mais nítido (estradas contornadas, casas), maior e com o nome das vilas",
-		"Fogueira do acampamento acende sozinha, sem lenha (e reacende sem lenha)",
-		"O machado corta qualquer árvore do mapa, não só as do começo",
-		"Número da versão no menu e nesta tela de novidades",
-	]],
-	["0.3.0", [
-		"Corrigido: andar torto depois de esfolar, assar, pescar ou acampar",
-		"Corrigido: névoa cinza clara na tempestade, principalmente dentro das casas",
-		"Corrigido: moradores deslizando e cachorros das vilas andando de costas",
-		"Corrigido: menu de pausa travava a tela no celular",
-		"Menos engasgos: salvamento automático 90× mais rápido, bichos longe pesam menos",
-		"Lúcio e bagre-rei agora dá para pescar; acampamento 15 moedas, mapa de caça 10",
-	]],
-	["0.2.0", [
-		"Pesca, casa de caça, mapa de caça em primeira pessoa e peles lendárias",
-		"Cervo, lobo e javali novos; terrenos de caça com mirante",
-		"Salvamento automático, menu inicial com configurações e carregamento rápido",
-	]],
-	["0.1.0", [
-		"Reputação, acampamento, caça, masmorras, esfolar e assar",
+	["1.0.0", [
+		"O JOGO VIROU UM SIMULADOR DE PESCA em mundo aberto: sem espadas, dragões, cavalos nem bandidos",
+		"Começa no Rancho do Pescador com a caminhonete na garagem, o cooler com gelo na bancada, vara, molinete, linha, anzóis, boia, chumbada, minhoca e massa",
+		"Caminhonete: porta, capô e tampa da caçamba que abrem, volante e painel, faróis e lanternas de freio, suspensão nas 4 rodas, carroceria inclinando nas curvas, lama/areia/água mudando a aderência, freio-motor e ré segurando o freio",
+		"Cooler físico: agacha, pega pelas alças, carrega com o peso no corpo (sem correr), põe no chão ou na caçamba e tira de novo; vai preso na caçamba durante a viagem",
+		"Gelo derrete com o calor e o sol; temperatura dentro da caixa; o peixe perde o frescor devagar no gelo e rápido sem ele; dá para pôr gelo, escorrer a água e limpar o peixe",
+		"Pesca de verdade: montar a vara (molinete/carretilha, linha, anzol, empate, boia, chumbada e isca), segurar para dar força, mirar, boia derivando na correnteza",
+		"Mordidas diferentes (beliscada, puxão, boia afundando devagar, boia subindo) e hora certa de fisgar; cedo ou tarde demais o peixe solta",
+		"Briga: o peixe corre, segura, mergulha, pula e cansa; fricção, tensão da linha, desgaste, dentes que cortam a linha, enroscos e o limite de cada vara, anzol e linha",
+		"Tirar da água com o puçá, segurar o peixe, ver peso e comprimento, guardar no cooler ou soltar; isca viva com lambari",
+		"20 espécies brasileiras com modelo próprio: lambari, tilápia, traíra, tucunaré, dourado, pintado, pacu, piau, curimbatá, jundiá, truta, mandi, piraputanga, robalo, pescada, corvina, tainha, betara, bagre e o lendário jaú",
+		"Cada espécie com sua água, profundidade, horário, temperatura, chuva e iscas preferidas; peixes nadando visíveis em água clara, que fogem de você",
+		"Mundo novo de águas: Ribeirão das Pedras, Córrego da Mata, Rio Frio e Rio do Lago descendo o relevo, 5 cachoeiras com espuma, névoa e som, poço fundo do jaú, prainha, corredeiras, foz, lagoas nas dunas, mar e 21 pontos de pesca para descobrir",
+		"Lojas de pesca, peixarias (preço melhor de peixe do mar no porto e de truta na serra), medida mínima e peixe estragado recusado",
+		"Mural de pesca nas cidades: encomendas de restaurantes (entrega com o cooler), troféus, desafios (espécies, pesque e solte, meta de vendas) e torneios com três pescadores rivais",
+		"Fama de pescador em cada cidade: títulos, cumprimentos e desconto nas lojas de pesca",
+		"Diário de pesca: livro das espécies (silhueta e pista das que faltam), recordes, histórico das capturas e carreira",
+		"Tudo salvo: caminhonete, cooler (com gelo e peixes, até na caçamba), montagem da vara, diário, fama e o trabalho do mural",
 	]],
 ]
 

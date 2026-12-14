@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="1_mb6bq"]
+
+[resource]
+script = ExtResource("1_mb6bq")
+id = &"reel_3000"
+display_name = "Molinete 3000"
+description = "Molinete médio, o mais versátil. Fricção até 6 kg."
+category = 6
+weight = 0.3
+price = 210
+gear = &"reel_3000"
+world_shape = 1
+world_size = Vector3(0.09, 0.07, 0.09)
+world_color = Color(0.4, 0.42, 0.45, 1)

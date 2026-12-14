@@ -5,14 +5,14 @@ extends Resource
 ## arquivo — nenhum código novo é necessário.
 
 enum Category { FOOD, DRINK, MEDICAL, BACKPACK, CLOTHING, TOOL, WEAPON, AMMO, MISC }
-enum Slot { NONE, BACK, BODY, MELEE, SIDEARM, SHIELD, RANGED, CLOAK }
+enum Slot { NONE, BACK, BODY, MELEE, SIDEARM, SHIELD, RANGED, CLOAK, HEAD, FEET }
 enum WeaponKind { NONE, MELEE, PISTOL, BOW }
 enum WorldShape { BOX, CYLINDER, BAG }
 
 const CATEGORY_NAMES := {
 	Category.FOOD: "Comida", Category.DRINK: "Bebida", Category.MEDICAL: "Médico",
 	Category.BACKPACK: "Mochila", Category.CLOTHING: "Roupa", Category.TOOL: "Ferramenta",
-	Category.WEAPON: "Arma", Category.AMMO: "Munição", Category.MISC: "Diversos",
+	Category.WEAPON: "Pesca", Category.AMMO: "Isca", Category.MISC: "Diversos",
 }
 
 @export var id: StringName
@@ -60,6 +60,9 @@ const CATEGORY_NAMES := {
 @export var chop_power := 0.0
 @export var magazine_size := 0
 @export var ammo_item: StringName = &""
+
+## Pesca (v1.0): id do equipamento em FishingGear.GEAR (vara, molinete, linha, isca...).
+@export var gear: StringName = &""
 
 @export_group("No mundo")
 ## Modelo 3D (.glb). Sem modelo, usa uma forma simples (world_shape).

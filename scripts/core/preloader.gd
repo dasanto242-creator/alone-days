@@ -9,15 +9,10 @@ extends Node
 
 const SCENES := [
 	"res://scenes/characters/villager.tscn",
-	"res://scenes/characters/bandit.tscn",
 	"res://scenes/characters/deer.tscn",
 	"res://scenes/characters/wolf.tscn",
-	"res://scenes/world/wagon.tscn",
-	"res://assets/models/horse/horse.glb",
+	"res://assets/models/vehicles/truck.glb",
 	"res://scenes/world/item_pickup.tscn",
-	"res://scripts/world/rider.gd",
-	"res://scripts/world/temp_camp.gd",
-	"res://scripts/ai/bandit_camp.gd",
 	"res://scripts/world/loot_chest.gd",
 	"res://scripts/world/shop.gd",
 ]
@@ -157,8 +152,6 @@ func _warmup(scene: Node) -> void:
 	var fx_at := cam.global_transform * Vector3(0, -0.5, -4.0)
 	WaterFX.spawn(scene, fx_at, "land")
 	WaterFX.spawn(scene, fx_at, "arrow")
-	BloodEffect.spawn(scene, fx_at, Vector3.UP)
-	SparkEffect.spawn(scene, fx_at, Vector3.UP, true)
 	for k in WARMUP_FRAMES:
 		await get_tree().process_frame
 	if WorldTime.instance:

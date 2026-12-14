@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="1_y6o5d"]
+
+[resource]
+script = ExtResource("1_y6o5d")
+id = &"tackle_box"
+display_name = "Caixa de pesca"
+description = "Organiza anzóis, iscas e linhas: +6 kg de capacidade para equipamento de pesca."
+category = 5
+weight = 1.2
+price = 60
+capacity_bonus = 6.0
+gear = &"tackle_box"
+world_size = Vector3(0.36, 0.16, 0.2)
+world_color = Color(0.15, 0.4, 0.25, 1)

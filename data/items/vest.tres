@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="1_i8f8l"]
+
+[resource]
+script = ExtResource("1_i8f8l")
+id = &"vest"
+display_name = "Colete de pesca"
+description = "Colete cheio de bolsos para anzol, alicate e iscas: carrega mais equipamento."
+category = 4
+weight = 0.5
+max_durability = 300.0
+price = 140
+equip_slot = 2
+capacity_bonus = 7.0
+warmth = 0.15
+world_size = Vector3(0.45, 0.06, 0.35)
+world_color = Color(0.55, 0.5, 0.32, 1)

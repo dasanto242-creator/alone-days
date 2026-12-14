@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="1_nonlw"]
+
+[resource]
+script = ExtResource("1_nonlw")
+id = &"net"
+display_name = "Puçá"
+description = "Rede de cabo para tirar peixe grande da água. Sem ele, peixe acima de ~4 kg pode escapar na beira."
+category = 5
+weight = 0.8
+price = 70
+gear = &"net"
+world_size = Vector3(0.45, 0.05, 1.1)
+world_color = Color(0.4, 0.42, 0.45, 1)

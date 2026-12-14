@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="1_yppie"]
+
+[resource]
+script = ExtResource("1_yppie")
+id = &"line_mono25"
+display_name = "Linha mono 0,25 mm (10 lb)"
+description = "Fina e quase invisível. Aguenta uns 4,5 kg de tranco."
+category = 6
+weight = 0.05
+price = 18
+gear = &"line_mono25"
+world_size = Vector3(0.12, 0.06, 0.12)
+world_color = Color(0.4, 0.42, 0.45, 1)

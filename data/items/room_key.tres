@@ -7,8 +7,8 @@
 script = ExtResource("2_euv04")
 id = &"room_key"
 display_name = "Chave do quarto"
-description = "Chave de ferro da hospedaria. Abre o quarto alugado até o meio-dia."
+description = "Chave do quarto da pousada."
 icon = ExtResource("1_gspi0")
 weight = 0.05
-world_size = Vector3(0.08, 0.02, 0.03)
-world_color = Color(0.55, 0.5, 0.42, 1)
+world_size = Vector3(0.06, 0.01, 0.02)
+world_color = Color(0.75, 0.6, 0.25, 1)

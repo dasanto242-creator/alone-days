@@ -76,3 +76,18 @@ signal place_discovered(place_name: String)
 
 ## Entrou numa caverna/masmorra (nome do lugar).
 signal dungeon_entered(place: String)
+
+# ---------------------------------------------------------------- pesca (v1.0)
+
+## Começou (true) ou terminou (false) uma pescaria: os controles a pé somem, a tela da pesca aparece.
+signal fishing_changed(active: bool)
+## Pegou (obj) ou largou (null) algo pesado nas mãos (o cooler).
+signal carry_changed(obj: Node)
+## Peixe pescado (dicionário do peixe: species, kg, cm, place, hour, day, gear...).
+signal fish_caught(fish: Dictionary)
+## Cooler mudou (peixes, gelo, tampa).
+signal cooler_changed(cooler: Node)
+## Abrir a tela do cooler (peixes, gelo, temperatura).
+signal cooler_requested(cooler: Node)
+## Abrir a tela "Montar a vara".
+signal rig_requested

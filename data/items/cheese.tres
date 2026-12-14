@@ -1,21 +1,20 @@
 [gd_resource type="Resource" script_class="ItemData" format=3]
 
-[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="1_db6y0"]
 [ext_resource type="Texture2D" path="res://assets/icons/items/cheese.svg" id="1_ws6qf"]
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="2_wcj2b"]
 
 [resource]
-script = ExtResource("1_db6y0")
+script = ExtResource("2_wcj2b")
 id = &"cheese"
-display_name = "Queijo"
-description = "Roda pequena de queijo curado. Mata a fome e dura muito."
+display_name = "Queijo minas"
+description = "Queijo fresco de fazenda."
 icon = ExtResource("1_ws6qf")
 category = 0
-weight = 0.3
-max_stack = 4
-price = 4
+weight = 0.5
+max_stack = 2
+price = 22
 use_verb = "Comer"
-restore_food = 26.0
-restore_stamina = 10.0
+restore_food = 30.0
 world_shape = 1
 world_size = Vector3(0.14, 0.06, 0.14)
-world_color = Color(0.92, 0.78, 0.36, 1)
+world_color = Color(0.95, 0.93, 0.82, 1)

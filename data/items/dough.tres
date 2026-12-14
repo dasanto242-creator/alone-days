@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="1_pxfui"]
+
+[resource]
+script = ExtResource("1_pxfui")
+id = &"dough"
+display_name = "Massa de pesca"
+description = "Massa de farinha e essência. Lambari, tilápia, piau, curimbatá, tainha."
+category = 7
+weight = 0.01
+max_stack = 40
+price = 1
+gear = &"dough"
+world_size = Vector3(0.12, 0.06, 0.12)
+world_color = Color(0.4, 0.42, 0.45, 1)

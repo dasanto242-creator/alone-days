@@ -244,7 +244,7 @@ func _gestures(delta: float, speed: float, rain: float) -> void:
 	var anim := _p.animator()
 	_gesture_cd -= delta
 	var idle := speed < 0.25 and _p.is_on_floor() and not _p.is_busy() and not _p.is_resting() \
-		and _p.held == null and not anim.is_using() and _p.horse == null and not anim.is_wielding()
+		and _p.held == null and not anim.is_using() and _p.vehicle == null and not anim.is_wielding()
 	# um gesto (esfregar as mãos, enxugar o rosto) no meio da postura não conta como "se mexeu"
 	var gesture_on := anim.is_using() and anim.current_use() in [&"rub_hands", &"wipe_face", &"shake_off", &"catch_breath"]
 	_idle_t = _idle_t + delta if (idle or gesture_on) else 0.0
@@ -321,7 +321,7 @@ func _say(key: String, text: String) -> void:
 
 ## Bebeu algo: água/cerveja refresca no calor, hidromel esquenta no frio.
 func on_drink(item: ItemData) -> void:
-	if item.id == &"mead":
+	if item.id == &"ale":
 		feels += 2.0
 	else:
 		sweat = maxf(sweat - 0.1, 0.0)

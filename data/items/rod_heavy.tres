@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="1_vtd2a"]
+
+[resource]
+script = ExtResource("1_vtd2a")
+id = &"rod_heavy"
+display_name = "Vara pesada 2,1 m (peixe grande)"
+description = "Vara de ação pesada para pintado e jaú nos poços fundos. Arremessa menos, aguenta muito."
+category = 6
+weight = 0.55
+max_durability = 600.0
+price = 720
+equip_slot = 6
+gear = &"rod_heavy"
+world_rotation = Vector3(90, 0, 0)
+world_size = Vector3(0.03, 0.03, 1.6)
+world_color = Color(0.1, 0.1, 0.1, 1)

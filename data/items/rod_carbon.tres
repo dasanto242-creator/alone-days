@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="1_o7ql0"]
+
+[resource]
+script = ExtResource("1_o7ql0")
+id = &"rod_carbon"
+display_name = "Vara de carbono 2,4 m (molinete)"
+description = "Leve e rápida: arremessa longe e sente o mais leve toque. Para tucunaré, dourado e robalo."
+category = 6
+weight = 0.2
+max_durability = 600.0
+price = 540
+equip_slot = 6
+gear = &"rod_carbon"
+world_rotation = Vector3(90, 0, 0)
+world_size = Vector3(0.03, 0.03, 1.6)
+world_color = Color(0.1, 0.12, 0.18, 1)

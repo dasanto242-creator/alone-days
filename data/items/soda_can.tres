@@ -6,17 +6,16 @@
 [resource]
 script = ExtResource("2_5qijk")
 id = &"soda_can"
-display_name = "Maçã"
-description = "Maçã vermelha e suculenta. Mata a sede e dá um pouco de energia."
+display_name = "Refrigerante"
+description = "Lata de guaraná. Mata a sede e dá um gás."
 icon = ExtResource("1_8gt0w")
-category = 0
-weight = 0.2
+category = 1
+weight = 0.36
 max_stack = 6
-price = 2
-use_verb = "Comer"
-restore_food = 8.0
-restore_water = 18.0
-restore_stamina = 20.0
+price = 6
+use_verb = "Beber"
+restore_water = 25.0
+restore_stamina = 15.0
 world_shape = 1
-world_size = Vector3(0.08, 0.08, 0.08)
-world_color = Color(0.62, 0.12, 0.08, 1)
+world_size = Vector3(0.066, 0.12, 0.066)
+world_color = Color(0.15, 0.55, 0.2, 1)

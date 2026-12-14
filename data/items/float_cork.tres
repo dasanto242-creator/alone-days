@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="1_yr6aw"]
+
+[resource]
+script = ExtResource("1_yr6aw")
+id = &"float_cork"
+display_name = "Boia de isopor"
+description = "Segura a isca na profundidade escolhida e mostra a beliscada."
+category = 6
+weight = 0.01
+max_stack = 6
+price = 4
+gear = &"float_cork"
+world_size = Vector3(0.12, 0.06, 0.12)
+world_color = Color(0.4, 0.42, 0.45, 1)

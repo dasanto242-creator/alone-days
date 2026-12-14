@@ -189,7 +189,7 @@ func update(delta: float, direction: Vector3, strength: float, target: Vector3, 
 	if _turn_t > 0.0:
 		_turn_t -= delta
 		rate = maxf(rate, 16.0)
-	if not busy and on_floor and p.horse == null and p.held == null:
+	if not busy and on_floor and p.vehicle == null and p.held == null and p.carrying == null:
 		# solta o controle correndo -> parada com derrapagem
 		if strength < 0.05 and _prev_speed > 4.0 and speed > 3.4 and _stop_t <= 0.0:
 			_stop_t = 0.42 + slippery() * 0.25

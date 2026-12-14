@@ -67,7 +67,7 @@ const USES: Array[StringName] = [&"drink", &"eat", &"pickup", &"vault", &"climb"
 	&"kneel_inspect", &"pull_lever", &"examine_object", &"trunk_open", &"skewer_meat", &"fish_cast", &"fish_catch", &"map_open",
 	&"wall_touch", &"wall_bump", &"wall_bump_hard", &"pet_horse", &"feed_horse", &"push_door", &"trunk_close",
 	&"run_stop", &"pivot_turn", &"slip_recover", &"slip_fall", &"stumble", &"balance", &"ledge_drop", &"step_up",
-	&"duck_under", &"surrender", &"call_help", &"relief", &"taunt_desperate"]
+	&"duck_under", &"surrender", &"call_help", &"relief", &"taunt_desperate", &"car_enter", &"car_exit"]
 const UPPER_BONES := ["spine02", "spine01", "neck", "head", "jaw", "clavicle", "shoulder", "upperarm",
 	"lowerarm", "wrist", "finger"]
 const ACTION_BONES := ["spine04", "spine03"]
@@ -711,7 +711,6 @@ func play_use(anim_name: StringName, item: ItemData = null, show_from := 0.0, sh
 
 ## Segurando um item consumível na mão (antes de decidir consumir ou guardar).
 var _held_prop: Node3D
-var _quiver: Node3D
 
 
 ## Posição da cabeça (olhos) no mundo.
@@ -1119,8 +1118,6 @@ func _refresh_weapons(inventory: Inventory) -> void:
 					(g as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 				if d.weapon_kind == ItemData.WeaponKind.PISTOL:
 					_attach_flash(w)
-				elif d.weapon_kind == ItemData.WeaponKind.BOW:
-					w.set_script(load("res://scripts/combat/bow_visual.gd"))
 				_weapon_nodes[slot] = w
 		if not _weapon_nodes.has(slot):
 			continue
@@ -1140,15 +1137,6 @@ func _refresh_weapons(inventory: Inventory) -> void:
 		node.transform = Transform3D.IDENTITY
 	if _holster:
 		_holster.visible = inventory.equipped(ItemData.Slot.SIDEARM) != null
-	# aljava no quadril enquanto tiver o arco
-	var has_bow := inventory.equipped(ItemData.Slot.RANGED) != null
-	if has_bow and _quiver == null and _sockets.get("Socket_Quiver"):
-		_quiver = (load("res://assets/models/weapons/quiver.glb") as PackedScene).instantiate() as Node3D
-		(_sockets["Socket_Quiver"] as Node3D).add_child(_quiver)
-		for g in _quiver.find_children("*", "GeometryInstance3D", true, false):
-			(g as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	if _quiver:
-		_quiver.visible = has_bow
 
 
 func _build_tree() -> void:

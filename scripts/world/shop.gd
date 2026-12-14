@@ -1,41 +1,38 @@
 class_name Shop
 extends StaticBody3D
-## Banca de feira/loja: o vendedor fica atrás do balcão. "Comprar" abre a tela da loja.
+## Loja/banca (mercearia, loja de pesca, peixaria, roupas e camping, boteco): o vendedor fica
+## atrás do balcão. "Comprar" abre a tela da loja; na peixaria, "Vender peixes" vende o cooler.
 ## stock: [id do item, quantidade por compra] (flechas saem em feixes de 10).
 
 const KINDS := {
 	"food": "Mercearia",
-	"clothes": "Alfaiate e couros",
-	"weapons": "Ferreiro e armeiro",
-	"tavern": "Taverna",
-	"general": "Mercador ambulante",
-	"hunter": "Casa de caça",
-	"stable": "Cocheira: arreios e ração",
+	"tackle": "Loja de pesca",
+	"fish": "Peixaria e gelo",
+	"clothes": "Roupas e camping",
+	"tavern": "Boteco",
+	"general": "Vendedor ambulante",
 }
 const STOCKS := {
 	"food": [["bread", 1], ["can_beans", 1], ["cereal_bar", 1], ["soda_can", 1], ["cheese", 1], ["meat_pie", 1],
-		["water_bottle", 1], ["bandage", 1], ["herbs", 2], ["egg", 2], ["milk", 1], ["seed_wheat", 2], ["seed_carrot", 2],
-		["seed_oats", 2]],
-	"clothes": [["jacket", 1], ["cloak", 1], ["leather_armor", 1], ["chainmail", 1], ["backpack", 1], ["camp_kit", 1],
-		["leather", 1]],
-	"weapons": [["sword", 1], ["steel_sword", 1], ["axe", 1], ["shield", 1], ["iron_shield", 1], ["bow", 1],
-		["war_bow", 1], ["arrow", 10], ["arrow_broad", 10], ["arrow_bodkin", 10], ["snare", 1], ["lockpick", 3]],
-	"tavern": [["bread", 1], ["stew", 1], ["mead", 1], ["ale", 1], ["meat_pie", 1], ["can_beans", 1], ["cheese", 1], ["water_bottle", 1]],
-	"general": [["arrow", 10], ["bandage", 1], ["cereal_bar", 1], ["water_bottle", 1], ["leather_armor", 1], ["bow", 1],
-		["mead", 1], ["firewood", 1], ["camp_kit", 1], ["snare", 1], ["arrow_broad", 10], ["herbs", 2],
-		["fishing_rod", 1], ["bait", 10]],
-	"hunter": [["hunting_map", 1], ["fishing_rod", 1], ["bait", 10], ["arrow_broad", 10], ["arrow_bodkin", 10],
-		["snare", 1], ["camp_kit", 1], ["bow", 1], ["horn_bow", 1], ["fur_cloak", 1]],
-	"stable": [["carrot", 3], ["oats", 1], ["soda_can", 2], ["horse_brush", 1], ["saddle_leather", 1], ["saddle_travel", 1],
-		["blanket_red", 1], ["blanket_blue", 1], ["blanket_green", 1], ["barding_leather", 1], ["barding_iron", 1]],
+		["water_bottle", 1], ["coffee", 1], ["bandage", 1], ["repellent", 1], ["egg", 2], ["milk", 1], ["seed_wheat", 2],
+		["seed_carrot", 2], ["seed_oats", 2], ["ice_bag", 1]],
+	"tackle": [["rod_bamboo", 1], ["rod_tele", 1], ["rod_carbon", 1], ["rod_fiber_bc", 1], ["rod_heavy", 1], ["rod_surf", 1],
+		["reel_1000", 1], ["reel_3000", 1], ["reel_6000", 1], ["reel_bc", 1], ["reel_bc_heavy", 1],
+		["line_mono25", 1], ["line_mono35", 1], ["line_multi30", 1], ["line_multi65", 1],
+		["hook_s", 10], ["hook_m", 10], ["hook_l", 10], ["hook_circle", 6], ["leader_steel", 5], ["float_cork", 3],
+		["float_quill", 3], ["sinker", 5], ["worm", 20], ["bigworm", 10], ["dough", 20], ["corn", 20], ["fruit", 10],
+		["livebait", 6], ["shrimp", 10], ["cutbait", 10], ["lure_top", 1], ["lure_crank", 1], ["lure_jig", 1],
+		["lure_spinner", 1], ["net", 1], ["pliers", 1], ["scale", 1], ["tackle_box", 1]],
+	"fish": [["ice_bag", 1], ["livebait", 6], ["shrimp", 10], ["cutbait", 10], ["worm", 20]],
+	"clothes": [["hat", 1], ["vest", 1], ["jacket", 1], ["cloak", 1], ["boots", 1], ["waders", 1], ["backpack", 1],
+		["camp_kit", 1], ["axe", 1], ["firewood", 3]],
+	"tavern": [["bread", 1], ["stew", 1], ["ale", 1], ["soda_can", 1], ["meat_pie", 1], ["can_beans", 1], ["coffee", 1],
+		["water_bottle", 1], ["roast_fish", 1]],
+	"general": [["worm", 20], ["dough", 20], ["bandage", 1], ["cereal_bar", 1], ["water_bottle", 1], ["ice_bag", 1],
+		["firewood", 3], ["repellent", 1], ["hook_m", 10], ["float_cork", 3]],
 }
-## O que a casa de caça compra caro (85% do valor; lendários pelo valor cheio).
-const HUNT_GOODS := [&"venison", &"boar_meat", &"deer_hide", &"wolf_pelt", &"boar_hide", &"antlers", &"tusks", &"fangs",
-	&"bones", &"leather", &"trout", &"salmon", &"carp", &"perch", &"pike", &"seabass", &"mackerel", &"roast_venison",
-	&"roast_boar", &"roast_fish"]
-const LEGEND_GOODS := [&"white_stag_pelt", &"iron_tusk", &"elder_pelt", &"king_catfish"]
 ## Itens caros só nas lojas da cidade.
-const CITY_ONLY := [&"chainmail", &"steel_sword", &"war_bow", &"iron_shield", &"barding_iron"]
+const CITY_ONLY := [&"rod_heavy", &"reel_bc_heavy", &"line_multi65", &"waders"]
 
 @export var kind := "food"
 @export var town := ""
@@ -83,7 +80,7 @@ func buy(player: Node, id: StringName, qty := 1) -> String:
 		return "O vendedor se recusa a te vender"
 	var cost := buy_price(id, qty)
 	if inv.count_of(&"coin") < cost:
-		return "Moedas insuficientes"
+		return "Dinheiro insuficiente"
 	if inv.room_for(id) < qty:
 		return "Não cabe na mochila"
 	inv.consume(&"coin", cost)
@@ -91,14 +88,8 @@ func buy(player: Node, id: StringName, qty := 1) -> String:
 	return ""
 
 
-## Quanto ESTA loja paga: a casa de caça paga bem mais pelos despojos de caça e pesca.
+## Quanto ESTA loja paga por um item da mochila (peixe se vende na peixaria, direto do cooler).
 func sell_value(id: StringName, durability := 100.0) -> int:
-	if kind == "hunter":
-		var d := Items.get_item(id)
-		if d and id in LEGEND_GOODS:
-			return d.price
-		if d and id in HUNT_GOODS:
-			return maxi(1, floori(d.price * 0.85))
 	return sell_price(id, durability)
 
 
@@ -154,46 +145,100 @@ func is_open() -> bool:
 
 
 func get_alt_prompt() -> String:
-	return "Roubar" if kind != "tavern" and not stock().is_empty() and _steal_cd <= 0.0 else ""
+	return "Vender peixes" if kind == "fish" else ""
 
 
-var _steal_cd := 0.0
-
-
-func _process(delta: float) -> void:
-	if _steal_cd > 0.0:
-		_steal_cd -= delta
-
-
-## Furto: pega uma mercadoria da banca. Se alguém vê (o vendedor de frente, quem passa), é crime:
-## gritos, guarda, recompensa. De noite e agachado ninguém reconhece. O roubado é confiscado se
-## o jogador for preso ou pagar a multa.
+## Peixaria: compra os peixes do cooler que estiver perto (no chão, nas mãos ou na caçamba da
+## caminhonete estacionada a até 15 m). Preço = espécie × peso × frescor (estragado ou abaixo da
+## medida não compra). Na costa o peixe do mar vale mais; na cidade tudo vale um pouco mais.
 func interact_alt(actor: Node) -> void:
-	if _steal_cd > 0.0:
+	if kind != "fish":
 		return
-	_steal_cd = 4.0
-	var items := stock().filter(func(e: Array) -> bool: return e[0] != &"coin")
-	if items.is_empty():
+	if not is_open():
+		Events.notify.emit("A peixaria está fechada (abre às 6h)")
 		return
-	var pick: Array = items.pick_random()
-	var id: StringName = pick[0]
-	var qty: int = pick[1]
-	var anim = actor.call("animator") if actor.has_method("animator") else null
-	if anim:
-		(anim as SurvivorAnimator).play_use(&"pickup", Items.get_item(id), 0.35)
+	var c := nearest_cooler(15.0)
+	if c == null:
+		Events.notify.emit("Traga o cooler (ou a caminhonete com ele na caçamba) para perto da peixaria")
+		return
+	var offer := appraise(c)
+	if offer.lines.is_empty():
+		Events.notify.emit("O cooler está vazio")
+		return
+	var opts: Array = []
+	var txt := ""
+	for l in offer.lines:
+		txt += "%s\n" % l
+	opts.append({"text": "Vender (R$ %d)" % int(offer.total), "cb": func() -> void: sell_cooler(actor, c), "disabled": int(offer.total) <= 0})
+	opts.append({"text": "Agora não", "cb": func() -> void: ChoicePanel.close()})
+	ChoicePanel.show_choices("Peixaria de %s\n%s" % [town, txt.strip_edges()], opts, true)
+
+
+func nearest_cooler(radius: float) -> Cooler:
+	var best: Cooler = null
+	var bd := radius
+	for n in get_tree().get_nodes_in_group("coolers"):
+		var c := n as Cooler
+		var d := c.global_position.distance_to(global_position)
+		if d < bd:
+			bd = d
+			best = c
+	return best
+
+
+## Multiplicador da praça: na costa, peixe de mar/foz vale +25%; na cidade, tudo +10%.
+func price_mult(id: StringName) -> float:
+	var d := FishSpecies.get_data(id)
+	var w: Dictionary = d.get("water", {})
+	var m := 1.1 if is_city else 1.0
+	if town == "Porto Sal" and (w.has("sea") or w.has("estuary")):
+		m *= 1.25
+	if town == "Serra Fria" and id == &"truta":
+		m *= 1.2
+	return m
+
+
+## {lines: [texto], total, take: [índices vendáveis]}
+func appraise(c: Cooler) -> Dictionary:
+	var lines: Array = []
+	var total := 0
+	var take: Array = []
+	for i in c.fish.size():
+		var f: Dictionary = c.fish[i]
+		var id := StringName(f.id)
+		var nm := FishSpecies.display_name(id)
+		var fr := float(f.get("fresh", 1.0))
+		var ml := FishSpecies.min_length(id)
+		if ml > 0.0 and float(f.get("cm", 0.0)) < ml:
+			lines.append("%s %.1f kg — abaixo da medida (%d cm): não compro" % [nm, float(f.kg), int(ml)])
+			continue
+		if fr < 0.25:
+			lines.append("%s %.1f kg — estragado: não compro" % [nm, float(f.kg)])
+			continue
+		var v := roundi(FishSpecies.value(id, float(f.kg), fr) * price_mult(id))
+		lines.append("%s %.1f kg (%s) — R$ %d" % [nm, float(f.kg), Cooler.fresh_label(fr), v])
+		total += v
+		take.append(i)
+	return {"lines": lines, "total": total, "take": take}
+
+
+func sell_cooler(actor: Node, c: Cooler) -> int:
+	ChoicePanel.close()
+	var offer := appraise(c)
+	var take: Array = offer.take
+	take.reverse()
+	for i in take:
+		var f := c.take_fish(int(i))
+		CatchLog.kept(f)
 	var inv: Inventory = actor.get("inventory")
-	if inv == null or inv.room_for(id) < qty:
-		Events.notify.emit("Não cabe na mochila")
-		return
-	get_tree().create_timer(0.55, false).timeout.connect(func() -> void:
-		if not is_instance_valid(self):
-			return
-		inv.add_item(id, qty, 100.0)
-		Reputation.stolen[id] = int(Reputation.stolen.get(id, 0)) + qty
-		var d := Items.get_item(id)
-		var r := Reputation.commit_crime("furto", (actor as Node3D).global_position, null)
-		if r == "":
-			Events.notify.emit("Pegou sem ninguém ver: %s" % (d.display_name if d else String(id))))
+	if inv and int(offer.total) > 0:
+		inv.add_item(&"coin", int(offer.total))
+		CatchLog.sold(int(offer.total))
+		Reputation.add_honor(town, minf(float(offer.total) / 60.0, 4.0), 0.0)
+		Sfx.play_3d(&"coin", global_position + Vector3.UP, 0.0)
+		Events.notify.emit("Vendeu %d peixe(s) por R$ %d" % [take.size(), int(offer.total)])
+	Quests.on_fish_sold(town, take.size(), int(offer.total))
+	return int(offer.total)
 
 
 ## O vendedor desta banca (testemunha principal do furto).
@@ -205,10 +250,7 @@ func _keeper() -> Node:
 
 
 func interact(_actor: Node) -> void:
-	if not Reputation.will_trade(town):
-		Events.notify.emit("\"Não vendo nada para gente como você. Saia da minha banca.\"")
-		return
 	if not is_open():
-		Events.notify.emit("A banca está fechada (abre às 6h). A taverna fica aberta.")
+		Events.notify.emit("A loja está fechada (abre às 6h). O boteco fica aberto.")
 		return
 	Events.shop_requested.emit(self)

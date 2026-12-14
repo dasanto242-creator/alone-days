@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="1_qmpsy"]
+
+[resource]
+script = ExtResource("1_qmpsy")
+id = &"lure_top"
+display_name = "Isca de superfície (zara)"
+description = "Trabalha na tona d'água, zigue-zague: tucunaré, traíra, dourado e robalo atacam com explosão."
+category = 7
+weight = 0.03
+price = 65
+gear = &"lure_top"
+world_size = Vector3(0.12, 0.06, 0.12)
+world_color = Color(0.95, 0.85, 0.2, 1)

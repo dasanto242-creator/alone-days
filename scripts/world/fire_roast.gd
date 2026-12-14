@@ -1,6 +1,6 @@
 class_name FireRoast
 extends Node3D
-## Assar carne num espeto de mão, em qualquer fogueira acesa (a do acampamento, a que você
+## Assar peixe num espeto de mão, em qualquer fogueira acesa (a do acampamento, a que você
 ## acende com lenha, a dos acampamentos do mundo). Tudo com animação:
 ##   1. chega na beira do fogo e se agacha;
 ##   2. pega um graveto, pega a carne crua e espeta (a carne vai da mão para o espeto);
@@ -11,11 +11,8 @@ extends Node3D
 ##   5. com a carne pronta no espeto: comer ali mesmo ou guardar na bolsa.
 ## Mexer o direcional ou levar um golpe tira a carne do fogo como estiver.
 
-const RAW_TO_ROAST := {&"venison": &"roast_venison", &"boar_meat": &"roast_boar", &"trout": &"roast_fish",
-	&"salmon": &"roast_fish", &"carp": &"roast_fish", &"perch": &"roast_fish", &"pike": &"roast_fish",
-	&"seabass": &"roast_fish", &"mackerel": &"roast_fish"}
-const COOK_TIME := {&"venison": 12.0, &"boar_meat": 15.0, &"trout": 9.0, &"perch": 8.0, &"mackerel": 9.0,
-	&"carp": 10.0, &"seabass": 10.0, &"salmon": 12.0, &"pike": 12.0}
+const RAW_TO_ROAST := {&"fish_fillet": &"roast_fish"}
+const COOK_TIME := {&"fish_fillet": 9.0}
 const RAW := Color(0.62, 0.15, 0.13)
 const PINK := Color(0.66, 0.32, 0.24)
 const DONE := Color(0.5, 0.26, 0.1)
@@ -24,9 +21,9 @@ const BURNT := Color(0.07, 0.05, 0.04)
 ## passada, >1.4 queimada (aos 1.7 queima de vez e sai sozinha)
 const LABELS := [[0.45, "crua"], [0.8, "mal passada"], [1.15, "no ponto"], [1.4, "bem passada"], [99.0, "queimando"]]
 
-const GUIDE := """1. Consiga carne crua: abata um cervo ou javali e escolha "Esfolar" no corpo (ajoelhado, o personagem abre o couro, arranca, corta a carne e recolhe tudo).
+const GUIDE := """1. Tenha filé de peixe: no cooler, escolha um peixe e "Limpar" (vira filé).
 2. Acenda uma fogueira: 3 lenhas (mochila > Lenha > "Fazer fogueira"), ou use a do acampamento.
-3. Chegue perto do fogo e toque em "Assar carne". O personagem espeta a carne num graveto e segura sobre as chamas.
+3. Chegue perto do fogo e toque em "Assar peixe". O personagem espeta a carne num graveto e segura sobre as chamas.
 4. Olhe a cor da carne e a mensagem: crua, mal passada, NO PONTO, bem passada, queimando.
 5. Toque em "Tirar do fogo" quando estiver no ponto (dourada). Se esquecer, ela queima.
 6. Depois escolha "Comer agora" ou "Guardar na bolsa".
@@ -305,7 +302,7 @@ func take_off() -> void:
 		Events.notify.emit("Ainda estava crua: a carne voltou para a bolsa")
 		_end()
 		return
-	var result: StringName = RAW_TO_ROAST.get(meat_id, &"roast_venison")
+	var result: StringName = RAW_TO_ROAST.get(meat_id, &"roast_fish")
 	var msg := "No ponto!"
 	if k >= 1.4:
 		result = &"burnt_meat"

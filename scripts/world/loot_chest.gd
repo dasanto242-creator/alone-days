@@ -7,12 +7,12 @@ extends StaticBody3D
 
 const TABLES := [
 	[["can_beans", 1, 3, 10], ["cereal_bar", 1, 3, 10], ["soda_can", 1, 3, 8], ["bandage", 1, 2, 8],
-		["water_bottle", 1, 1, 6], ["arrow", 4, 10, 6], ["coin", 2, 9, 9], ["firewood", 1, 3, 4], ["cheese", 1, 1, 4]],
-	[["coin", 8, 30, 12], ["arrow", 8, 16, 8], ["bandage", 1, 3, 6], ["meat_pie", 1, 2, 5], ["sword", 1, 1, 3],
-		["axe", 1, 1, 3], ["shield", 1, 1, 3], ["bow", 1, 1, 3], ["leather_armor", 1, 1, 3], ["backpack", 1, 1, 2],
+		["water_bottle", 1, 1, 6], ["coin", 2, 9, 9], ["firewood", 1, 3, 4], ["cheese", 1, 1, 4]],
+	[["coin", 8, 30, 12], ["bandage", 1, 3, 6], ["meat_pie", 1, 2, 5], 
+		["axe", 1, 1, 3], ["backpack", 1, 1, 2],
 		["jacket", 1, 1, 3]],
-	[["coin", 30, 90, 12], ["steel_sword", 1, 1, 4], ["chainmail", 1, 1, 3], ["war_bow", 1, 1, 4],
-		["iron_shield", 1, 1, 4], ["leather_armor", 1, 1, 4], ["arrow", 15, 30, 6], ["meat_pie", 1, 3, 5]],
+	[["coin", 30, 90, 12], 
+		["meat_pie", 1, 3, 5]],
 ]
 
 @export var tier := 0
@@ -76,8 +76,8 @@ func interact(actor: Node) -> void:
 			inv.consume(StringName(key_item), 1)
 			key_item = ""
 			Events.notify.emit("A chave gira com um estalo.")
-		elif inv.count_of(&"lockpick") > 0:
-			inv.consume(&"lockpick", 1)
+		elif false:
+			pass
 			if randf() < 0.45:
 				Events.notify.emit("A gazua quebrou na fechadura.")
 				return

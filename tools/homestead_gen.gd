@@ -36,8 +36,8 @@ const SPOTS := {
 	"paddock": Vector3(-12.5, 0.0, -6.0),
 	"grave": Vector3(7.5, 0.0, -10.0),
 	"oak": Vector3(10.0, 0.0, -12.5),
-	"tome_house": Vector3(23.0, 0.0, 12.0),
-	"stable": Vector3(21.0, 0.0, -3.0),
+	"garage": Vector3(-12.5, 0.0, -5.0),
+	"bench": Vector3(5.6, 0.0, 2.4),
 	"start": Vector3(1.5, 0.0, 7.5),
 	"ridge": Vector3(-6.0, 0.0, 30.0),
 }
@@ -101,19 +101,17 @@ func build_homestead(parent: Node3D, i: int) -> Node3D:
 	root.set_meta("map_kind", "home")
 	parent.add_child(root)
 	xf = root.transform
+	# v1.0 (pesca): o rancho do pescador — a casa inteira (a antiga "Past"), garagem com telheiro
+	# para a caminhonete, bancada de equipamento. "Present" continua existindo (o baú de testes).
 	var past := Node3D.new()
-	past.name = "Past"
-	past.visible = false
+	past.name = "House"
 	root.add_child(past)
 	var present := Node3D.new()
 	present.name = "Present"
 	root.add_child(present)
 	_house_past(past)
-	_house_present(present)
-	_hatch(root)
 	_yard_past(past)
-	_yard_present(present)
-	_tome(root)
+	_garage(root)
 	# carvalho velho (das duas épocas) ao lado do túmulo
 	var oak := MeshInstance3D.new()
 	oak.mesh = wp.wg._mesh_from("res://assets/models/nature/oak_a.glb", [wp.wg.materials["bark"], wp.wg.materials["leaves"]])
@@ -135,8 +133,7 @@ func build_homestead(parent: Node3D, i: int) -> Node3D:
 	ob.add_child(ocs)
 	# marcas no mapa
 	wp._map_rect(xf, T(HOUSE.x, 0, HOUSE.z), HW + 1.0, HD + 1.0, Color(0.25, 0.22, 0.2))
-	wp._map_rect(xf, T(SPOTS["tome_house"].x, 0, SPOTS["tome_house"].z), 6.0, 5.0, Color(0.62, 0.5, 0.3))
-	wp._map_rect(xf, T(SPOTS["stable"].x, 0, SPOTS["stable"].z), 8.0, 5.0, Color(0.6, 0.48, 0.3))
+	wp._map_rect(xf, T(SPOTS["garage"].x, 0, SPOTS["garage"].z), 4.0, 6.5, Color(0.5, 0.45, 0.4))
 	# lugares nomeados (Marker3D) para a abertura e para o jogo
 	var marks := Node3D.new()
 	marks.name = "Spots"
@@ -146,10 +143,6 @@ func build_homestead(parent: Node3D, i: int) -> Node3D:
 		m.name = k
 		m.position = SPOTS[k]
 		marks.add_child(m)
-	var hm := Marker3D.new()
-	hm.name = "hatch"
-	hm.position = HOUSE + HATCH + Vector3(0, FY, 0)
-	marks.add_child(hm)
 	return root
 
 
@@ -260,19 +253,13 @@ func _house_past(parent: Node3D) -> void:
 	cyl(ib, "clay", 0.12, 0.09, 0.08, T(tp.x + 0.25, tp.y + 0.84, tp.z + 0.1), 10)
 	cyl(ib, "food_stew", 0.1, 0.1, 0.01, T(tp.x + 0.25, tp.y + 0.88, tp.z + 0.1), 10)
 	wp._candle(parent, tp + Vector3(0.0, 0.8, -0.25), true)
-	# cama do pai (fundo, esquerda) e esteira do menino ao lado do alçapão
+	# cama (fundo, esquerda)
 	wp._bed_visual(ib, T(hc.x - hx + 0.65, y0, hc.z - 0.6, PI * 0.5), 1)
-	box(ib, "straw", Vector3(0.7, 0.12, 1.5), T(hc.x - 0.1, y0 + 0.06, hc.z - 1.6))
-	box(ib, "blanket_blue", Vector3(0.66, 0.05, 1.0), T(hc.x - 0.1, y0 + 0.14, hc.z - 1.4))
-	# arco do pai na parede do fundo, aljava pendurada
-	for k in 8:
-		var a := (k / 7.0 - 0.5) * 1.1
-		box(ib, "wood_dark", Vector3(0.045, 0.2, 0.04), T(hc.x - 0.4 + sin(a) * 0.68, y0 + 1.75 + cos(a) * 0.1 - 0.05,
-			hc.z - hz + 0.16).rotated_local(Vector3.FORWARD, a))
-	box(ib, "linen", Vector3(0.012, 1.3, 0.012), T(hc.x - 0.4, y0 + 1.72, hc.z - hz + 0.2))
-	box(ib, "wood_dark", Vector3(0.16, 0.6, 0.12), T(hc.x + 0.45, y0 + 1.55, hc.z - hz + 0.2, 0.2))
-	for k in 4:
-		box(ib, "cream", Vector3(0.02, 0.14, 0.02), T(hc.x + 0.41 + k * 0.03, y0 + 1.9, hc.z - hz + 0.2))
+	# varas de pesca antigas na parede do fundo (decoração) e um puçá pendurado
+	for k in 3:
+		box(ib, "wood_dark", Vector3(0.025, 0.025, 2.4), T(hc.x - 0.4, y0 + 1.45 + k * 0.22, hc.z - hz + 0.16).rotated_local(Vector3.UP, PI * 0.5))
+	cyl(ib, "metal", 0.28, 0.28, 0.02, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(hc.x + 1.4, y0 + 1.6, hc.z - hz + 0.18)), 14)
+	box(ib, "linen", Vector3(0.5, 0.45, 0.02), T(hc.x + 1.4, y0 + 1.35, hc.z - hz + 0.2))
 	# prateleira, potes, ervas penduradas, tapete, vassoura, baú de roupa
 	box(ib, "wood_dark", Vector3(0.3, 0.05, 1.5), T(hc.x + hx - 0.3, y0 + 1.5, hc.z + 0.9))
 	for k in 4:
@@ -300,6 +287,7 @@ func _house_past(parent: Node3D) -> void:
 	var door := Node3D.new()
 	door.name = "Door"
 	door.position = Vector3(hc.x - dw * 0.5, y0, hc.z + hz)
+	door.rotation.y = deg_to_rad(100.0)   # porta aberta (casa do jogador)
 	parent.add_child(door)
 	var db := WP.Batch.new()
 	box(db, "wood_dark", Vector3(dw - 0.04, 2.1, 0.07), T(dw * 0.5, 1.05, 0))
@@ -309,142 +297,6 @@ func _house_past(parent: Node3D) -> void:
 	wp.flush(db, door, "Mesh", 200.0)
 
 
-func _house_present(parent: Node3D) -> void:
-	var b := WP.Batch.new()
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 1717
-	var hx := HW * 0.5
-	var hz := HD * 0.5
-	var hc := HOUSE
-	_floor(b, "char")
-	var y0 := FY
-	# paredes queimadas e partidas: pedaços de altura variada, preto de carvão
-	for side in 4:
-		var along_x := side % 2 == 0
-		var length := HW if along_x else HD
-		var off := hz if along_x else hx
-		var sgn := -1.0 if side < 2 else 1.0
-		var x := -length * 0.5
-		while x < length * 0.5 - 0.05:
-			var seg := minf(rng.randf_range(0.7, 1.8), length * 0.5 - x)
-			var door_gap := side == 2 and absf(x + seg * 0.5) < 0.7
-			if not door_gap and rng.randf() > 0.15:
-				var h := rng.randf_range(0.35, 2.2)
-				var p := Vector3(x + seg * 0.5, y0 + h * 0.5, sgn * off) if along_x else Vector3(sgn * off, y0 + h * 0.5, x + seg * 0.5)
-				var size := Vector3(seg, h, 0.22) if along_x else Vector3(0.22, h, seg)
-				box(b, "char" if rng.randf() < 0.65 else "plaster", size, T(hc.x + p.x, p.y, hc.z + p.z), true)
-			x += seg
-	# esteios que ficaram em pé (dois cantos)
-	box(b, "char", Vector3(0.24, 2.6, 0.24), T(hc.x - hx, y0 + 1.3, hc.z - hz), true)
-	box(b, "char", Vector3(0.24, 1.9, 0.24), T(hc.x + hx, y0 + 0.95, hc.z + hz), true)
-	# vigas do telhado caídas (inclinadas, uma ponta no chão)
-	for k in 5:
-		var p := Vector3(rng.randf_range(-hx + 0.8, hx - 0.8), 0.0, rng.randf_range(-hz + 0.6, hz - 0.6))
-		if p.distance_to(HATCH) < 1.0:
-			p.x += 1.6
-		var tilt := rng.randf_range(0.15, 0.55)
-		var beam := Transform3D(Basis(Vector3.UP, rng.randf() * TAU) * Basis(Vector3.RIGHT, tilt),
-			hc + p + Vector3(0, y0 + 0.4 + tilt * 0.9, 0))
-		box(b, "char", Vector3(0.18, 0.2, rng.randf_range(2.2, 3.6)), beam)
-	# lareira de pedra ainda em pé, chaminé partida
-	box(b, "stone", Vector3(1.6, 1.3, 0.6), T(hc.x + 2.3, y0 + 0.65, hc.z - hz + 0.45), true)
-	box(b, "stone", Vector3(0.9, 2.2, 0.8), T(hc.x + 2.3, y0 + 1.3 + 1.1, hc.z - hz + 0.25), true)
-	box(b, "char", Vector3(0.9, 0.5, 0.3), T(hc.x + 2.3, y0 + 0.25, hc.z - hz + 0.7))
-	# mesa tombada, cama queimada, cacos
-	box(b, "char", Vector3(1.4, 0.07, 0.85), Transform3D(Basis(Vector3.FORWARD, 1.2), hc + Vector3(0.9, y0 + 0.45, 0.9)))
-	box(b, "char", Vector3(2.05, 0.25, 1.05), T(hc.x - hx + 0.65, y0 + 0.12, hc.z - 0.6, PI * 0.5 + 0.1))
-	for k in 14:
-		var p := Vector3(rng.randf_range(-hx, hx), 0.0, rng.randf_range(-hz, hz)) * 0.85
-		if p.distance_to(HATCH) < 0.8:
-			continue
-		box(b, "ash" if k % 3 else "char", Vector3(rng.randf_range(0.3, 0.9), rng.randf_range(0.05, 0.18), rng.randf_range(0.3, 0.8)),
-			T(hc.x + p.x, y0 + 0.04, hc.z + p.z, rng.randf() * TAU))
-	# mato que cresceu nas frestas e encostado nas paredes
-	for k in 18:
-		var a := rng.randf() * TAU
-		var p := hc + Vector3(cos(a) * (hx + rng.randf_range(-0.3, 0.6)), 0, sin(a) * (hz + rng.randf_range(-0.3, 0.6)))
-		box(b, "vines" if k % 2 else "moss", Vector3(rng.randf_range(0.3, 0.7), rng.randf_range(0.25, 0.9), 0.12),
-			T(p.x, rng.randf_range(0.1, 0.4), p.z, rng.randf() * TAU))
-	wp.flush(b, parent, "Ruin", 500.0)
-	# entulho em cima do alçapão (a abertura tira; no jogo, sem ele)
-	var deb := Node3D.new()
-	deb.name = "HatchDebris"
-	deb.position = hc + HATCH + Vector3(0, y0, 0)
-	parent.add_child(deb)
-	var db := WP.Batch.new()
-	box(db, "char", Vector3(1.3, 0.1, 0.22), T(0.05, 0.06, 0.1, 0.4))
-	box(db, "char", Vector3(1.1, 0.09, 0.2), T(-0.1, 0.14, -0.2, -0.6))
-	box(db, "ash", Vector3(0.9, 0.05, 0.8), T(0, 0.025, 0))
-	wp.flush(db, deb, "Mesh", 120.0)
-
-
-## Alçapão: tampa articulada (gira em X) e, no vão, o baú do pai (tampa articulada também).
-func _hatch(parent: Node3D) -> void:
-	var at := HOUSE + HATCH + Vector3(0, FY, 0)
-	var s := HATCH_SIZE
-	var h := Node3D.new()
-	h.name = "Hatch"
-	h.position = at
-	parent.add_child(h)
-	var lid := Node3D.new()
-	lid.name = "Lid"
-	lid.position = Vector3(0, 0, -s * 0.5)    # dobradiça no lado de trás
-	h.add_child(lid)
-	var lb := WP.Batch.new()
-	for k in 5:
-		box(lb, "planks", Vector3(s / 5.0 - 0.035, 0.05, s - 0.02), T(-s * 0.5 + (k + 0.5) * s / 5.0, -0.03, s * 0.5))
-	for z: float in [0.18, s - 0.18]:
-		box(lb, "wood_dark", Vector3(s - 0.05, 0.04, 0.09), T(0, -0.065, z))
-	cyl(lb, "metal", 0.05, 0.05, 0.02, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, -0.01, s - 0.12)), 10)
-	wp.flush(lb, lid, "Mesh", 80.0)
-	# paredes do buraco e o fundo (escuro)
-	var pb := WP.Batch.new()
-	for sz: float in [-1.0, 1.0]:
-		box(pb, "wood_dark", Vector3(s, FY - 0.08, 0.05), T(0, -(FY - 0.08) * 0.5 - 0.08, sz * s * 0.5))
-	box(pb, "soil", Vector3(s + 0.4, 0.04, s + 0.4), T(0, -FY + 0.03, 0))
-	wp.flush(pb, h, "Pit", 60.0)
-	# baú do pai, no fundo
-	var chest := Node3D.new()
-	chest.name = "FatherChest"
-	chest.position = Vector3(0, -FY + 0.05, 0.02)
-	h.add_child(chest)
-	var cb := WP.Batch.new()
-	box(cb, "wood_dark", Vector3(0.72, 0.32, 0.44), T(0, 0.16, 0))
-	box(cb, "metal", Vector3(0.74, 0.04, 0.46), T(0, 0.05, 0))
-	box(cb, "metal", Vector3(0.74, 0.04, 0.46), T(0, 0.27, 0))
-	box(cb, "linen", Vector3(0.62, 0.02, 0.36), T(0, 0.33, 0))
-	wp.flush(cb, chest, "Box", 60.0)
-	var clid := Node3D.new()
-	clid.name = "Lid"
-	clid.position = Vector3(0, 0.32, -0.22)
-	chest.add_child(clid)
-	var clb := WP.Batch.new()
-	box(clb, "wood_dark", Vector3(0.72, 0.1, 0.44), T(0, 0.05, 0.22))
-	box(clb, "metal", Vector3(0.1, 0.08, 0.04), T(0, 0.02, 0.45))
-	wp.flush(clb, clid, "Mesh", 60.0)
-	# luzinha fraca dentro do baú (só acesa na cena do baú)
-	var gl := OmniLight3D.new()
-	gl.name = "Glow"
-	gl.light_color = Color(1.0, 0.82, 0.55)
-	gl.light_energy = 0.0
-	gl.omni_range = 1.4
-	gl.position = Vector3(0, 0.5, 0)
-	chest.add_child(gl)
-	# interação no jogo: alçapão/baú (pega o que o pai deixou se ainda não pegou)
-	var it := StaticBody3D.new()
-	it.name = "Interact"
-	it.collision_layer = 4
-	it.collision_mask = 0
-	it.set_script(load("res://scripts/story/father_cache.gd"))
-	h.add_child(it)
-	var ics := CollisionShape3D.new()
-	var ibs := BoxShape3D.new()
-	ibs.size = Vector3(s, 0.5, s)
-	ics.shape = ibs
-	ics.position.y = 0.05
-	it.add_child(ics)
-
-
 func _yard_past(parent: Node3D) -> void:
 	var b := WP.Batch.new()
 	# lenha e cepo de rachar
@@ -452,32 +304,6 @@ func _yard_past(parent: Node3D) -> void:
 	wp.woodpile(b, wpx)
 	cyl(b, "wood", 0.32, 0.36, 0.55, wpx * T(1.6, 0.27, 1.2), 10)
 	box(b, "wood", Vector3(0.45, 0.14, 0.14), wpx * T(1.9, 0.07, 1.9, 0.6))
-	# alvo de treino: fardo de palha + disco com anéis
-	var tg := T(SPOTS["target"].x, 0, SPOTS["target"].z, -2.4)
-	box(b, "straw", Vector3(1.3, 0.9, 0.7), tg * T(0, 0.45, 0))
-	cyl(b, "cream", 0.5, 0.5, 0.05, tg * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 1.3, 0.05)), 18)
-	cyl(b, "target_red", 0.33, 0.33, 0.055, tg * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 1.3, 0.06)), 16)
-	cyl(b, "cream", 0.18, 0.18, 0.06, tg * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 1.3, 0.07)), 14)
-	cyl(b, "target_red", 0.07, 0.07, 0.065, tg * Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 1.3, 0.08)), 10)
-	box(b, "wood_dark", Vector3(0.08, 1.8, 0.08), tg * T(-0.45, 0.9, -0.1))
-	box(b, "wood_dark", Vector3(0.08, 1.8, 0.08), tg * T(0.45, 0.9, -0.1))
-	# curral da potra e o telheiro
-	var pc: Vector3 = SPOTS["paddock"]
-	var cs := [pc + Vector3(-3.5, 0, -3), pc + Vector3(3.5, 0, -3), pc + Vector3(3.5, 0, 3), pc + Vector3(-3.5, 0, 3)]
-	for k in 4:
-		if k == 2:
-			wp.fence(b, cs[2], cs[2].lerp(cs[3], 0.35))
-			wp.fence(b, cs[2].lerp(cs[3], 0.6), cs[3])
-		else:
-			wp.fence(b, cs[k], cs[(k + 1) % 4])
-	for sx: float in [-1.0, 1.0]:
-		box(b, "wood_dark", Vector3(0.16, 2.2, 0.16), T(pc.x + sx * 2.0, 1.1, pc.z - 2.4))
-		box(b, "wood_dark", Vector3(0.16, 1.6, 0.16), T(pc.x + sx * 2.0, 0.8, pc.z - 0.6))
-	box(b, "thatch", Vector3(4.6, 0.12, 2.4), Transform3D(Basis(Vector3.RIGHT, -0.26), Vector3(pc.x, 1.95, pc.z - 1.5)))
-	box(b, "planks", Vector3(4.2, 1.6, 0.1), T(pc.x, 0.8, pc.z - 2.55))
-	wp.haystack(b, T(pc.x + 2.4, 0, pc.z + 1.8))
-	box(b, "wood", Vector3(1.2, 0.35, 0.45), T(pc.x - 1.8, 0.2, pc.z - 2.1))
-	box(b, "water", Vector3(1.1, 0.02, 0.38), T(pc.x - 1.8, 0.37, pc.z - 2.1))
 	# varal com roupa
 	var lw := Vector3(-3.5, 0, 8.0)
 	for sx: float in [-2.0, 2.0]:
@@ -485,151 +311,30 @@ func _yard_past(parent: Node3D) -> void:
 	box(b, "linen", Vector3(4.0, 0.015, 0.015), T(lw.x, 1.8, lw.z))
 	for k in 3:
 		box(b, ["laundry_a", "linen", "blanket_red"][k], Vector3(0.6, 0.7, 0.02), T(lw.x - 1.2 + k * 1.1, 1.42, lw.z))
-	wp.flush(b, parent, "PastYard", 400.0)
-
-
-func _yard_present(parent: Node3D) -> void:
-	var b := WP.Batch.new()
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 77
-	# lenha podre espalhada, cepo rachado
-	var wpx := T(SPOTS["woodpile"].x, 0, SPOTS["woodpile"].z, 0.3)
-	for k in 6:
-		cyl(b, "char" if k % 2 else "wood_dark", 0.15, 0.15, 1.3, wpx * Transform3D(Basis(Vector3.BACK, PI * 0.5).rotated(Vector3.UP,
-			rng.randf() * TAU), Vector3(rng.randf_range(-1.5, 0.5), 0.15, rng.randf_range(-1, 1))), 7)
-	cyl(b, "wood_dark", 0.32, 0.36, 0.5, wpx * T(1.6, 0.25, 1.2), 10)
-	# alvo caído
-	var tg := T(SPOTS["target"].x, 0, SPOTS["target"].z, -2.4)
-	box(b, "moss", Vector3(1.2, 0.5, 0.7), tg * T(0, 0.25, 0))
-	box(b, "wood_dark", Vector3(0.08, 1.8, 0.08), tg * Transform3D(Basis(Vector3.FORWARD, 1.4), Vector3(0.4, 0.1, -0.4)))
-	# curral quebrado
-	var pc: Vector3 = SPOTS["paddock"]
-	wp.fence(b, pc + Vector3(-3.5, 0, -3), pc + Vector3(0.5, 0, -3))
-	wp.fence(b, pc + Vector3(3.5, 0, 1), pc + Vector3(3.5, 0, 3))
-	for k in 4:
-		box(b, "wood_dark", Vector3(0.1, 0.12, rng.randf_range(1.2, 2.2)), T(pc.x + rng.randf_range(-3, 3), 0.06, pc.z + rng.randf_range(-3, 3),
-			rng.randf() * TAU))
-	box(b, "char", Vector3(0.16, 1.4, 0.16), T(pc.x - 2.0, 0.7, pc.z - 2.4))
-	# túmulo do pai: monte de terra, pedras em volta, cruz de madeira amarrada
-	var g: Vector3 = SPOTS["grave"]
-	var gx := T(g.x, 0, g.z, 0.25)
-	box(b, "soil", Vector3(0.95, 0.28, 2.0), gx * T(0, 0.1, 0))
-	box(b, "moss", Vector3(0.8, 0.06, 1.7), gx * T(0, 0.26, 0))
-	for k in 12:
-		var a := k * TAU / 12.0
-		box(b, "stone", Vector3(0.28, 0.2, 0.22), gx * T(cos(a) * 0.62, 0.1, sin(a) * 1.15, a))
-	box(b, "wood_dark", Vector3(0.1, 1.3, 0.08), gx * T(0, 0.65, -1.15))
-	box(b, "wood_dark", Vector3(0.62, 0.09, 0.07), gx * T(0, 1.0, -1.15))
-	box(b, "linen", Vector3(0.12, 0.12, 0.1), gx * T(0, 1.0, -1.15))
-	wp.flush(b, parent, "PresentYard", 400.0)
-	var gm := Marker3D.new()
-	gm.name = "GraveFront"
-	gm.position = g + Basis(Vector3.UP, 0.25) * Vector3(0, 0, 1.6)
-	parent.add_child(gm)
-
-
-## Casa e cocheira de Tomé (o vizinho).
-func _tome(parent: Node3D) -> void:
-	var b := WP.Batch.new()
-	var tx := T(SPOTS["tome_house"].x, 0, SPOTS["tome_house"].z, -PI * 0.5)
-	wp.house(b, xf, tx, 5.4, 4.4, 1, "thatch", true, "timber")
-	if not wp._chimneys.is_empty():
-		wp._smoke(parent, PackedVector3Array([wp._chimneys[wp._chimneys.size() - 1]]))
-	wp.woodpile(b, tx * T(-3.6, 0, 1.0, PI * 0.5))
-	# cocheira aberta na frente
-	var sx := T(SPOTS["stable"].x, 0, SPOTS["stable"].z, -PI * 0.5)
-	var w := 7.0
-	var d := 4.4
-	for x: float in [-1.0, 0.0, 1.0]:
-		for z: float in [-1.0, 1.0]:
-			box(b, "wood_dark", Vector3(0.22, 2.8, 0.22), sx * T(x * w * 0.5, 1.4, z * d * 0.5))
-	box(b, "planks", Vector3(w + 0.3, 2.5, 0.15), sx * T(0, 1.25, -d * 0.5), true)
-	for z: float in [-1.0, 1.0]:
-		box(b, "planks", Vector3(0.12, 2.0, d), sx * T(z * w * 0.5, 1.0, 0), true)
-	box(b, "planks", Vector3(0.1, 1.3, d - 0.8), sx * T(0, 0.65, -0.3))
-	wp._roof(b, Vector3(d + 1.2, 1.3, w + 1.0), sx * T(0, 3.45, 0, PI * 0.5), "thatch")
-	box(b, "wood", Vector3(2.4, 0.42, 0.55), sx * T(-1.6, 0.32, -d * 0.5 + 0.45), true)
-	box(b, "water", Vector3(2.2, 0.02, 0.42), sx * T(-1.6, 0.5, -d * 0.5 + 0.45))
-	for k in 4:
-		box(b, "thatch", Vector3(1.0, 0.5, 0.7), sx * T(2.4, 0.26 + (k / 2) * 0.5, -d * 0.5 + 0.5 + (k % 2) * 0.75), true)
-	box(b, "straw", Vector3(w - 0.4, 0.05, d - 0.4), sx * T(0, 0.025, 0))
-	# sela e arreio pendurados no cavalete (somem quando Tomé entrega)
-	wp.flush(b, parent, "TomePlace", 500.0)
-	var rack := Node3D.new()
-	rack.name = "SaddleRack"
-	rack.transform = sx * T(1.4, 0, 3.4, 0.3)
-	parent.add_child(rack)
-	var rb := WP.Batch.new()
-	box(rb, "wood_dark", Vector3(0.9, 0.08, 0.08), T(0, 1.0, 0))
-	for x: float in [-0.4, 0.4]:
-		box(rb, "wood_dark", Vector3(0.07, 1.0, 0.07), T(x, 0.5, 0))
-	wp.flush(rb, rack, "Rack", 120.0)
-	var saddle := Node3D.new()
-	saddle.name = "Saddle"
-	rack.add_child(saddle)
-	var sb := WP.Batch.new()
-	box(sb, "clay", Vector3(0.7, 0.16, 0.5), T(0, 1.12, 0))
-	box(sb, "rug_red", Vector3(0.8, 0.04, 0.62), T(0, 1.05, 0))
-	box(sb, "metal", Vector3(0.05, 0.25, 0.05), T(0.3, 0.9, 0.28))
-	wp.flush(sb, saddle, "Mesh", 120.0)
-	var m := Marker3D.new()
-	m.name = "StallSpot"
-	m.transform = sx * T(-1.75, 0, 0.3, PI)
-	parent.add_child(m)
-	var tm := Marker3D.new()
-	tm.name = "TomeSpot"
-	tm.transform = sx * T(-0.2, 0, d * 0.5 + 1.3, PI)
-	parent.add_child(tm)
-	stall_xf = xf * m.transform
-	tome_xf = xf * tm.transform
+	wp.flush(b, parent, "Yard", 400.0)
 
 
 # ================================================================ Ninho do Dragão
 
-func build_lair(parent: Node3D, i: int) -> Node3D:
-	var pl: Array = wp.wg.places[i]
-	var lr := Node3D.new()
-	lr.name = "NinhoDoDragao"
-	lr.position = Vector3(pl[2], wp.wg.place_h[i], pl[3])
-	lr.add_to_group("map_labels", true)
-	lr.add_to_group("dragon_lair", true)
-	lr.set_meta("label", pl[0])
-	lr.set_meta("map_kind", "ruin")
-	parent.add_child(lr)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 909
+## Garagem: telheiro aberto (4 postes, telhado de telha) onde a caminhonete fica, e a bancada do
+## pescador do lado de fora da casa (caixas, baldes, varas encostadas).
+func _garage(parent: Node3D) -> void:
 	var b := WP.Batch.new()
-	# chão queimado (manchas) e o ninho de galhos no meio
-	for k in 9:
-		var a := rng.randf() * TAU
-		var r := rng.randf_range(0.0, 11.0)
-		box(b, "char" if k % 2 else "ash", Vector3(rng.randf_range(3, 7), 0.03, rng.randf_range(3, 7)), T(cos(a) * r, 0.015, sin(a) * r, rng.randf() * TAU))
-	for k in 40:
-		var a := k * TAU / 40.0 + rng.randf() * 0.2
-		var r := rng.randf_range(5.0, 6.6)
-		cyl(b, "wood_dark" if k % 3 else "char", 0.08, 0.1, rng.randf_range(2.0, 3.4),
-			Transform3D(Basis(Vector3.UP, a + PI * 0.5) * Basis(Vector3.BACK, PI * 0.5 - rng.randf_range(0.1, 0.5)), Vector3(cos(a) * r, 0.4, sin(a) * r)), 5)
-	# ossadas (o que ele comeu): costelas grandes e crânios de boi/cavalo
-	for k in 5:
-		var a := rng.randf() * TAU
-		var r := rng.randf_range(8.0, 16.0)
-		var bx := T(cos(a) * r, 0, sin(a) * r, rng.randf() * TAU)
-		for j in 5:
-			cyl(b, "bone", 0.05, 0.07, 1.4, bx * Transform3D(Basis(Vector3.FORWARD, 0.9 - j * 0.05), Vector3(-0.6 + j * 0.3, 0.4, 0)), 6)
-		box(b, "bone", Vector3(0.3, 0.25, 0.55), bx * T(0.9, 0.12, 0.4))
-	wp.flush(b, lr, "Lair", 600.0)
-	# pedras grandes em roda
-	for k in 9:
-		var a := k * TAU / 9.0 + rng.randf() * 0.3
-		var r := rng.randf_range(20.0, 27.0)
-		var rock := (load("res://assets/models/nature/rock_%s.glb" % ("a" if k % 2 else "b")) as PackedScene).instantiate() as Node3D
-		rock.name = "Rock%d" % k
-		rock.position = Vector3(cos(a) * r, -0.4, sin(a) * r)
-		rock.rotation.y = rng.randf() * TAU
-		rock.scale = Vector3.ONE * rng.randf_range(2.2, 3.6)
-		lr.add_child(rock)
-	var spot := Marker3D.new()
-	spot.name = "DragonSpot"
-	lr.add_child(spot)
-	wp.note(lr, Vector3(10.0, 0.0, 4.0), 0.4, "lair")
-	return lr
+	var g: Vector3 = SPOTS["garage"]
+	for sx: float in [-1.0, 1.0]:
+		for sz: float in [-1.0, 1.0]:
+			box(b, "wood_dark", Vector3(0.18, 2.9, 0.18), T(g.x + sx * 1.9, 1.45, g.z + sz * 3.1), true)
+	box(b, "roof", Vector3(4.6, 0.1, 7.2), Transform3D(Basis(Vector3.FORWARD, 0.12), Vector3(g.x, 3.0, g.z)))
+	box(b, "planks", Vector3(0.08, 1.2, 6.2), T(g.x - 1.95, 2.25, g.z))
+	box(b, "dirt", Vector3(3.8, 0.04, 6.6), T(g.x, 0.02, g.z))
+	# bancada do pescador
+	var bn := T(SPOTS["bench"].x, 0, SPOTS["bench"].z, PI * 0.5)
+	box(b, "wood", Vector3(1.8, 0.08, 0.7), bn * T(0, 0.86, 0), true)
+	for sx: float in [-0.8, 0.8]:
+		for sz: float in [-0.28, 0.28]:
+			box(b, "wood_dark", Vector3(0.07, 0.86, 0.07), bn * T(sx, 0.43, sz))
+	box(b, "metal", Vector3(0.45, 0.2, 0.3), bn * T(-0.5, 1.0, 0))
+	cyl(b, "metal", 0.16, 0.13, 0.32, bn * T(1.2, 0.16, 0.3), 10)
+	for k in 3:
+		box(b, "wood_dark", Vector3(0.025, 2.2, 0.025), bn * Transform3D(Basis(Vector3.RIGHT, -0.22), Vector3(-0.2 + k * 0.18, 1.1, -0.42)))
+	wp.flush(b, parent, "Garage", 400.0)

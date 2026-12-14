@@ -6,13 +6,13 @@
 [resource]
 script = ExtResource("2_6dpph")
 id = &"camp_kit"
-display_name = "Kit de acampamento"
-description = "Barraca de lona, estacas, marreta, panela e espeto. Monte seu acampamento onde a noite pegar."
+display_name = "Kit de camping"
+description = "Barraca, colchonete, fogareiro, grelha e panela. Acampe na beira do rio e pesque de madrugada."
 icon = ExtResource("1_wee33")
 category = 5
-weight = 3.0
-price = 15
+weight = 4.5
+price = 450
 use_verb = "Montar acampamento"
 world_shape = 2
 world_size = Vector3(0.5, 0.3, 0.3)
-world_color = Color(0.5, 0.44, 0.3, 1)
+world_color = Color(0.25, 0.45, 0.3, 1)

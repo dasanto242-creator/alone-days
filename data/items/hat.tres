@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="1_yd1vt"]
+
+[resource]
+script = ExtResource("1_yd1vt")
+id = &"hat"
+display_name = "Chapéu de pescador"
+description = "Aba larga contra o sol do meio-dia: cansa menos no calor."
+category = 4
+weight = 0.15
+max_durability = 400.0
+price = 45
+equip_slot = 8
+world_size = Vector3(0.32, 0.1, 0.32)
+world_color = Color(0.7, 0.62, 0.42, 1)

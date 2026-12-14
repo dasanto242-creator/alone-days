@@ -6,7 +6,6 @@ extends Control
 const WORLD := 2304.0
 var _player: Node3D
 var _tex: Texture2D
-var _hunt: HuntingMapView
 
 
 func _ready() -> void:
@@ -14,11 +13,6 @@ func _ready() -> void:
 	visible = false
 	mouse_filter = Control.MOUSE_FILTER_STOP
 	_tex = load(Minimap.MAP_PATH)
-
-
-func _exit_tree() -> void:
-	if _hunt:
-		_hunt.free()
 
 
 func open() -> void:
@@ -53,13 +47,10 @@ func _draw() -> void:
 	draw_string(font, Vector2(r.end.x - 230, r.position.y + 28), "Toque para fechar", HORIZONTAL_ALIGNMENT_LEFT,
 		-1, 18, Color(0.9, 0.88, 0.8, 0.9))
 	_draw_labels(r, font)
-	# com o mapa de caça na bolsa: as regiões de caça, os lendários e a pesca aparecem aqui também
-	var pc := _player as PlayerController
-	if pc and pc.inventory.count_of(&"hunting_map") > 0:
-		if _hunt == null:
-			_hunt = HuntingMapView.new()
-			_hunt.paper = false
-		_hunt.draw_overlay(self, r, font, 0.85)
+	# pontos de pesca já descobertos
+	for n in get_tree().get_nodes_in_group("fishing_spots"):
+		if n.get("discovered"):
+			Minimap.fish_icon(self, _to_map((n as Node3D).global_position, r), 1.3, Color(0.45, 0.78, 1.0))
 	for m in WorldMapMarkers.collect(get_tree()):
 		WorldMapMarkers.draw_icon(self, m.kind, _to_map(m.pos, r), 1.4)
 	if _player:

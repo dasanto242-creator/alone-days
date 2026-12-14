@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="1_tylmn"]
+
+[resource]
+script = ExtResource("1_tylmn")
+id = &"rod_tele"
+display_name = "Vara telescópica 2,1 m (molinete)"
+description = "Vara de fibra que encolhe para caber na caçamba. Ação média, boa para começar."
+category = 6
+weight = 0.35
+max_durability = 600.0
+price = 90
+equip_slot = 6
+gear = &"rod_tele"
+world_rotation = Vector3(90, 0, 0)
+world_size = Vector3(0.03, 0.03, 1.6)
+world_color = Color(0.15, 0.15, 0.16, 1)

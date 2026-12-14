@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="1_85y4t"]
+
+[resource]
+script = ExtResource("1_85y4t")
+id = &"line_multi65"
+display_name = "Multifilamento 65 lb"
+description = "Linha grossa para peixe grande e lugar com pedra e galho. Aguenta uns 29 kg."
+category = 6
+weight = 0.05
+price = 140
+gear = &"line_multi65"
+world_size = Vector3(0.12, 0.06, 0.12)
+world_color = Color(0.4, 0.42, 0.45, 1)

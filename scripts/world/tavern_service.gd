@@ -25,7 +25,7 @@ const WAITER_SPEED := 1.45
 @export var waiter_yaw := 0.0
 @export var door_point := Vector3.ZERO
 @export var aisle := PackedVector3Array()
-@export var menu: Array[StringName] = [&"ale", &"mead", &"stew", &"meat_pie", &"bread", &"cheese", &"water_bottle"]
+@export var menu: Array[StringName] = [&"ale", &"soda_can", &"stew", &"meat_pie", &"bread", &"coffee", &"water_bottle"]
 
 var _seats: Array[Seat] = []
 var _tasks: Array = []               # [{kind, seat, who, items}]
@@ -138,7 +138,7 @@ func _ordered(seat: Seat, who: Node3D, id: StringName) -> void:
 
 
 func _npc_choice() -> Array:
-	var items: Array = [[&"ale", &"mead", &"ale", &"water_bottle"].pick_random()]
+	var items: Array = [[&"ale", &"soda_can", &"ale", &"water_bottle"].pick_random()]
 	if randf() < 0.45:
 		items.append([&"stew", &"bread", &"meat_pie", &"cheese"].pick_random())
 	return items

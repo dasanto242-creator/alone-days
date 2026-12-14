@@ -6,11 +6,12 @@
 [resource]
 script = ExtResource("2_4g107")
 id = &"oats"
-display_name = "Saco de aveia"
-description = "Ração de cavalo: mata a fome dele de verdade (dê em Cuidar, perto do cavalo)."
+display_name = "Aveia"
+description = "Saco de aveia."
 icon = ExtResource("1_1trjj")
 weight = 0.5
 max_stack = 10
 price = 4
-world_size = Vector3(0.22, 0.3, 0.16)
-world_color = Color(0.78, 0.68, 0.45, 1)
+world_shape = 2
+world_size = Vector3(0.15, 0.2, 0.1)
+world_color = Color(0.8, 0.72, 0.5, 1)

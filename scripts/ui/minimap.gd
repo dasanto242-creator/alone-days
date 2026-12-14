@@ -61,7 +61,7 @@ func _process(delta: float) -> void:
 		if _player == null:
 			return
 	# a cavalo/dragão vê mais longe
-	var riding := _player.get("horse") != null or _player.get("dragon") != null
+	var riding := _player.get("vehicle") != null
 	_range = move_toward(_range, RANGE_RIDING if riding else RANGE, 3.0)
 	_mat.set_shader_parameter("radius_uv", _range / WORLD)
 	_mat.set_shader_parameter("center_uv", world_to_uv(_player.global_position))
@@ -79,9 +79,6 @@ func _place_name() -> String:
 	for st in get_tree().get_nodes_in_group("settlements"):
 		if (st as Node3D).global_position.distance_to(p) < float(st.get("radius")) + 20.0:
 			return String(st.get("place_name"))
-	var z := HuntingGrounds.zone_at(p)
-	if not z.is_empty():
-		return String(z.name)
 	return {"swamp": "Pântano", "coast": "Costa", "snow": "Terras geladas", "desert": "Deserto",
 		"mountain": "Montanhas", "plains": "Campos"}.get(Biomes.region(p), "")
 
@@ -106,24 +103,13 @@ func _draw() -> void:
 	var r := size.x * 0.5
 	var font := ThemeDB.fallback_font
 	var me := _player.global_position
-	# terrenos de caça: anel verde tracejado
-	for z in HuntingGrounds.ZONES:
-		var c := _to_local(z.at)
-		var rad: float = float(z.r) / _range * r
-		if c.distance_to(size * 0.5) - rad < r:
-			_arc_dashed(c, rad, Color(0.45, 0.8, 0.35, 0.8), 1.6)
-	# com o mapa de caça: os lugares dos lendários (vermelho) e os pontos de pesca
-	var pc := _player as PlayerController
-	if pc and pc.inventory.count_of(&"hunting_map") > 0:
-		for id in Hunting.LEGEND_SPOTS:
-			if Hunting.killed.has(id):
-				continue
-			var L: Dictionary = Hunting.LEGEND_SPOTS[id]
-			_arc_dashed(_to_local(L.at), float(L.r) / _range * r, Color(0.95, 0.3, 0.2, 0.85), 2.0)
-		for f in Fishing.SPOTS:
-			var fp: Vector3 = f[1]
-			if Vector2(fp.x - me.x, fp.z - me.z).length() < _range * 1.3:
-				HuntingMapView._fish_icon(self, _to_local(fp, true), 0.8, Color(0.5, 0.8, 1.0))
+	# pontos de pesca conhecidos: peixinho azul (FishingSpot no grupo "fishing_spots")
+	for n in get_tree().get_nodes_in_group("fishing_spots"):
+		if not n.get("discovered"):
+			continue
+		var fp := (n as Node3D).global_position
+		if Vector2(fp.x - me.x, fp.z - me.z).length() < _range * 1.3:
+			fish_icon(self, _to_local(fp, true), 0.8, Color(0.5, 0.8, 1.0))
 	# vilas, cavernas e ruínas (descobertas)
 	for n in get_tree().get_nodes_in_group("map_labels"):
 		var np := (n as Node3D).global_position
@@ -211,3 +197,14 @@ func _gui_input(event: InputEvent) -> void:
 		if screen:
 			screen.open()
 		accept_event()
+
+
+## Peixinho (ícone dos pontos de pesca) desenhado em qualquer CanvasItem.
+static func fish_icon(ci: CanvasItem, at: Vector2, k: float, c: Color) -> void:
+	var body := PackedVector2Array()
+	for i in 12:
+		var a := TAU * i / 12.0
+		body.append(at + Vector2(cos(a) * 7.0, sin(a) * 3.6) * k)
+	ci.draw_colored_polygon(body, c)
+	ci.draw_colored_polygon(PackedVector2Array([at + Vector2(6, 0) * k, at + Vector2(11, -4) * k, at + Vector2(11, 4) * k]), c)
+	ci.draw_circle(at + Vector2(-4, -0.8) * k, 1.0 * k, Color(0.05, 0.08, 0.1))

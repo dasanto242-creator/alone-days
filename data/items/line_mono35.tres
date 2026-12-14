@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="1_lmd7s"]
+
+[resource]
+script = ExtResource("1_lmd7s")
+id = &"line_mono35"
+display_name = "Linha mono 0,35 mm (20 lb)"
+description = "Linha de uso geral. Aguenta uns 9 kg."
+category = 6
+weight = 0.05
+price = 24
+gear = &"line_mono35"
+world_size = Vector3(0.12, 0.06, 0.12)
+world_color = Color(0.4, 0.42, 0.45, 1)

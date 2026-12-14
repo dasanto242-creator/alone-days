@@ -48,7 +48,7 @@ func interact(actor: Node) -> void:
 	var delay := 0.0
 	if actor is PlayerController:
 		var p := actor as PlayerController
-		if not p.is_busy() and p.horse == null:
+		if not p.is_busy() and p.vehicle == null:
 			var to := global_position - p.global_position
 			to.y = 0.0
 			if to.length() > 0.2:

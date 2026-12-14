@@ -7,29 +7,29 @@ extends CharacterBody3D
 ##   casa (entra pela porta e some). Taverneiro e fregueses ficam na taverna até tarde.
 ## - Crianças correm brincando de pega-pega na praça durante o dia.
 ## - Vendedores ficam na banca de dia; guardas vigiam o portão ou patrulham, de dia e de noite.
-## - Bandido ou lobo por perto: quem não é guarda foge correndo; guardas e escoltas lutam
-##   (duelo simples com o inimigo, golpes de espada animados).
+## - Pescadores pescam de verdade nos píeres e nos pontos de pesca: arremessam, esperam,
+##   brigam com o peixe e mostram a captura; comentam quando o jogador tira um peixe bom.
 ## - "Conversar" dá uma dica, um boato ou um comentário da hora/clima.
 ## Longe do jogador dorme (sem física nem animação).
 
 const LINES := [
-	"Dizem que nas cavernas das montanhas os bandidos escondem baús cheios de prata.",
-	"O ferreiro de Valdoria faz espadas de aço. Caro, mas vale cada moeda.",
-	"Cuidado na estrada à noite... os do Acampamento do Corvo não perdoam ninguém.",
-	"A Torre Velha caiu faz anos, mas ainda tem coisa enterrada por lá.",
-	"Se tiver sede, o rio é limpo. Só não beba perto dos cavalos.",
-	"Uma cota de malha salva mais vidas que muita reza.",
-	"Vendi umas flechas ontem para um caçador que ia subir a montanha. Não voltou.",
-	"Leve tochas se for às cavernas. Dentro é breu.",
-	"Tem uma cachoeira no norte. Os velhos juram que tem uma gruta atrás da água.",
-	"Um navio encalhou na praia do leste faz anos. Ninguém teve coragem de mexer no que sobrou.",
-	"No deserto do sul tem uma ossada de bicho do tamanho de uma casa.",
-	"O Castelo de Varn está em ruínas, mas à noite ainda se vê luz nas janelas.",
-	"Lá no brejo do oeste tinha uma aldeia. Um dia todo mundo sumiu.",
-	"Os lobos descem das montanhas quando escurece. Fique perto do fogo.",
-	"Uma caravana sai de Valdoria quase todo dia. Os guardas cobram caro, mas protegem.",
-	"Pele de lobo vende bem no alfaiate. Carne de caça também enche a barriga.",
-	"Tem um templo afundado nas encostas do sudoeste. Dizem que o altar esconde uma passagem.",
+	"Traíra come de tudo, mas cuidado com os dentes: sem empate de aço ela corta a linha.",
+	"O tucunaré ataca isca artificial de manhã cedo e no fim da tarde. No meio do dia ele some.",
+	"Dizem que no Poço Fundo do rio mora um jaú do tamanho de um homem. Só sai à noite.",
+	"Leve gelo de sobra. Peixe fora do gelo estraga em poucas horas nesse calor.",
+	"Tilápia é bicho de lagoa parada. Massa de pão no anzol pequeno e paciência.",
+	"Na serra a água é gelada e tem truta. Colherzinha giratória funciona que é uma beleza.",
+	"Depois de chuva forte a água fica barrenta e o peixe de couro come melhor.",
+	"Dourado é briga boa: pula, corre, e se a fricção estiver travada, arrebenta tudo.",
+	"Na peixaria do porto pagam mais pelo peixe do mar. Robalo então, nem se fala.",
+	"Peixe abaixo da medida a peixaria não compra. Solta que ele cresce.",
+	"Pintado gosta de poço fundo e de isca grande, de noite.",
+	"Lambari serve de isca viva. Tucunaré e traíra não resistem.",
+	"Não pare a caminhonete na beira do barranco molhado. Atola que é uma beleza.",
+	"Vento forte deixa a boia dançando. Põe mais chumbo e espera.",
+	"No mural da cidade sempre tem restaurante encomendando peixe fresco. Paga melhor que a banca.",
+	"Tem torneio de pesca dia sim, dia não. Inscrição barata e prêmio bom.",
+	"Cachoeira grande tem poço embaixo. É lá que o peixe grande se esconde.",
 ]
 
 enum Role { WANDER, SHOPKEEPER, GUARD, WORKER, CHILD, ESCORT }
@@ -106,6 +106,7 @@ const FIRST_NAMES := ["Aldo", "Bento", "Brás", "Caio", "Davi", "Elias", "Fábio
 
 func _ready() -> void:
 	add_to_group("villagers")
+	Events.fish_caught.connect(_on_player_catch)
 	collision_mask |= 256          # objetos soltos: esbarra e empurra
 	if role in [Role.GUARD, Role.ESCORT]:
 		add_to_group("guards")
@@ -569,7 +570,9 @@ func _work(delta: float, dist: float, to_p: Vector3) -> Vector3:
 			if _act_t <= 0.0:
 				_act_t = randf_range(4.0, 7.0)
 				_anim.play_use(&"pickup")
-		"fish", "groom", "baker":
+		"fish":
+			_fish_routine(delta, dist)
+		"groom", "baker":
 			if _act_t <= 0.0:
 				_act_t = randf_range(5.0, 10.0) if job != "baker" else randf_range(3.5, 6.0)
 				_anim.play_use(&"pickup")
@@ -860,13 +863,6 @@ func _look_for_threats() -> void:
 			if d < best:
 				best = d
 				threat = e
-	# dragão voando por perto: todo mundo para dentro
-	if alarm and threat == null:
-		for dg in get_tree().get_nodes_in_group("dragons"):
-			if dg.has_method("is_flying") and dg.is_flying() and not (_player and _player.riding_dragon()) \
-					and (dg as Node3D).global_position.distance_to(global_position) < 60.0:
-				alarm.danger((dg as Node3D).global_position, "dragao")
-				return
 	if threat == null:
 		if duel != null and (not is_instance_valid(duel) or (duel.has_method("is_dead") and duel.is_dead())):
 			duel = null
@@ -982,12 +978,7 @@ func _hunt(delta: float) -> Vector3:
 	_shot_t -= delta
 	if _shot_t <= 0.0:
 		_shot_t = randf_range(1.8, 2.8)
-		var from := global_position + Vector3.UP * 1.5 + to.normalized() * 0.6
-		var aim := prey.global_position + Vector3.UP * 0.8 + prey.velocity * (bd / 40.0) + Vector3(randf_range(-0.6, 0.6), 0, randf_range(-0.6, 0.6))
-		var v := (aim - from).normalized() * 40.0
-		v.y += ArrowProjectile.GRAVITY * (bd / 40.0) * 0.5
-		ArrowProjectile.fire(get_parent(), from, v, 45.0, self)
-		Sfx.play_3d(&"bow_release", from, -4.0)
+		pass
 	return Vector3.ZERO
 
 
@@ -1094,7 +1085,7 @@ func _law_tick(delta: float, dist: float, to_p: Vector3) -> Variant:
 				return Vector3(to_p.x, 0, to_p.z).normalized()
 			_flee_grace -= delta
 			if (_arresting == null or not is_instance_valid(_arresting)) and not ChoicePanel.is_showing() \
-					and not pc.is_resting() and pc.horse == null and _flee_grace <= 0.0:
+					and not pc.is_resting() and pc.vehicle == null and _flee_grace <= 0.0:
 				_arrest_panel(town)
 			return Vector3.ZERO
 		Law.FIGHT:
@@ -1117,7 +1108,7 @@ func _law_tick(delta: float, dist: float, to_p: Vector3) -> Variant:
 							and _player.global_position.distance_to(global_position) < 2.5:
 						var r := (_player as PlayerController).receive_attack(self, randf_range(13.0, 19.0), false)
 						if r == "hit":
-							BloodEffect.spawn(get_parent(), _player.global_position + Vector3.UP * 1.1, -global_basis.z)
+							pass
 						Sfx.play_3d(&"sword_hit", _player.global_position + Vector3.UP * 1.1, -2.0))
 			return Vector3.ZERO
 	return null
@@ -1253,18 +1244,19 @@ func interact(_actor: Node) -> void:
 	var line: String = LINES[(get_instance_id() + Time.get_ticks_msec() / 4000) % LINES.size()]
 	var h := _hour()
 	if role == Role.CHILD:
-		line = ["Você é um cavaleiro de verdade?", "Pega! Tá com você!", "Minha mãe disse para não falar com estranhos..."][randi() % 3]
+		line = ["Você pegou algum peixe grande?", "Pega! Tá com você!", "Meu pai pegou um dourado deste tamanho!"][randi() % 3]
 	elif role in [Role.GUARD, Role.ESCORT]:
-		line = ["Mantenha a espada na bainha dentro dos muros.", "Tudo calmo por aqui. Por enquanto.",
-			"Bandidos na estrada do leste. Ande armado.", "À noite os lobos chegam até a muralha."][randi() % 4]
+		line = ["Devagar com a caminhonete dentro da cidade.", "Tudo calmo por aqui.",
+			"A estrada de terra do leste atola quando chove.", "Peixe fora da medida dá multa da ambiental, hein."][randi() % 4]
 	elif job == "smith":
-		line = "Aço bom precisa de fogo forte e braço firme. Quer uma lâmina? Fale com o armeiro da feira."
+		line = "Conserto carretilha, troco rolamento e regulo fricção. Equipamento bom dura a vida inteira."
 	elif job == "fish":
-		line = "O mar anda bravo. Quando a tempestade vem, nem os peixes ficam."
+		line = ["Hoje está batendo bem de massa no fundo.", "Com esse vento a boia não para quieta.",
+			"De manhã cedo foi melhor. Agora o sol espantou tudo.", "Esse poço aqui dá curimbatá e piau o ano todo."].pick_random()
 	elif WorldTime.instance and WorldTime.instance.weather in [WorldTime.W.RAIN, WorldTime.W.STORM] and randf() < 0.5:
-		line = "Que chuva... Melhor esperar na taverna, tem fogo e hidromel."
+		line = "Que chuva... Mas depois dela o peixe de couro come que é uma beleza."
 	elif h >= 18.0 and randf() < 0.3:
-		line = "Já está escurecendo. Não fique na estrada depois que o sol se pôr."
+		line = "Já está escurecendo. É a hora do pintado e do bagre."
 	elif job == "waiter":
 		line = "Sente-se numa mesa livre que eu já vou atender."
 	var town := _town_name()
@@ -1331,7 +1323,7 @@ func leave_scene() -> void:
 func _on_hit_landed(target: Node, _amount: float, point: Vector3) -> void:
 	if alarm == null or _dead or target == self or not is_inside_tree() or _sheltered_home():
 		return
-	if not (target is Bandit or target is Villager or target is PlayerController or target.is_in_group("wolves")):
+	if not (target is Villager or target is PlayerController or target.is_in_group("wolves")):
 		return
 	if global_position.distance_squared_to(point) < 22.0 * 22.0:
 		alarm.danger(point, "luta")
@@ -1389,6 +1381,103 @@ func _neighbors_all() -> Array:
 	return get_tree().get_nodes_in_group("villagers")
 
 
+## Pescador: vara na mão; arremessa, espera, às vezes briga com um peixe e mostra a captura.
+var _fish_stage := ""
+var _fish_show: Node3D
+
+
+func _fish_routine(delta: float, dist: float) -> void:
+	if _fish_stage == "":
+		_fish_stage = "wait"
+		_set_job_pose(&"fish_idle", &"fishing_rod")
+		_act_t = randf_range(2.0, 8.0)
+	if _act_t > 0.0:
+		return
+	match _fish_stage:
+		"wait":
+			# arremessa de novo, ou o peixe morde
+			if randf() < 0.3:
+				_fish_stage = "fight"
+				_set_job_pose(&"fish_reel", &"fishing_rod")
+				_act_t = randf_range(5.0, 12.0)
+				if dist < 30.0:
+					Sfx.play_3d(&"reel_drag", global_position + Vector3.UP, -8.0)
+			else:
+				_anim.play_use(&"fish_cast")
+				_act_t = randf_range(18.0, 40.0)
+				if dist < 30.0:
+					get_tree().create_timer(0.9, false).timeout.connect(func() -> void:
+						if is_instance_valid(self):
+							Sfx.play_3d(&"whoosh", global_position + Vector3.UP * 1.5, -12.0))
+		"fight":
+			if randf() < 0.25:
+				# escapou
+				_set_job_pose(&"fish_idle", &"fishing_rod")
+				_fish_stage = "wait"
+				_act_t = randf_range(6.0, 14.0)
+				if dist < 14.0:
+					Events.notify.emit("\"%s\"" % ["Ah, escapou! Era dos grandes...", "Arrebentou a linha, que raiva!",
+						"Soltou na beirada. Faz parte."].pick_random())
+				return
+			_set_job_pose(&"fish_idle", &"fishing_rod")
+			_anim.play_use(&"fish_catch")
+			var id := _npc_species()
+			var d := FishSpecies.get_data(id)
+			var cm := FishSpecies.roll_length(id, RandomNumberGenerator.new(), 0.8)
+			var kg := FishSpecies.weight_for(id, cm)
+			if _fish_show:
+				_fish_show.queue_free()
+			_fish_show = FishModel.make(id, kg)
+			var hand := _anim.hand_socket("L")
+			if hand:
+				hand.add_child(_fish_show)
+			else:
+				add_child(_fish_show)
+				_fish_show.position = Vector3(0.3, 1.1, -0.4)
+			var shown := _fish_show
+			get_tree().create_timer(4.0, false).timeout.connect(func() -> void:
+				if is_instance_valid(shown):
+					shown.queue_free())
+			if dist < 16.0:
+				Sfx.play_3d(&"fish_flop", global_position + Vector3.UP, -6.0)
+				Events.notify.emit("%s tirou um %s de %.1f kg" % [get_interaction_name(), String(d.name).to_lower(), kg])
+			_fish_stage = "wait"
+			_act_t = randf_range(10.0, 25.0)
+
+
+## Espécie que este pescador tira: das águas do ponto (ou do rio, no píer da vila).
+func _npc_species() -> StringName:
+	var water := String(get_meta("water", "river"))
+	var opts: Array = []
+	for id in FishSpecies.ids():
+		var d := FishSpecies.get_data(id)
+		if not d.get("legend", false) and float((d.water as Dictionary).get(water, 0.0)) >= 0.5:
+			opts.append(id)
+	return opts.pick_random() if not opts.is_empty() else &"lambari"
+
+
+## O jogador tirou um peixe por perto: quem está olhando reage.
+func _on_player_catch(c: Dictionary) -> void:
+	var p := get_tree().get_first_node_in_group("player") as Node3D
+	if p == null or role == Role.CHILD and randf() < 0.5:
+		return
+	var dd := global_position.distance_to(p.global_position)
+	if dd > 22.0 or _in_pose() and job != "fish":
+		return
+	var kg := float(c.get("kg", 0.0))
+	get_tree().create_timer(randf_range(0.4, 1.4), false).timeout.connect(func() -> void:
+		if not is_instance_valid(self):
+			return
+		_turn_to(p.global_position - global_position, 1.0, 50.0)
+		if kg >= 3.0:
+			_anim.play_action(&"cheer")
+			if dd < 18.0 and randf() < 0.7:
+				Events.notify.emit("\"%s\"" % ["Que peixão! Parabéns!", "Rapaz, que bicho bonito!", "Isso é que é peixe!",
+					"Esse vai para a foto!"].pick_random())
+		elif randf() < 0.4:
+			_anim.play_action(&"wave"))
+
+
 func _set_job_pose(pose: StringName, tool := &"") -> void:
 	if _job_pose == pose:
 		return
@@ -1439,7 +1528,7 @@ func _buy_at_stall() -> void:
 			return
 		_anim.play_use(&"pickup")
 		Sfx.play_3d(&"coin", global_position + Vector3.UP, -14.0)
-		_anim.set_holding(Items.get_item([&"bread", &"cheese", &"soda_can", &"stolen_goods"].pick_random()))
+		_anim.set_holding(Items.get_item([&"bread", &"cheese", &"soda_can", &"ale"].pick_random()))
 		_bag_t = randf_range(25.0, 60.0))
 
 

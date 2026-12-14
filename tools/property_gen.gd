@@ -459,11 +459,6 @@ func _upgrades(root: Node3D, kind: String, w: float, d: float, H: float, floors:
 	box(b3, "water", Vector3(0.4, 0.02, 1.7), T(sx3 + 0.6, 0.48, -0.6))
 	box(b3, "thatch", Vector3(0.9, 0.5, 0.8), T(sx3 + 0.6, 0.25, hz - 1.0))
 	wp.flush(b3, l3, "Mesh", 200.0)
-	var hitch := _body(l3, "Hitch", T(sx3 - 0.2, 0, 0.6), Vector3(0.3, 1.2, 0.3), "res://scripts/world/property_hitch.gd")
-	var hb := WP.Batch.new()
-	box(hb, "wood_dark", Vector3(0.14, 1.1, 0.14), T(0, 0.55, 0))
-	cyl(hb, "metal", 0.07, 0.07, 0.02, Transform3D(Basis(Vector3.RIGHT, PI * 0.5), Vector3(0, 0.95, 0.08)), 10)
-	wp.flush(hb, hitch, "Mesh", 120.0)
 
 
 ## Enfeites que o jogador compra no livro da casa (cada um num nó escondido "Decor/<id>").

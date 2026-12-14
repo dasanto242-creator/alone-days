@@ -109,14 +109,12 @@ func _near_town(p: Vector3, extra: float) -> bool:
 	return false
 
 
-func _in_combat(p: Vector3) -> bool:
-	for b in get_tree().get_nodes_in_group("bandits"):
-		if not b.is_dead() and float(b.get("awareness")) > 0.5 and (b as Node3D).global_position.distance_to(p) < 35.0:
-			return true
-	for w in get_tree().get_nodes_in_group("wolves"):
-		if not w.is_dead() and int(w.get("state")) == Animal.S.ATTACK and (w as Node3D).global_position.distance_to(p) < 30.0:
-			return true
-	return false
+## Música de tensão: briga com peixe grande (acima de 4 kg) ou peixe que já levou muita linha.
+func _in_combat(_p: Vector3) -> bool:
+	var f := Fishing.current
+	if f == null or not is_instance_valid(f) or f.state != Fishing.St.FIGHT:
+		return false
+	return float(f.fish.get("kg", 0.0)) >= 4.0 or f.line_out > 40.0
 
 
 func _music_logic(p: Vector3, night: float, cave: bool) -> void:

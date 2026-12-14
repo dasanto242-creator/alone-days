@@ -7,10 +7,11 @@
 script = ExtResource("2_j72um")
 id = &"seed_oats"
 display_name = "Sementes de aveia"
-description = "Um saco planta um canteiro inteiro: 2 sacos de aveia em 26 horas."
+description = "Para plantar nos canteiros do sítio."
 icon = ExtResource("1_k2wg4")
-max_stack = 20
+weight = 0.02
+max_stack = 50
 price = 2
 world_shape = 2
-world_size = Vector3(0.12, 0.16, 0.08)
-world_color = Color(0.75, 0.7, 0.5, 1)
+world_size = Vector3(0.08, 0.1, 0.06)
+world_color = Color(0.85, 0.8, 0.55, 1)

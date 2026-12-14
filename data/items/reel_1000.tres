@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="ItemData" format=3]
+
+[ext_resource type="Script" path="res://scripts/items/item_data.gd" id="1_g7788"]
+
+[resource]
+script = ExtResource("1_g7788")
+id = &"reel_1000"
+display_name = "Molinete 1000"
+description = "Molinete pequeno. Fricção até 3 kg."
+category = 6
+weight = 0.25
+price = 80
+gear = &"reel_1000"
+world_shape = 1
+world_size = Vector3(0.09, 0.07, 0.09)
+world_color = Color(0.4, 0.42, 0.45, 1)

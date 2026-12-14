@@ -27,8 +27,11 @@ const PLACES_SCENE := "res://scenes/world/places.scn"
 const CAVES_SCENE := "res://scenes/world/caves.scn"
 const VILLAGER_SCENE := "res://scenes/characters/villager.tscn"
 const VILLAGER_MODEL := "res://assets/models/villager/villager.glb"
+const TRUCK_SCENE := "res://scenes/world/truck.tscn"
+const COOLER_SCENE := "res://scenes/world/cooler.tscn"
 const WorldGen := preload("res://tools/world_gen.gd")
 const WorldPlaces := preload("res://tools/world_places.gd")
+const HomesteadGen := preload("res://tools/homestead_gen.gd")
 var wp: WorldPlaces
 var wg: WorldGen
 const CATALOG_PATH := "res://data/item_catalog.tres"
@@ -48,14 +51,12 @@ func _ready() -> void:
 	ok = _save(_build_pickup(), PICKUP_SCENE) and ok
 	ok = _save(_build_player(), PLAYER_SCENE) and ok
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://scenes/characters"))
-	ok = _save(_build_bandit(), BANDIT_SCENE) and ok
 	ok = _save(_build_villager(), VILLAGER_SCENE) and ok
 	ok = _save(_build_animal("deer"), "res://scenes/characters/deer.tscn") and ok
 	ok = _save(_build_animal("boar"), "res://scenes/characters/boar.tscn") and ok
 	ok = _save(_build_animal("wolf"), "res://scenes/characters/wolf.tscn") and ok
-	ok = _save(_build_wagon(), "res://scenes/world/wagon.tscn") and ok
-	ok = _save(_build_horse(), HORSE_SCENE) and ok
-	ok = _save(_build_dragon(), DRAGON_SCENE) and ok
+	ok = _save(_build_truck(), TRUCK_SCENE) and ok
+	ok = _save(_build_cooler(), COOLER_SCENE) and ok
 	ok = _save(_build_camera_rig(), CAMERA_SCENE) and ok
 	ok = _save(_build_hud(), HUD_SCENE) and ok
 	ok = _save(_build_sandbox(), SANDBOX_SCENE) and ok
@@ -208,7 +209,6 @@ func _build_player() -> Node:
 	_node(Node, "Survival", player, "res://scripts/survival/survival_stats.gd")
 	_node(Node, "Weapons", player, "res://scripts/player/weapon_handler.gd")
 	_node(Node, "Parkour", player, "res://scripts/player/parkour.gd")
-	_node(Node, "Combat", player, "res://scripts/combat/melee_combat.gd")
 
 	# Modelo 3D do sobrevivente (gerado no Blender por tools/character/build_survivor.py)
 	var visual := _node(Node3D, "Visual", player, "res://scripts/player/survivor_animator.gd")
@@ -232,27 +232,6 @@ func _build_player() -> Node:
 
 # ---------------------------------------------------------------- bandido e cavalo
 
-## Bandido: o mesmo esqueleto e animações do jogador (modelo próprio: gibão vermelho, capuz).
-func _build_bandit() -> Node:
-	var z := _node(CharacterBody3D, "Bandit", null, "res://scripts/ai/bandit.gd") as CharacterBody3D
-	z.collision_layer = LAYER_ENEMY
-	z.collision_mask = LAYER_WORLD | LAYER_PLAYER | LAYER_ENEMY | 32
-	z.floor_snap_length = 0.3
-	z.floor_max_angle = deg_to_rad(46.0)
-	var capsule := CapsuleShape3D.new()
-	capsule.radius = 0.3
-	capsule.height = 1.8
-	var col := _node(CollisionShape3D, "CollisionShape3D", z) as CollisionShape3D
-	col.shape = capsule
-	col.position.y = 0.9
-	var visual := _node(Node3D, "Visual", z, "res://scripts/player/survivor_animator.gd")
-	var model := (load(BANDIT_MODEL) as PackedScene).instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE) as Node3D
-	model.name = "Model"
-	model.rotation_degrees.y = 180.0
-	visual.add_child(model)
-	return z
-
-
 ## Morador das vilas: mesmo esqueleto/animações, roupa clara que cada um tinge com uma cor.
 func _build_villager() -> Node:
 	var v := _node(CharacterBody3D, "Villager", null, "res://scripts/ai/villager.gd") as CharacterBody3D
@@ -271,74 +250,6 @@ func _build_villager() -> Node:
 	model.rotation_degrees.y = 180.0
 	visual.add_child(model)
 	return v
-
-
-## Carroça coberta de caravana puxada por cavalo (o cavalo é só o modelo animado), com a loja
-## do mercador ambulante. Olha para +Z (o Caravan gira).
-func _build_wagon() -> Node:
-	var w := _node(Node3D, "Wagon", null)
-	var horse := (load(HORSE_MODEL_PATH) as PackedScene).instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE) as Node3D
-	horse.name = "Horse"
-	horse.position = Vector3(0, 0, 3.2)
-	horse.rotation.y = PI   # o modelo do cavalo olha para -Z; a carroça anda para +Z
-	w.add_child(horse)
-	var wood := StandardMaterial3D.new()
-	wood.albedo_texture = load("res://assets/textures/world/wood_albedo.png")
-	wood.uv1_triplanar = true
-	wood.uv1_scale = Vector3.ONE * 0.8
-	var cloth := StandardMaterial3D.new()
-	cloth.albedo_color = Color(0.86, 0.8, 0.66)
-	cloth.cull_mode = BaseMaterial3D.CULL_DISABLED
-	cloth.roughness = 0.95
-	var body := MeshInstance3D.new()
-	body.name = "Body"
-	var bm := BoxMesh.new()
-	bm.size = Vector3(1.6, 0.6, 3.0)
-	bm.material = wood
-	body.mesh = bm
-	body.position = Vector3(0, 1.0, -0.5)
-	w.add_child(body)
-	var cover := MeshInstance3D.new()
-	cover.name = "Cover"
-	var cm := CylinderMesh.new()
-	cm.top_radius = 0.85
-	cm.bottom_radius = 0.85
-	cm.height = 2.8
-	cm.radial_segments = 14
-	cm.material = cloth
-	cover.mesh = cm
-	cover.rotation_degrees.x = 90.0
-	cover.position = Vector3(0, 1.35, -0.5)
-	w.add_child(cover)
-	for k in 4:
-		var wh := MeshInstance3D.new()
-		wh.name = "Wheel%d" % k
-		var wm := CylinderMesh.new()
-		wm.top_radius = 0.45
-		wm.bottom_radius = 0.45
-		wm.height = 0.1
-		wm.radial_segments = 12
-		wm.material = wood
-		wh.mesh = wm
-		wh.rotation_degrees.z = 90.0
-		wh.position = Vector3(0.85 if k % 2 == 0 else -0.85, 0.45, 0.4 if k < 2 else -1.4)
-		w.add_child(wh)
-	var shaft := MeshInstance3D.new()
-	shaft.name = "Shaft"
-	var sm := BoxMesh.new()
-	sm.size = Vector3(0.1, 0.1, 2.2)
-	sm.material = wood
-	shaft.mesh = sm
-	shaft.position = Vector3(0, 0.9, 1.9)
-	w.add_child(shaft)
-	var shop := _node(StaticBody3D, "Shop", w, "res://scripts/world/shop.gd") as StaticBody3D
-	shop.set("kind", "general")
-	shop.set("town", "caravana")
-	shop.position = Vector3(0, 1.0, -0.5)
-	var bs := BoxShape3D.new()
-	bs.size = Vector3(1.7, 1.8, 3.0)
-	(_node(CollisionShape3D, "Shape", shop) as CollisionShape3D).shape = bs
-	return w
 
 
 ## Bicho do mato: mesmo esqueleto do cavalo em outra escala (cervo esguio, lobo baixo).
@@ -363,39 +274,6 @@ func _build_animal(species: String) -> Node:
 	model.scale = Vector3.ONE
 	visual.add_child(model)
 	return a
-
-
-## Cavalo: colisão (pés + tronco), modelo num pivô que acompanha a rampa e inclina nas curvas,
-## área "Montar" do lado esquerdo.
-func _build_horse() -> Node:
-	var h := _node(CharacterBody3D, "Horse", null, "res://scripts/mounts/horse.gd") as CharacterBody3D
-	h.collision_layer = 32
-	h.collision_mask = LAYER_WORLD | LAYER_ENEMY | 32
-	var foot := SphereShape3D.new()
-	foot.radius = 0.4
-	var fcol := _node(CollisionShape3D, "FootShape", h) as CollisionShape3D
-	fcol.shape = foot
-	fcol.position = Vector3(0, 0.4, 0)
-	var body := CapsuleShape3D.new()
-	body.radius = 0.42
-	body.height = 2.3
-	var bcol := _node(CollisionShape3D, "BodyShape", h) as CollisionShape3D
-	bcol.shape = body
-	bcol.position = Vector3(0, 1.35, -0.05)
-	bcol.rotation_degrees.x = 90.0
-	var pivot := _node(Node3D, "Pivot", h) as Node3D
-	pivot.position = Vector3(0, 1.35, 0)
-	var model := (load("res://assets/models/horse/horse.glb") as PackedScene).instantiate(
-		PackedScene.GEN_EDIT_STATE_INSTANCE) as Node3D
-	model.name = "Model"
-	pivot.add_child(model)
-	model.position = Vector3(0, -1.35, 0)
-	var mount := _node(Area3D, "MountArea", h, "res://scripts/mounts/horse_mount.gd") as Area3D
-	mount.position = Vector3(-0.8, 1.0, -0.3)
-	var sphere := SphereShape3D.new()
-	sphere.radius = 0.9
-	(_node(CollisionShape3D, "Shape", mount) as CollisionShape3D).shape = sphere
-	return h
 
 
 # ---------------------------------------------------------------- câmera
@@ -442,34 +320,15 @@ func _build_hud() -> Node:
 	joystick.unique_name_in_owner = true
 
 	_button(safe, "JumpButton", "jump", "Pular", 48.0, Vector2(-90, -95))
-	_button(safe, "AttackButton", "attack", "Atacar", 54.0, Vector2(-212, -140))
 	_button(safe, "CrouchButton", "crouch", "Agachar", 38.0, Vector2(-310, -62))
 	_button(safe, "SprintButton", "sprint", "Correr", 38.0, Vector2(-88, -215))
-	_button(safe, "ReloadButton", "reload", "Recarregar", 34.0, Vector2(-196, -262))
 	_button(safe, "InteractButton", "interact", "", 44.0, Vector2(-420, -120))
 	_button(safe, "AltInteractButton", "interact_alt", "Guardar", 36.0, Vector2(-420, -238))
-	_button(safe, "AimButton", "aim", "Mirar", 36.0, Vector2(-318, -182))
-	# combate: Defender (segurar) ao lado de Atacar, Esquivar acima, Travar alvo
-	_button(safe, "BlockButton", "block", "Defender", 44.0, Vector2(-322, -166))
-	_button(safe, "DodgeButton", "dodge", "Esquivar", 40.0, Vector2(-200, -270))
-	_button(safe, "LockButton", "lock_on", "Travar", 30.0, Vector2(-306, -292))
-	_button(safe, "CallHorseButton", "call_horse", "Cavalo", 30.0, Vector2(-70, -322))
-	_button(safe, "DragonFlapButton", "dragon_flap", "Voar", 58.0, Vector2(-100, -110))
-	_button(safe, "DragonLandButton", "dragon_land", "Pousar", 42.0, Vector2(-240, -78))
-	_button(safe, "DragonRoarButton", "dragon_roar", "Rugir", 36.0, Vector2(-150, -262))
-	# barra de armas: centro, embaixo
-	var bar := _node(HBoxContainer, "WeaponHotbar", safe, "res://scripts/ui/weapon_hotbar.gd") as HBoxContainer
-	bar.unique_name_in_owner = true
-	bar.anchor_left = 0.5
-	bar.anchor_right = 0.5
-	bar.anchor_top = 1.0
-	bar.anchor_bottom = 1.0
-	bar.offset_left = -170
-	bar.offset_right = 170
-	bar.offset_top = -92
-	bar.offset_bottom = -12
-
-	# Indicadores de sobrevivência (canto superior direito)
+	_button(safe, "RodButton", "weapon", "Pescar", 44.0, Vector2(-212, -150))
+	# dirigindo (aparecem só na caminhonete)
+	_button(safe, "GasButton", "car_gas", "Acelerar", 56.0, Vector2(-110, -120))
+	_button(safe, "BrakeButton", "car_brake", "Freio / Ré", 46.0, Vector2(-250, -82))
+	_button(safe, "LightsButton", "car_lights", "Faróis", 30.0, Vector2(-80, -262))
 	var stats_hud := _node(Control, "SurvivalHud", safe, "res://scripts/ui/survival_hud.gd") as Control
 	stats_hud.anchor_left = 1.0
 	stats_hud.anchor_right = 1.0
@@ -479,14 +338,6 @@ func _build_hud() -> Node:
 	stats_hud.offset_bottom = 112
 
 	# condição do cavalo (v0.7): embaixo dos indicadores, só montado ou com o cavalo perto
-	var hs := _node(Control, "HorseStatus", safe, "res://scripts/ui/horse_status.gd") as Control
-	hs.anchor_left = 1.0
-	hs.anchor_right = 1.0
-	hs.offset_left = -220
-	hs.offset_right = -18
-	hs.offset_top = 118
-	hs.offset_bottom = 178
-
 	var inv_btn := _node(Button, "InventoryButton", safe, "res://scripts/ui/inventory_button.gd") as Button
 	inv_btn.unique_name_in_owner = true
 	inv_btn.anchor_left = 1.0
@@ -496,7 +347,6 @@ func _build_hud() -> Node:
 	inv_btn.offset_top = 18
 	inv_btn.offset_bottom = 86
 
-	_node(Control, "WeaponHud", hud, "res://scripts/ui/weapon_hud.gd")
 
 	var notes := _node(VBoxContainer, "Notifications", hud, "res://scripts/ui/notifications.gd") as VBoxContainer
 	notes.anchor_left = 0.5
@@ -641,14 +491,6 @@ func _build_sandbox() -> Node:
 	caves_root.set_script(load("res://scripts/world/cave_system.gd"))
 	wp = WorldPlaces.new(wg)
 	wp.build_all(places_root, caves_root)
-	for i in wp.camp_spots.size():
-		_build_camp(places_root, wp.camp_spots[i], "BanditCamp%d" % (i + 2))
-	for cb: Array in wp.camp_bosses:
-		var bc := _build_camp(cb[0], cb[1], "VarnCamp")
-		bc.set("boss_health", 420.0)
-		bc.set("boss_scale", 1.22)
-		bc.set("boss_name", "Varn, o Carrasco")
-		bc.set("skill", 0.8)
 	for i in wp.bridges.size():
 		var br: Array = wp.bridges[i]
 		_build_bridge(places_root, br[0], br[2], br[1], "Bridge%d" % (i + 2))
@@ -656,17 +498,10 @@ func _build_sandbox() -> Node:
 	var wt := _node(Node3D, "WorldTime", root, "res://scripts/world/world_time.gd")
 	wt.set("start_hour", 9.0)
 	_node(Node3D, "Wildlife", root, "res://scripts/world/wildlife.gd")
+	_node(Node3D, "FishLife", root, "res://scripts/fishing/fish_life.gd")
 	_node(Node3D, "GroundLife", root, "res://scripts/world/ground_life.gd")
 	_node(Node3D, "GroundCover", root, "res://scripts/world/ground_cover.gd")
 	_node(Node, "Ambience", root, "res://scripts/world/ambience.gd")
-	var director := _node(Node3D, "EventDirector", root, "res://scripts/world/event_director.gd")
-	wp.build_routes()
-	for k in wp.routes.size():
-		var r: Array = wp.routes[k]
-		var cv := _node(Node3D, "Caravan%d" % k, director, "res://scripts/world/caravan.gd")
-		cv.set("route", r[1])
-		cv.set("route_name", r[0])
-		cv.set("start_at", [0.15, 0.55, 0.35, 0.8][k % 4])
 	_bake_world_map()
 	_bake_world_map(2048, "res://assets/textures/ui/minimap.png", true)
 	_save(places_root, PLACES_SCENE)
@@ -679,41 +514,22 @@ func _build_sandbox() -> Node:
 	_build_props(root)
 	_build_choppable_trees(root)
 	# (sem itens soltos no começo: o jogo novo começa no Sítio do Riacho, com a abertura)
-	_build_targets(root)
-	_build_camp(root, CAMP_SPOT, "BanditCamp")
 	_node(Node3D, "AmbientLife", root, "res://scripts/world/ambient_life.gd")
-	for i in HORSES.size():
-		var hc: Array = HORSES[i]
-		var horse := (load(HORSE_SCENE) as PackedScene).instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE) as Node3D
-		horse.name = "Horse%d" % i
-		root.add_child(horse)
-		horse.position = hc[0]
-		horse.rotation_degrees.y = hc[1]
-		horse.set("coat_tint", hc[2])
-		horse.set("horse_name", hc[3])
-	# o dragão: selvagem, dormindo no ninho do planalto ao norte (bem longe do começo)
-	var dragon := (load(DRAGON_SCENE) as PackedScene).instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE) as Node3D
-	root.add_child(dragon)
-	dragon.position = wp.lair_pos if wp.lair_pos != Vector3.INF else DRAGON_SPOT
-	dragon.rotation_degrees.y = 25.0
-	# história: a égua da família na cocheira de Tomé, Tomé, e a trilha dos Corvos
 	var hs = wp.homestead
-	var mare := (load(HORSE_SCENE) as PackedScene).instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE) as Node3D
-	mare.name = "Estrela"
-	root.add_child(mare)
-	mare.transform = hs.stall_xf
-	mare.position.y += 0.05
-	mare.set("coat_tint", Color(1.0, 0.84, 0.72))
-	mare.set("horse_name", "Estrela")
-	mare.set("owned", true)
-	mare.set("star", true)
-	mare.set("tethered", true)
-	var tome := _node(StaticBody3D, "Tome", root, "res://scripts/story/tome_npc.gd") as Node3D
-	tome.transform = hs.tome_xf
-	for i in wg.places.size():
-		if wg.places[i][0] == "Acampamento do Corvo":
-			var mk := _node(Node3D, "CrowCampMarker", root, "res://scripts/story/story_marker.gd") as Node3D
-			mk.position = Vector3(wg.places[i][2], wg.place_h[i], wg.places[i][3])
+
+	# a caminhonete na garagem do rancho e o cooler (com gelo) ao lado da bancada
+	var truck := (load(TRUCK_SCENE) as PackedScene).instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE) as Node3D
+	truck.name = "Truck"
+	root.add_child(truck)
+	var gpos: Vector3 = hs.xf * (HomesteadGen.SPOTS["garage"] as Vector3)
+	truck.global_transform = Transform3D(hs.xf.basis, Vector3(gpos.x, wg.height(gpos.x, gpos.z) + 0.05, gpos.z))
+	var cooler := (load(COOLER_SCENE) as PackedScene).instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE) as Node3D
+	cooler.name = "Cooler"
+	root.add_child(cooler)
+	var cpos: Vector3 = hs.xf * ((HomesteadGen.SPOTS["bench"] as Vector3) + Vector3(-1.2, 0, 1.4))
+	cooler.global_transform = Transform3D(hs.xf.basis, Vector3(cpos.x, wg.height(cpos.x, cpos.z) + 0.02, cpos.z))
+	cooler.set("ice", 6.0)
+	cooler.set("temp", 3.0)
 
 	var player := (load(PLAYER_SCENE) as PackedScene).instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE) as Node3D
 	root.add_child(player)
@@ -726,6 +542,52 @@ func _build_sandbox() -> Node:
 	root.add_child(hud)
 	return root
 
+
+
+# ---------------------------------------------------------------- caminhonete e cooler
+
+func _build_truck() -> Node:
+	var root := _node(RigidBody3D, "Truck", null, "res://scripts/vehicles/truck.gd") as RigidBody3D
+	var model := (load("res://assets/models/vehicles/truck.glb") as PackedScene).instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE) as Node3D
+	model.name = "Model"
+	root.add_child(model)
+	# colisão: chassi, capô, cabine e as paredes da caçamba (a caçamba é oca)
+	var boxes := [
+		["Chassis", Vector3(1.86, 0.42, 5.2), Vector3(0, 0.72, 0)],
+		["HoodBox", Vector3(1.86, 0.42, 1.6), Vector3(0, 1.08, -1.75)],
+		["Cab", Vector3(1.76, 0.62, 1.72), Vector3(0, 1.55, -0.12)],
+		["BedL", Vector3(0.1, 0.46, 1.74), Vector3(-0.85, 1.1, 1.65)],
+		["BedR", Vector3(0.1, 0.46, 1.74), Vector3(0.85, 1.1, 1.65)],
+		["BedF", Vector3(1.6, 0.46, 0.08), Vector3(0, 1.1, 0.8)],
+		["Gate", Vector3(1.6, 0.46, 0.08), Vector3(0, 1.1, 2.5)],
+	]
+	for b in boxes:
+		var cs := _node(CollisionShape3D, b[0], root) as CollisionShape3D
+		var sh := BoxShape3D.new()
+		sh.size = b[1]
+		cs.shape = sh
+		cs.position = b[2]
+	var areas := [["DoorZone", "res://scripts/vehicles/truck_door.gd", Vector3(1.0, 1.8, 1.8), Vector3(-1.35, 0.9, 0.3)],
+		["BedZone", "res://scripts/vehicles/truck_bed.gd", Vector3(2.0, 1.8, 1.4), Vector3(0, 0.9, 3.1)],
+		["HoodZone", "res://scripts/vehicles/truck_hood.gd", Vector3(1.8, 1.6, 1.0), Vector3(0, 0.9, -3.1)]]
+	for a in areas:
+		var ar := _node(Area3D, a[0], root, a[1]) as Area3D
+		var cs2 := _node(CollisionShape3D, "Shape", ar) as CollisionShape3D
+		var sh2 := BoxShape3D.new()
+		sh2.size = a[2]
+		cs2.shape = sh2
+		ar.position = a[3]
+	return root
+
+
+func _build_cooler() -> Node:
+	var root := _node(RigidBody3D, "Cooler", null, "res://scripts/fishing/cooler.gd") as RigidBody3D
+	var cs := _node(CollisionShape3D, "Shape", root) as CollisionShape3D
+	var sh := BoxShape3D.new()
+	sh.size = Vector3(0.74, 0.44, 0.44)
+	cs.shape = sh
+	cs.position.y = 0.22
+	return root
 
 func _build_ground(root: Node) -> void:
 	# estrada de terra batida (carroças e cavalos), interrompida pela ponte sobre o rio
@@ -846,6 +708,12 @@ func _bake_world_map(n := 1024, path := "res://assets/textures/ui/world_map.png"
 				if bu.y > 0.3:
 					col = Color(0.22, 0.3, 0.24)
 				shade = 1.0
+			var sq: Vector4 = wg.stream_query(x, z)
+			if sq.x < sq.z + 0.8:
+				col = Color(0.2, 0.42, 0.56)
+				shade = 1.0
+			elif sq.x < sq.z + 2.2:
+				col = col.lerp(Color(0.42, 0.38, 0.28), 0.5)
 			var rd: float = wg.river_dist(x, z)
 			var rw: float = wg.river_half_width(x)
 			if rd < rw:
@@ -876,9 +744,6 @@ func _bake_world_map(n := 1024, path := "res://assets/textures/ui/world_map.png"
 	for poly_col: Array in wp.map_polys:
 		_map_poly(img, poly_col[0], poly_col[1])
 	_map_rect(img, Rect2(-4.0, -17.0, 8.0, 6.0), Color(0.72, 0.38, 0.3))     # casa (telhado)
-	_map_rect(img, Rect2(CAMP_SPOT.x - 5.0, CAMP_SPOT.z - 4.5, 10.0, 9.0), Color(0.55, 0.47, 0.36))
-	for sp: Vector3 in wp.camp_spots:
-		_map_rect(img, Rect2(sp.x - 5.0, sp.z - 4.5, 10.0, 9.0), Color(0.55, 0.47, 0.36))
 	img.generate_mipmaps()
 	img.save_png(path)
 
@@ -929,16 +794,12 @@ func _setup_world_gen() -> void:
 		[-12.0, 0.0, 3.0, 200.0],       # estrada de terra
 		[-8.2, -4.0, 1.2, 5.6],         # calçamento de pedra
 		[-16.3, 5.0, 2.2, 2.2],         # carroça quebrada
-		[CAMP_SPOT.x, CAMP_SPOT.z, 6.5, 6.5],   # acampamento dos bandidos
 		[0.0, -14.0, 4.6, 3.6],         # casa
 		[12.0, -1.6, 2.6, 4.6],         # plataforma e escada
 		[16.5, -9.0, 1.3, 1.1], [16.5, 3.0, 1.8, 1.8],   # blocos de escalada
 		[-4.0, 2.0, 1.8, 0.5], [5.5, 3.1, 1.3, 0.9], [-6.0, -4.0, 0.8, 0.8], [8.0, -10.0, 0.8, 0.8],
 		[-3.0, -22.0, 0.8, 0.8], [7.0, 12.0, 0.3, 5.1],
 	]
-	# clareira de cada terreno de caça (mirante, saleiro, cocho: tools/world_places.gd)
-	for z in HuntingGrounds.ZONES:
-		wg.keep_clear.append([z.at.x, z.at.z, 22.0, 26.0])
 	wg.make_materials()
 	var world := Node3D.new()
 	world.name = "WorldTerrain"
@@ -1160,308 +1021,176 @@ func _item(id: String, display_name: String, desc: String, category: int, weight
 	return d
 
 
-## Preços nas lojas (moedas). Vender rende 40%.
+func _gear_item(id: String, display_name: String, desc: String, category: int, weight: float,
+		max_stack: int, shape: int, size: Vector3, color: Color, extra := {}) -> ItemData:
+	var d := ItemData.new()
+	d.id = StringName(id)
+	d.display_name = display_name
+	d.description = desc
+	d.category = category
+	d.weight = weight
+	d.max_stack = max_stack
+	d.world_shape = shape
+	d.world_size = size
+	d.world_color = color
+	for ext in ["svg", "png"]:
+		var icon_path := "res://assets/icons/items/%s.%s" % [id, ext]
+		if ResourceLoader.exists(icon_path):
+			d.icon = load(icon_path)
+			break
+	for key in extra:
+		d.set(key, extra[key])
+	return d
+
+
+## Preços nas lojas (R$). Vender equipamento usado rende 40%.
 const PRICES := {
-	"can_beans": 3, "cereal_bar": 5, "water_bottle": 6, "soda_can": 2, "bandage": 6, "cheese": 4, "meat_pie": 9,
-	"backpack": 30, "jacket": 25, "leather_armor": 65, "chainmail": 150,
-	"sword": 40, "steel_sword": 115, "shield": 35, "iron_shield": 95, "bow": 45, "war_bow": 125, "arrow": 1,
-	"axe": 30, "firewood": 1, "coin": 1,
-	"mead": 5, "stew": 7, "venison": 6, "deer_hide": 16, "wolf_pelt": 26, "lore_note": 0,
-	"bread": 2, "wheat": 3, "stolen_goods": 0, "ale": 3, "room_key": 0, "cloak": 45,
-	# caça
-	"boar_meat": 5, "boar_hide": 18, "bones": 2, "antlers": 22, "tusks": 20, "fangs": 12, "leather": 22, "herbs": 2,
-	"white_stag_pelt": 650, "iron_tusk": 520, "elder_pelt": 600,
-	# pesca e mapa de caça
-	"fishing_rod": 35, "bait": 1, "trout": 8, "salmon": 22, "carp": 9, "perch": 5, "pike": 18, "seabass": 14,
-	"mackerel": 7, "king_catfish": 480, "roast_fish": 9, "hunting_map": 10,
-	"fur_cloak": 85, "stag_mantle": 420, "elder_cloak": 440, "jacket_fur": 75, "leather_armor_plus": 125,
-	"iron_tusk_shield": 380, "horn_bow": 155, "arrow_broad": 2, "arrow_bodkin": 3, "snare": 12, "camp_kit": 15, "father_bow": 60, "father_letter": 1,
-	"carrot": 2, "oats": 4, "horse_brush": 8, "saddle_leather": 45, "saddle_travel": 60, "blanket_red": 12,
-	"blanket_blue": 12, "blanket_green": 12, "barding_leather": 70, "barding_iron": 160,
-	"seed_wheat": 1, "seed_carrot": 1, "seed_oats": 2, "egg": 2, "milk": 4,
-	"roast_venison": 10, "roast_boar": 12, "burnt_meat": 1, "hunter_stew": 14, "herbal_tea": 6,
-	# ruínas
-	"old_key": 0, "relic_crown": 0, "relic_seal": 500, "relic_tablet": 350, "relic_idol": 420, "ancient_blade": 260,
-	"ancient_mail": 340, "aurenos_bow": 300, "old_book": 0, "lockpick": 4,
+	"can_beans": 18, "cereal_bar": 4, "water_bottle": 3, "soda_can": 6, "bandage": 8, "fish_fillet": 9, "cheese": 22, "meat_pie": 8,
+	"stew": 45, "ale": 9, "coffee": 7, "herbal_tea": 6, "bread": 1, "roast_fish": 20, "burnt_meat": 1,
+	"backpack": 120, "jacket": 260, "cloak": 60, "vest": 140, "boots": 90, "waders": 390, "hat": 45,
+	"axe": 80, "firewood": 2, "coin": 1, "camp_kit": 450, "room_key": 0, "ice_bag": 12, "repellent": 15,
+	"wheat": 3, "carrot": 2, "seed_wheat": 1, "seed_carrot": 1, "seed_oats": 2, "egg": 2, "milk": 4, "oats": 4,
 }
 
 
 func _build_items() -> bool:
 	var C := ItemData.Category
 	var W := ItemData.WorldShape
+	var S := ItemData.Slot
 	var items: Array[ItemData] = [
-		# os nomes internos (ids) continuam os mesmos; o conteúdo agora é medieval
-		_item("can_beans", "Pão", "Pão de centeio, um pouco duro. Sustenta bem.",
-			C.FOOD, 0.45, 4, W.CYLINDER, Vector3(0.16, 0.08, 0.16), Color(0.66, 0.46, 0.25),
-			{"use_verb": "Comer", "restore_food": 35.0, "restore_water": 2.0}),
-		_item("cereal_bar", "Carne seca", "Tira de carne salgada e seca ao sol. Leve e dura semanas.",
-			C.FOOD, 0.1, 6, W.BOX, Vector3(0.14, 0.02, 0.05), Color(0.38, 0.16, 0.1),
-			{"use_verb": "Comer", "restore_food": 18.0}),
-		_item("water_bottle", "Odre de água", "Bolsa de couro com água fresca do riacho.",
-			C.DRINK, 0.6, 3, W.BAG, Vector3(0.14, 0.24, 0.1), Color(0.4, 0.27, 0.15),
+		# ---- comida e bebida (de mercearia e boteco)
+		_item("can_beans", "Marmita", "Arroz, feijão, ovo e farofa. Almoço de pescador.",
+			C.FOOD, 0.6, 3, W.BOX, Vector3(0.18, 0.06, 0.14), Color(0.75, 0.75, 0.72),
+			{"use_verb": "Comer", "restore_food": 55.0, "restore_water": 4.0}),
+		_item("cereal_bar", "Barra de cereal", "Leve, cabe no bolso do colete.",
+			C.FOOD, 0.05, 8, W.BOX, Vector3(0.12, 0.02, 0.04), Color(0.7, 0.55, 0.3),
+			{"use_verb": "Comer", "restore_food": 14.0, "restore_stamina": 10.0}),
+		_item("water_bottle", "Garrafa de água", "Água gelada (se estiver no cooler).",
+			C.DRINK, 0.55, 4, W.CYLINDER, Vector3(0.07, 0.24, 0.07), Color(0.55, 0.75, 0.9),
 			{"use_verb": "Beber", "restore_water": 40.0}),
-		_item("soda_can", "Maçã", "Maçã vermelha e suculenta. Mata a sede e dá um pouco de energia.",
-			C.FOOD, 0.2, 6, W.CYLINDER, Vector3(0.08, 0.08, 0.08), Color(0.62, 0.12, 0.08),
-			{"use_verb": "Comer", "restore_water": 18.0, "restore_food": 8.0, "restore_stamina": 20.0}),
-		_item("bandage", "Atadura de linho", "Faixa de linho limpa para estancar ferimentos.",
-			C.MEDICAL, 0.05, 6, W.BOX, Vector3(0.1, 0.05, 0.1), Color(0.82, 0.78, 0.68),
-			{"use_verb": "Usar", "restore_health": 15.0}),
-		_item("backpack", "Bolsa de viagem", "Bolsa de couro com alças. Aumenta muito o que você consegue carregar.",
-			C.BACKPACK, 1.2, 1, W.BAG, Vector3(0.36, 0.46, 0.2), Color(0.33, 0.22, 0.13),
-			{"equip_slot": ItemData.Slot.BACK, "capacity_bonus": 16.0, "max_durability": 100.0}),
-		_item("cheese", "Queijo", "Roda pequena de queijo curado. Mata a fome e dura muito.",
-			C.FOOD, 0.3, 4, W.CYLINDER, Vector3(0.14, 0.06, 0.14), Color(0.92, 0.78, 0.36),
-			{"use_verb": "Comer", "restore_food": 26.0, "restore_stamina": 10.0}),
-		_item("meat_pie", "Torta de carne", "Torta de massa grossa recheada de carne e cebola. Refeição de verdade.",
-			C.FOOD, 0.5, 3, W.CYLINDER, Vector3(0.2, 0.06, 0.2), Color(0.7, 0.45, 0.2),
-			{"use_verb": "Comer", "restore_food": 55.0, "restore_health": 8.0}),
-		_item("mead", "Hidromel", "Vinho de mel da taverna. Esquenta o corpo e devolve o fôlego.",
-			C.FOOD, 0.6, 3, W.CYLINDER, Vector3(0.09, 0.22, 0.09), Color(0.75, 0.55, 0.2),
-			{"use_verb": "Beber", "restore_water": 30.0, "restore_stamina": 35.0}),
-		_item("stew", "Ensopado", "Tigela de ensopado quente de carne e raízes. A melhor refeição da estrada.",
-			C.FOOD, 0.6, 3, W.CYLINDER, Vector3(0.18, 0.08, 0.18), Color(0.55, 0.3, 0.15),
-			{"use_verb": "Comer", "restore_food": 60.0, "restore_health": 12.0}),
-		_item("venison", "Carne de caça", "Carne de cervo. Enche a barriga; vende bem nas vilas.",
-			C.FOOD, 0.8, 5, W.BOX, Vector3(0.2, 0.08, 0.14), Color(0.55, 0.18, 0.15),
-			{"use_verb": "Comer", "restore_food": 32.0}),
-		_item("deer_hide", "Pele de cervo", "Couro cru de cervo. O alfaiate paga bem.",
-			C.MISC, 1.5, 5, W.BOX, Vector3(0.4, 0.04, 0.3), Color(0.55, 0.38, 0.22)),
-		_item("wolf_pelt", "Pele de lobo", "Pelagem grossa de lobo. Troféu de caçador; vale bom dinheiro.",
-			C.MISC, 1.8, 5, W.BOX, Vector3(0.45, 0.05, 0.3), Color(0.45, 0.44, 0.42)),
-		_item("bread", "Pão", "Pão redondo da padaria, ainda morno. Barato e enche bem.",
-			C.FOOD, 0.3, 6, W.CYLINDER, Vector3(0.18, 0.08, 0.18), Color(0.78, 0.55, 0.28),
-			{"use_verb": "Comer", "restore_food": 22.0, "restore_stamina": 6.0}),
-		_item("wheat", "Feixe de trigo", "Trigo colhido e amarrado. Para o contrato da colheita.",
-			C.MISC, 0.6, 10, W.CYLINDER, Vector3(0.12, 0.5, 0.12), Color(0.85, 0.7, 0.32)),
-		_item("stolen_goods", "Fardo de tecidos", "Fardo de tecidos roubado da feira. Devolva no quadro de avisos.",
-			C.MISC, 2.0, 1, W.BOX, Vector3(0.5, 0.3, 0.35), Color(0.55, 0.3, 0.45)),
-		_item("coin", "Moedas", "Moedas de prata de Valdoria. Compram comida, roupas e armas nas vilas.",
-			C.MISC, 0.0, 9999, W.CYLINDER, Vector3(0.1, 0.035, 0.1), Color(0.86, 0.7, 0.3)),
-		_item("leather_armor", "Armadura de couro", "Couro fervido e rebitado sobre o gibão. Segura um quarto do dano.",
-			C.CLOTHING, 4.0, 1, W.BOX, Vector3(0.45, 0.12, 0.35), Color(0.45, 0.28, 0.16),
-			{"equip_slot": ItemData.Slot.BODY, "armor": 0.25, "capacity_bonus": 1.0, "warmth": 0.3}),
-		_item("chainmail", "Cota de malha", "Milhares de anéis de ferro. Pesada, mas segura quase metade do dano.",
-			C.CLOTHING, 9.0, 1, W.BOX, Vector3(0.45, 0.12, 0.35), Color(0.62, 0.64, 0.66),
-			{"equip_slot": ItemData.Slot.BODY, "armor": 0.42, "warmth": 0.12}),
-		_item("steel_sword", "Espada de aço", "Aço temperado de Valdoria: mais dano e não perde o fio tão fácil.",
-			C.WEAPON, 1.5, 1, W.BOX, Vector3(0.08, 0.06, 1.0), Color(0.75, 0.77, 0.8),
-			{"equip_slot": ItemData.Slot.MELEE, "weapon_kind": ItemData.WeaponKind.MELEE, "damage": 36.0,
-			"attack_range": 2.0, "attack_stamina": 11.0, "attack_cooldown": 0.5, "max_durability": 900.0,
-			"world_rotation": Vector3(0, 0, 90), "model_from": "sword"}),
-		_item("iron_shield", "Escudo de ferro", "Escudo redondo forrado de ferro. Defende gastando menos fôlego.",
-			C.WEAPON, 5.0, 1, W.BOX, Vector3(0.7, 0.1, 0.7), Color(0.5, 0.5, 0.52),
-			{"equip_slot": ItemData.Slot.SHIELD, "armor": 0.35, "world_rotation": Vector3(-90, 0, 0),
-			"model_from": "shield"}),
-		_item("war_bow", "Arco de guerra", "Arco de chifre e tendão: atira mais forte e mais longe.",
-			C.WEAPON, 1.2, 1, W.BOX, Vector3(0.06, 0.2, 1.45), Color(0.3, 0.18, 0.08),
-			{"equip_slot": ItemData.Slot.RANGED, "weapon_kind": ItemData.WeaponKind.BOW, "damage": 62.0,
-			"attack_range": 150.0, "attack_cooldown": 0.85, "magazine_size": 1, "ammo_item": &"arrow",
-			"max_durability": 500.0, "world_rotation": Vector3(90, 0, 0), "model_from": "bow"}),
-		_item("jacket", "Gibão acolchoado", "Gibão de linho em camadas costuradas. Amortece golpes e aquece.",
-			C.CLOTHING, 1.5, 1, W.BOX, Vector3(0.45, 0.08, 0.35), Color(0.36, 0.29, 0.2),
-			{"equip_slot": ItemData.Slot.BODY, "capacity_bonus": 4.0, "max_durability": 100.0, "warmth": 0.35}),
-		_item("cloak", "Capa de lã", "Capa comprida de lã grossa presa nos ombros. Esquenta muito no frio e na neve, e balança com o vento.",
-			C.CLOTHING, 1.4, 1, W.BOX, Vector3(0.5, 0.06, 0.4), Color(0.24, 0.3, 0.22),
-			{"equip_slot": ItemData.Slot.CLOAK, "warmth": 0.55, "max_durability": 200.0}),
-		_item("ale", "Cerveja", "Caneca de cerveja escura da taverna, com espuma. Refresca e anima.",
-			C.DRINK, 0.6, 3, W.CYLINDER, Vector3(0.09, 0.12, 0.09), Color(0.55, 0.34, 0.1),
-			{"use_verb": "Beber", "restore_water": 28.0, "restore_stamina": 20.0, "restore_food": 4.0}),
-		_item("room_key", "Chave do quarto", "Chave de ferro da hospedaria. Abre o quarto alugado até o meio-dia.",
-			C.MISC, 0.05, 1, W.BOX, Vector3(0.08, 0.02, 0.03), Color(0.55, 0.5, 0.42)),
-		_item("sword", "Espada", "Espada de mão com guarda reta. Rápida, equilibrada, mortal nas mãos certas.",
-			C.WEAPON, 1.3, 1, W.BOX, Vector3(0.04, 0.22, 0.95), Color(0.6, 0.6, 0.62),
-			{"equip_slot": ItemData.Slot.MELEE, "weapon_kind": ItemData.WeaponKind.MELEE, "damage": 26.0,
-			"attack_range": 1.9, "attack_stamina": 11.0, "attack_cooldown": 0.5, "max_durability": 400.0,
-			"world_rotation": Vector3(90, 20, 0)}),
-		_item("shield", "Escudo redondo", "Escudo de tábuas com aro e umbo de ferro. Defende e apara golpes.",
-			C.WEAPON, 3.5, 1, W.BOX, Vector3(0.76, 0.1, 0.76), Color(0.42, 0.3, 0.18),
-			{"equip_slot": ItemData.Slot.SHIELD, "max_durability": 300.0, "world_rotation": Vector3(-90, 0, 0)}),
-		_item("bow", "Arco longo", "Arco de teixo com empunhadura de couro. Mire com calma e solte: a flecha cai com a distância.",
-			C.WEAPON, 1.0, 1, W.BOX, Vector3(0.06, 0.2, 1.45), Color(0.42, 0.24, 0.1),
-			{"equip_slot": ItemData.Slot.RANGED, "weapon_kind": ItemData.WeaponKind.BOW, "damage": 42.0,
-			"attack_range": 120.0, "attack_cooldown": 0.85, "magazine_size": 1, "ammo_item": &"arrow",
-			"max_durability": 300.0, "world_rotation": Vector3(90, 0, 0)}),
-		_item("father_bow", "Arco do seu pai", "O arco de teixo do seu pai, com a empunhadura gasta pela mão dele. Um pouco mais forte que o arco longo comum.",
-			C.WEAPON, 1.0, 1, W.BOX, Vector3(0.06, 0.2, 1.45), Color(0.38, 0.22, 0.1),
-			{"model_from": "bow", "equip_slot": ItemData.Slot.RANGED, "weapon_kind": ItemData.WeaponKind.BOW, "damage": 48.0,
-			"attack_range": 125.0, "attack_cooldown": 0.8, "magazine_size": 1, "ammo_item": &"arrow",
-			"max_durability": 420.0, "world_rotation": Vector3(90, 0, 0)}),
-		_item("father_letter", "Carta do seu pai", "A carta que estava no baú do alçapão, com a letra apertada do seu pai.",
-			C.MISC, 0.01, 1, W.BOX, Vector3(0.2, 0.01, 0.27), Color(0.9, 0.85, 0.72), {"use_verb": "Ler"}),
-		_item("carrot", "Cenoura", "Doce e crocante. Cavalo nenhum resiste (e você também pode comer).",
-			C.FOOD, 0.08, 20, W.BOX, Vector3(0.04, 0.04, 0.18), Color(0.95, 0.5, 0.12), {"use_verb": "Comer", "restore_food": 4.0}),
-		_item("seed_wheat", "Sementes de trigo", "Um saco planta um canteiro inteiro: 4 feixes de trigo em 30 horas.",
-			C.MISC, 0.1, 20, W.BAG, Vector3(0.12, 0.16, 0.08), Color(0.72, 0.6, 0.35)),
-		_item("seed_carrot", "Sementes de cenoura", "Um saco planta um canteiro inteiro: 8 cenouras em 20 horas.",
-			C.MISC, 0.1, 20, W.BAG, Vector3(0.12, 0.16, 0.08), Color(0.8, 0.5, 0.25)),
-		_item("seed_oats", "Sementes de aveia", "Um saco planta um canteiro inteiro: 2 sacos de aveia em 26 horas.",
-			C.MISC, 0.1, 20, W.BAG, Vector3(0.12, 0.16, 0.08), Color(0.75, 0.7, 0.5)),
-		_item("egg", "Ovo", "Ovo fresco do galinheiro. Melhor cozido, mas cru também mata a fome.",
-			C.FOOD, 0.06, 12, W.CYLINDER, Vector3(0.05, 0.07, 0.05), Color(0.95, 0.9, 0.8), {"use_verb": "Comer", "restore_food": 6.0}),
-		_item("milk", "Jarra de leite", "Leite das vacas do curral, ainda morno.",
-			C.DRINK, 0.7, 4, W.CYLINDER, Vector3(0.1, 0.2, 0.1), Color(0.96, 0.95, 0.9),
-			{"use_verb": "Beber", "restore_water": 30.0, "restore_food": 8.0}),
-		_item("oats", "Saco de aveia", "Ração de cavalo: mata a fome dele de verdade (dê em Cuidar, perto do cavalo).",
-			C.MISC, 0.5, 10, W.BOX, Vector3(0.22, 0.3, 0.16), Color(0.78, 0.68, 0.45)),
-		_item("horse_brush", "Escova de cavalo", "Cerdas duras de crina. Escovar com ela limpa muito mais e o cavalo adora.",
-			C.MISC, 0.2, 1, W.BOX, Vector3(0.16, 0.06, 0.08), Color(0.5, 0.32, 0.18)),
-		_item("saddle_leather", "Sela de couro", "Couro curtido, bem moldada: o cavalo galopa mais solto (+velocidade, +fôlego).",
-			C.MISC, 4.0, 1, W.BOX, Vector3(0.6, 0.25, 0.5), Color(0.3, 0.17, 0.09)),
-		_item("saddle_travel", "Sela de viagem", "Larga e com alforjes: o cavalo aguenta muito mais estrada (+fôlego).",
-			C.MISC, 5.0, 1, W.BOX, Vector3(0.7, 0.3, 0.55), Color(0.38, 0.25, 0.14)),
-		_item("blanket_red", "Manta vermelha", "Manta de lã para pôr debaixo da sela.", C.MISC, 1.0, 1, W.BOX,
-			Vector3(0.5, 0.05, 0.4), Color(0.6, 0.12, 0.1)),
-		_item("blanket_blue", "Manta azul", "Manta de lã para pôr debaixo da sela.", C.MISC, 1.0, 1, W.BOX,
-			Vector3(0.5, 0.05, 0.4), Color(0.15, 0.25, 0.55)),
-		_item("blanket_green", "Manta verde", "Manta de lã para pôr debaixo da sela.", C.MISC, 1.0, 1, W.BOX,
-			Vector3(0.5, 0.05, 0.4), Color(0.18, 0.38, 0.2)),
-		_item("barding_leather", "Barda de couro", "Proteção de couro para o pescoço e o peito do cavalo: ele se assusta menos e protege o cavaleiro.",
-			C.MISC, 8.0, 1, W.BOX, Vector3(0.6, 0.4, 0.5), Color(0.35, 0.22, 0.12)),
-		_item("barding_iron", "Barda de ferro", "Placas de ferro sobre couro: o cavalo quase não se assusta e o cavaleiro fica bem protegido (um pouco mais lento).",
-			C.MISC, 14.0, 1, W.BOX, Vector3(0.6, 0.4, 0.5), Color(0.55, 0.56, 0.58)),
-		_item("arrow", "Flechas", "Flechas com ponta de ferro e penas. Dá para recolher as que não quebram.",
-			C.AMMO, 0.04, 30, W.BOX, Vector3(0.02, 0.02, 0.8), Color(0.62, 0.48, 0.3),
-			{"world_rotation": Vector3(90, 0, 0)}),
-		_item("axe", "Machado", "Machado de lenhador. Corta árvores e é uma arma brutal, mas pesada.",
-			C.WEAPON, 1.8, 1, W.BOX, Vector3(0.05, 0.25, 0.75), Color(0.55, 0.38, 0.22),
-			{"equip_slot": ItemData.Slot.MELEE, "weapon_kind": ItemData.WeaponKind.MELEE, "damage": 34.0,
-			"attack_range": 1.6, "attack_stamina": 16.0, "attack_cooldown": 0.7, "max_durability": 160.0,
-			"chop_power": 1.0, "world_rotation": Vector3(90, 10, 0)}),
-		_item("firewood", "Lenha", "Madeira de árvore cortada. Três lenhas fazem uma fogueira; uma mantém o fogo aceso.",
-			C.MISC, 1.0, 10, W.BOX, Vector3(0.42, 0.13, 0.13), Color(0.5, 0.35, 0.2),
-			{"world_rotation": Vector3(0, 30, 0)}),
-		# ---- caça: carnes, couros e troféus
-		_item("boar_meat", "Carne de javali", "Carne crua, gorda e escura. Crua alimenta pouco; assada na fogueira vira um banquete.",
-			C.FOOD, 0.9, 6, W.BOX, Vector3(0.2, 0.09, 0.15), Color(0.5, 0.16, 0.14),
-			{"use_verb": "Comer crua", "restore_food": 14.0}),
-		_item("boar_hide", "Couro de javali", "Couro cru, grosso e cerdoso. Curtido vira couro de armadura.",
-			C.MISC, 1.8, 5, W.BOX, Vector3(0.42, 0.05, 0.3), Color(0.25, 0.2, 0.16)),
-		_item("bones", "Ossos", "Ossos limpos de caça. Viram ponta de flecha, cabo de faca e cola de osso.",
-			C.MISC, 0.2, 20, W.BOX, Vector3(0.2, 0.04, 0.04), Color(0.85, 0.82, 0.72)),
-		_item("antlers", "Galhada de cervo", "Chifres de um cervo macho. Arqueiros fazem arcos de chifre; vale bem na feira.",
-			C.MISC, 0.8, 6, W.BOX, Vector3(0.4, 0.3, 0.1), Color(0.72, 0.62, 0.48)),
-		_item("tusks", "Presas de javali", "Par de presas curvas. Troféu de caçador e reforço de escudo.",
-			C.MISC, 0.3, 10, W.BOX, Vector3(0.14, 0.04, 0.04), Color(0.92, 0.88, 0.78)),
-		_item("fangs", "Presas de lobo", "Dentes de lobo. Os caçadores pagam por elas como prova da caçada.",
-			C.MISC, 0.1, 20, W.BOX, Vector3(0.06, 0.02, 0.02), Color(0.92, 0.9, 0.84)),
-		_item("leather", "Couro curtido", "Couro limpo, curtido na fumaça. Faz e conserta roupas, armaduras e laços.",
-			C.MISC, 1.0, 10, W.BOX, Vector3(0.36, 0.03, 0.26), Color(0.48, 0.3, 0.17)),
-		_item("herbs", "Ervas do campo", "Tomilho, sálvia e camomila. Fazem chá e temperam a comida.",
-			C.MISC, 0.05, 12, W.BOX, Vector3(0.1, 0.06, 0.06), Color(0.4, 0.55, 0.3)),
-		_item("white_stag_pelt", "Pele do Cervo Branco", "Pele branca, macia e quente como nenhuma outra. Dizem que quem a veste anda entre os bichos sem ser notado.",
-			C.MISC, 2.0, 1, W.BOX, Vector3(0.5, 0.05, 0.36), Color(0.95, 0.95, 0.93)),
-		_item("iron_tusk", "Presa de Ferro", "A presa do javali lendário: dura como metal. Um ferreiro sabe o que fazer com ela.",
-			C.MISC, 0.8, 1, W.BOX, Vector3(0.3, 0.06, 0.06), Color(0.55, 0.55, 0.52)),
-		_item("elder_pelt", "Pelagem do Lobo Ancião", "Pelagem negra, longa e grossa. Mais quente que três capas de lã.",
-			C.MISC, 2.4, 1, W.BOX, Vector3(0.55, 0.06, 0.38), Color(0.12, 0.12, 0.13)),
-		# ---- roupas e equipamento feitos com a caça
-		_item("fur_cloak", "Capa de pele de lobo", "Capa de peles de lobo costuradas sobre couro. Esquenta muito; o vento não atravessa.",
-			C.CLOTHING, 2.2, 1, W.BOX, Vector3(0.5, 0.07, 0.4), Color(0.42, 0.4, 0.37),
-			{"equip_slot": ItemData.Slot.CLOAK, "warmth": 0.75, "max_durability": 260.0, "armor": 0.04}),
-		_item("stag_mantle", "Manto do Cervo Branco", "Manto da pele do Cervo Branco. Quente, leve — e os bichos do mato quase não percebem quem o veste.",
-			C.CLOTHING, 1.6, 1, W.BOX, Vector3(0.5, 0.06, 0.4), Color(0.92, 0.92, 0.9),
-			{"equip_slot": ItemData.Slot.CLOAK, "warmth": 0.8, "max_durability": 400.0}),
-		_item("elder_cloak", "Capa do Lobo Ancião", "Capa negra da pelagem do Lobo Ancião. A mais quente do reino; os lobos sentem o cheiro do líder e hesitam.",
-			C.CLOTHING, 2.6, 1, W.BOX, Vector3(0.55, 0.07, 0.42), Color(0.12, 0.12, 0.13),
-			{"equip_slot": ItemData.Slot.CLOAK, "warmth": 0.95, "armor": 0.08, "max_durability": 450.0}),
-		_item("jacket_fur", "Gibão forrado de pele", "Gibão acolchoado forrado de pele por dentro. Aguenta a neve de Alvaneve.",
-			C.CLOTHING, 2.2, 1, W.BOX, Vector3(0.45, 0.09, 0.35), Color(0.4, 0.33, 0.24),
-			{"equip_slot": ItemData.Slot.BODY, "capacity_bonus": 4.0, "max_durability": 140.0, "warmth": 0.6, "armor": 0.08}),
-		_item("leather_armor_plus", "Armadura de couro reforçada", "Couro de javali curtido e placas de osso sobre o couro fervido. Mais dura que a comum.",
-			C.CLOTHING, 5.0, 1, W.BOX, Vector3(0.45, 0.12, 0.35), Color(0.38, 0.25, 0.15),
-			{"equip_slot": ItemData.Slot.BODY, "armor": 0.32, "capacity_bonus": 1.0, "warmth": 0.32, "max_durability": 220.0}),
-		_item("iron_tusk_shield", "Escudo Presa-de-Ferro", "Escudo forrado com o couro e a presa do javali lendário. Quase nada atravessa.",
-			C.WEAPON, 4.5, 1, W.BOX, Vector3(0.76, 0.1, 0.76), Color(0.3, 0.26, 0.22),
-			{"equip_slot": ItemData.Slot.SHIELD, "armor": 0.5, "max_durability": 600.0, "world_rotation": Vector3(-90, 0, 0),
-			"model_from": "shield"}),
-		_item("horn_bow", "Arco de chifre", "Arco curto de chifre de cervo e tendão. Forte como o de guerra, leve como o longo.",
-			C.WEAPON, 1.0, 1, W.BOX, Vector3(0.06, 0.2, 1.3), Color(0.6, 0.5, 0.36),
-			{"equip_slot": ItemData.Slot.RANGED, "weapon_kind": ItemData.WeaponKind.BOW, "damage": 54.0,
-			"attack_range": 135.0, "attack_cooldown": 0.8, "magazine_size": 1, "ammo_item": &"arrow",
-			"max_durability": 420.0, "world_rotation": Vector3(90, 0, 0), "model_from": "bow"}),
-		_item("arrow_broad", "Flechas de caça", "Ponta larga de osso: abre ferida que sangra. O bicho ferido deixa rastro de sangue.",
-			C.AMMO, 0.05, 30, W.BOX, Vector3(0.02, 0.02, 0.8), Color(0.75, 0.66, 0.5),
-			{"world_rotation": Vector3(90, 0, 0), "model_from": "arrow"}),
-		_item("arrow_bodkin", "Flechas perfurantes", "Ponta fina de aço temperado: atravessa escudo e cota de malha.",
-			C.AMMO, 0.05, 30, W.BOX, Vector3(0.02, 0.02, 0.8), Color(0.5, 0.52, 0.55),
-			{"world_rotation": Vector3(90, 0, 0), "model_from": "arrow"}),
-		_item("fishing_rod", "Vara de pesca", "Vara de bambu com molinete, linha, anzol e boia. Na beira da água, \"Pescar\".",
-			C.TOOL, 1.0, 1, W.BOX, Vector3(1.2, 0.04, 0.04), Color(0.55, 0.42, 0.24),
-			{"use_verb": "Pescar"}),
-		_item("bait", "Minhocas (isca)", "Lata de minhocas. Com isca o peixe morde quase duas vezes mais rápido.",
-			C.MISC, 0.02, 30, W.BOX, Vector3(0.08, 0.06, 0.08), Color(0.45, 0.3, 0.25)),
-		_item("trout", "Truta", "Peixe de rio, de carne rosada. Assada na fogueira é uma delícia.",
-			C.FOOD, 0.6, 5, W.BOX, Vector3(0.3, 0.06, 0.08), Color(0.55, 0.52, 0.42), {"use_verb": "Comer cru", "restore_food": 8.0}),
-		_item("salmon", "Salmão", "Peixe grande que sobe o rio. Raro e bem pago.",
-			C.FOOD, 1.6, 3, W.BOX, Vector3(0.5, 0.1, 0.12), Color(0.75, 0.55, 0.45), {"use_verb": "Comer cru", "restore_food": 12.0}),
-		_item("carp", "Carpa", "Peixe de lago e de brejo, gordo e dourado.",
-			C.FOOD, 1.0, 5, W.BOX, Vector3(0.38, 0.1, 0.12), Color(0.6, 0.48, 0.22), {"use_verb": "Comer cru", "restore_food": 9.0}),
-		_item("perch", "Perca", "Peixe pequeno de listras. Fácil de pescar.",
-			C.FOOD, 0.4, 8, W.BOX, Vector3(0.22, 0.06, 0.07), Color(0.5, 0.55, 0.3), {"use_verb": "Comer cru", "restore_food": 6.0}),
-		_item("pike", "Lúcio", "Predador dos lagos, cheio de dentes. Briga muito na linha.",
-			C.FOOD, 1.8, 3, W.BOX, Vector3(0.6, 0.08, 0.1), Color(0.38, 0.45, 0.28), {"use_verb": "Comer cru", "restore_food": 12.0}),
-		_item("seabass", "Robalo", "Peixe do mar, de carne branca. Os mercadores da costa pagam bem.",
-			C.FOOD, 1.2, 4, W.BOX, Vector3(0.45, 0.1, 0.12), Color(0.7, 0.72, 0.75), {"use_verb": "Comer cru", "restore_food": 10.0}),
-		_item("mackerel", "Cavala", "Peixe do mar, azulado e listrado.",
-			C.FOOD, 0.6, 6, W.BOX, Vector3(0.3, 0.06, 0.08), Color(0.35, 0.5, 0.55), {"use_verb": "Comer cru", "restore_food": 7.0}),
-		_item("king_catfish", "Bagre-Rei", "O peixe lendário do Lago do Norte: barbatanas como remos, bigodes de um palmo. Vale uma fortuna na casa de caça.",
-			C.MISC, 4.0, 1, W.BOX, Vector3(1.2, 0.25, 0.3), Color(0.25, 0.24, 0.2)),
-		_item("roast_fish", "Peixe assado", "Peixe assado no espeto, casquinha dourada.",
-			C.FOOD, 0.5, 5, W.BOX, Vector3(0.3, 0.06, 0.08), Color(0.55, 0.38, 0.18),
-			{"use_verb": "Comer", "restore_food": 30.0, "buff": "farto", "buff_time": 360.0}),
-		_item("hunting_map", "Mapa de caça", "Mapa do caçador-mor de Valdoria: onde vivem os cervos, javalis e lobos, os bons pontos de pesca e os lugares dos bichos lendários.",
-			C.TOOL, 0.1, 1, W.BOX, Vector3(0.25, 0.02, 0.2), Color(0.8, 0.72, 0.55), {"use_verb": "Abrir o mapa"}),
-		_item("snare", "Armadilha de laço", "Laço de couro preso numa estaca. Arme no rastro dos bichos; com carne de isca, eles vêm.",
-			C.TOOL, 0.6, 5, W.BOX, Vector3(0.3, 0.06, 0.06), Color(0.45, 0.32, 0.2),
-			{"use_verb": "Armar"}),
-		_item("camp_kit", "Kit de acampamento", "Barraca de lona, estacas, marreta, panela e espeto. Monte seu acampamento onde a noite pegar.",
-			C.TOOL, 3.0, 1, W.BAG, Vector3(0.5, 0.3, 0.3), Color(0.5, 0.44, 0.3),
+		_item("soda_can", "Refrigerante", "Lata de guaraná. Mata a sede e dá um gás.",
+			C.DRINK, 0.36, 6, W.CYLINDER, Vector3(0.066, 0.12, 0.066), Color(0.15, 0.55, 0.2),
+			{"use_verb": "Beber", "restore_water": 25.0, "restore_stamina": 15.0}),
+		_item("coffee", "Café (garrafa térmica)", "Café passado de manhã cedo. Acorda e firma a mão.",
+			C.DRINK, 0.8, 2, W.CYLINDER, Vector3(0.09, 0.28, 0.09), Color(0.6, 0.12, 0.1),
+			{"use_verb": "Beber", "restore_water": 15.0, "restore_stamina": 35.0, "buff": "vigor", "buff_time": 600.0}),
+		_item("herbal_tea", "Chimarrão", "Cuia e erva-mate: na serra fria, esquenta por dentro.",
+			C.DRINK, 0.7, 2, W.CYLINDER, Vector3(0.1, 0.12, 0.1), Color(0.35, 0.5, 0.2),
+			{"use_verb": "Tomar", "restore_water": 30.0, "restore_stamina": 20.0, "buff": "aquecido", "buff_time": 900.0}),
+		_item("bread", "Pão francês", "Pãozinho da padaria. Também serve de isca (miolo).",
+			C.FOOD, 0.05, 10, W.CYLINDER, Vector3(0.12, 0.06, 0.07), Color(0.82, 0.62, 0.32),
+			{"use_verb": "Comer", "restore_food": 12.0}),
+		_item("cheese", "Queijo minas", "Queijo fresco de fazenda.",
+			C.FOOD, 0.5, 2, W.CYLINDER, Vector3(0.14, 0.06, 0.14), Color(0.95, 0.93, 0.82),
+			{"use_verb": "Comer", "restore_food": 30.0}),
+		_item("meat_pie", "Pastel", "Pastel de feira, de carne. Quentinho.",
+			C.FOOD, 0.15, 4, W.BOX, Vector3(0.16, 0.03, 0.1), Color(0.85, 0.65, 0.3),
+			{"use_verb": "Comer", "restore_food": 22.0}),
+		_item("stew", "Moqueca de peixe", "Peixe, coentro, dendê e leite de coco na panela de barro. Deixa a pessoa forte e satisfeita por horas.",
+			C.FOOD, 0.9, 2, W.CYLINDER, Vector3(0.22, 0.09, 0.22), Color(0.85, 0.45, 0.15),
+			{"use_verb": "Comer", "restore_food": 80.0, "restore_health": 15.0, "restore_water": 10.0, "buff": "farto", "buff_time": 1500.0}),
+		_item("ale", "Cerveja", "Long neck estupidamente gelada.",
+			C.DRINK, 0.4, 6, W.CYLINDER, Vector3(0.065, 0.22, 0.065), Color(0.45, 0.28, 0.08),
+			{"use_verb": "Beber", "restore_water": 18.0, "restore_stamina": 5.0}),
+		_item("roast_fish", "Peixe assado", "Peixe assado na brasa, com sal grosso e limão.",
+			C.FOOD, 0.5, 5, W.BOX, Vector3(0.3, 0.06, 0.08), Color(0.6, 0.4, 0.18),
+			{"use_verb": "Comer", "restore_food": 40.0, "restore_health": 5.0, "buff": "farto", "buff_time": 600.0}),
+		_item("burnt_meat", "Peixe queimado", "Passou do ponto na grelha: preto por fora, seco por dentro.",
+			C.FOOD, 0.3, 4, W.BOX, Vector3(0.14, 0.05, 0.08), Color(0.1, 0.07, 0.05),
+			{"use_verb": "Comer", "restore_food": 15.0}),
+		_item("fish_fillet", "Filé de peixe", "Peixe limpo, pronto para a grelha, a panela ou para cortar isca. Estraga rápido fora do gelo.",
+			C.FOOD, 0.3, 10, W.BOX, Vector3(0.2, 0.03, 0.08), Color(0.92, 0.82, 0.78),
+			{"use_verb": "Comer cru", "restore_food": 6.0}),
+		_item("bandage", "Curativo", "Gaze e esparadrapo para cortes de anzol e de ferrão.",
+			C.MEDICAL, 0.05, 6, W.BOX, Vector3(0.1, 0.05, 0.1), Color(0.95, 0.95, 0.95),
+			{"use_verb": "Usar", "restore_health": 18.0}),
+		_item("repellent", "Repelente", "Contra pernilongo e borrachudo na beira do rio ao entardecer.",
+			C.MEDICAL, 0.15, 3, W.CYLINDER, Vector3(0.05, 0.15, 0.05), Color(0.3, 0.6, 0.85),
+			{"use_verb": "Passar", "restore_stamina": 5.0, "buff": "repelente", "buff_time": 1800.0}),
+		# ---- roupa de pescador
+		_item("backpack", "Mochila", "Mochila de lona com bolsos. Leva bem mais coisa.",
+			C.BACKPACK, 0.9, 1, W.BAG, Vector3(0.36, 0.48, 0.22), Color(0.3, 0.36, 0.25),
+			{"equip_slot": S.BACK, "capacity_bonus": 18.0, "max_durability": 400.0}),
+		_item("jacket", "Jaqueta impermeável", "Corta-vento e chuva. Esquenta na serra e no fim de tarde.",
+			C.CLOTHING, 0.8, 1, W.BOX, Vector3(0.45, 0.08, 0.35), Color(0.2, 0.32, 0.45),
+			{"equip_slot": S.BODY, "capacity_bonus": 2.0, "max_durability": 300.0, "warmth": 0.55}),
+		_item("vest", "Colete de pesca", "Colete cheio de bolsos para anzol, alicate e iscas: carrega mais equipamento.",
+			C.CLOTHING, 0.5, 1, W.BOX, Vector3(0.45, 0.06, 0.35), Color(0.55, 0.5, 0.32),
+			{"equip_slot": S.BODY, "capacity_bonus": 7.0, "max_durability": 300.0, "warmth": 0.15}),
+		_item("cloak", "Capa de chuva", "Capa plástica por cima da roupa: a chuva não molha.",
+			C.CLOTHING, 0.4, 1, W.BOX, Vector3(0.45, 0.05, 0.35), Color(0.9, 0.75, 0.15),
+			{"equip_slot": S.CLOAK, "max_durability": 200.0, "warmth": 0.25}),
+		_item("hat", "Chapéu de pescador", "Aba larga contra o sol do meio-dia: cansa menos no calor.",
+			C.CLOTHING, 0.15, 1, W.BOX, Vector3(0.32, 0.1, 0.32), Color(0.7, 0.62, 0.42),
+			{"equip_slot": S.HEAD, "max_durability": 400.0}),
+		_item("boots", "Botas de borracha", "Entra no raso (até a canela) sem molhar o pé.",
+			C.CLOTHING, 1.4, 1, W.BOX, Vector3(0.3, 0.35, 0.12), Color(0.12, 0.25, 0.15),
+			{"equip_slot": S.FEET, "max_durability": 500.0, "warmth": 0.1}),
+		_item("waders", "Macacão impermeável (wader)", "Macacão de borracha até o peito: dá para entrar no rio até a cintura e pescar de dentro da água.",
+			C.CLOTHING, 2.2, 1, W.BOX, Vector3(0.45, 0.1, 0.4), Color(0.22, 0.24, 0.2),
+			{"equip_slot": S.FEET, "max_durability": 450.0, "warmth": 0.35}),
+		# ---- camping, gelo e diversos
+		_item("ice_bag", "Saco de gelo (5 kg)", "Gelo em cubos. Coloque no cooler para conservar os peixes (derrete com o calor).",
+			C.MISC, 5.0, 4, W.BAG, Vector3(0.3, 0.12, 0.22), Color(0.85, 0.92, 0.98)),
+		_item("axe", "Machadinha", "Para rachar lenha no acampamento.",
+			C.TOOL, 1.0, 1, W.BOX, Vector3(0.12, 0.05, 0.45), Color(0.45, 0.45, 0.47),
+			{"max_durability": 500.0, "chop_power": 1.0}),
+		_item("firewood", "Lenha", "Uns pedaços de madeira seca. Três fazem uma fogueira.",
+			C.MISC, 1.2, 6, W.BOX, Vector3(0.45, 0.1, 0.1), Color(0.45, 0.3, 0.18)),
+		_item("camp_kit", "Kit de camping", "Barraca, colchonete, fogareiro, grelha e panela. Acampe na beira do rio e pesque de madrugada.",
+			C.TOOL, 4.5, 1, W.BAG, Vector3(0.5, 0.3, 0.3), Color(0.25, 0.45, 0.3),
 			{"use_verb": "Montar acampamento"}),
-		# ---- comida de fogueira (bônus que duram)
-		_item("roast_venison", "Lombo de cervo assado", "Assado no espeto, com sal e ervas. Enche e deixa a pessoa forte por um bom tempo.",
-			C.FOOD, 0.6, 4, W.BOX, Vector3(0.2, 0.08, 0.14), Color(0.45, 0.25, 0.12),
-			{"use_verb": "Comer", "restore_food": 55.0, "restore_health": 8.0, "buff": "farto", "buff_time": 900.0}),
-		_item("roast_boar", "Pernil de javali assado", "Gordo, tostado por fora e suculento. Ninguém sente fome depois dele.",
-			C.FOOD, 0.8, 4, W.BOX, Vector3(0.24, 0.1, 0.16), Color(0.5, 0.28, 0.12),
-			{"use_verb": "Comer", "restore_food": 68.0, "restore_health": 10.0, "buff": "farto", "buff_time": 1200.0}),
-		_item("burnt_meat", "Carne queimada", "Passou do ponto no espeto: preta por fora, seca por dentro. Mata a fome, mas sem gosto nenhum.",
-			C.FOOD, 0.3, 4, W.BOX, Vector3(0.14, 0.07, 0.1), Color(0.1, 0.07, 0.05),
-			{"use_verb": "Comer", "restore_food": 18.0}),
-		_item("hunter_stew", "Ensopado do caçador", "Carne, pão e ervas na panela. Esquenta por dentro: o frio pega bem menos.",
-			C.FOOD, 0.7, 3, W.CYLINDER, Vector3(0.18, 0.08, 0.18), Color(0.5, 0.28, 0.14),
-			{"use_verb": "Comer", "restore_food": 70.0, "restore_health": 15.0, "restore_water": 10.0, "buff": "aquecido", "buff_time": 1200.0}),
-		_item("herbal_tea", "Chá de ervas", "Ervas fervidas na panela. Acalma, firma a mão e faz as feridas fecharem mais rápido.",
-			C.DRINK, 0.4, 3, W.CYLINDER, Vector3(0.09, 0.1, 0.09), Color(0.55, 0.48, 0.2),
-			{"use_verb": "Beber", "restore_water": 35.0, "restore_stamina": 25.0, "buff": "vigor", "buff_time": 600.0}),
-		# ---- ruínas e masmorras
-		_item("old_key", "Chave antiga", "Chave de bronze esverdeado. Abre alguma porta antiga por perto.",
-			C.MISC, 0.1, 5, W.BOX, Vector3(0.1, 0.02, 0.03), Color(0.45, 0.55, 0.4)),
-		_item("lockpick", "Gazua", "Ferro torto para abrir fechaduras. Quebra fácil.",
-			C.TOOL, 0.02, 10, W.BOX, Vector3(0.08, 0.01, 0.01), Color(0.45, 0.45, 0.47)),
-		_item("old_book", "Livro antigo", "Páginas amareladas, letra de outra época.",
-			C.MISC, 0.5, 10, W.BOX, Vector3(0.18, 0.05, 0.24), Color(0.4, 0.22, 0.14)),
-		_item("relic_crown", "Coroa de Varn", "A coroa de ferro e ouro do último rei de Varn. O lorde de Valdoria daria muito por ela.",
-			C.MISC, 1.2, 1, W.CYLINDER, Vector3(0.2, 0.08, 0.2), Color(0.85, 0.7, 0.3)),
-		_item("relic_seal", "Selo dos Monges", "Selo de prata da ordem que guardava as catacumbas. Os monges de Valdoria pagam bem.",
-			C.MISC, 0.4, 1, W.CYLINDER, Vector3(0.1, 0.03, 0.1), Color(0.8, 0.8, 0.82)),
-		_item("relic_tablet", "Tábua de Aurenos", "Pedra com a escrita do povo antigo de Aurenos. Os sábios querem decifrá-la.",
-			C.MISC, 3.0, 1, W.BOX, Vector3(0.3, 0.05, 0.4), Color(0.6, 0.58, 0.5)),
-		_item("relic_idol", "Ídolo de Âmbar", "Estatueta de âmbar com um inseto preso dentro. Venerada pelas tribos de Kharun.",
-			C.MISC, 0.8, 1, W.BOX, Vector3(0.1, 0.2, 0.1), Color(0.95, 0.6, 0.2)),
-		_item("ancient_blade", "Lâmina de Aurenos", "Espada de bronze escuro que não enferruja. Leve e afiada como no dia em que foi forjada.",
-			C.WEAPON, 1.2, 1, W.BOX, Vector3(0.04, 0.22, 0.95), Color(0.55, 0.45, 0.3),
-			{"equip_slot": ItemData.Slot.MELEE, "weapon_kind": ItemData.WeaponKind.MELEE, "damage": 40.0,
-			"attack_range": 2.0, "attack_stamina": 9.0, "attack_cooldown": 0.45, "max_durability": 1400.0,
-			"world_rotation": Vector3(90, 20, 0), "model_from": "sword"}),
-		_item("ancient_mail", "Cota dos Guardiões", "Malha de anéis de bronze dos guardiões antigos. Protege como aço e pesa metade.",
-			C.CLOTHING, 5.0, 1, W.BOX, Vector3(0.45, 0.12, 0.35), Color(0.6, 0.5, 0.32),
-			{"equip_slot": ItemData.Slot.BODY, "armor": 0.45, "warmth": 0.15, "max_durability": 700.0}),
-		_item("aurenos_bow", "Arco dos Vigias", "Arco longo de madeira negra dos vigias de Aurenos. Atira longe e certeiro.",
-			C.WEAPON, 1.1, 1, W.BOX, Vector3(0.06, 0.2, 1.5), Color(0.15, 0.12, 0.1),
-			{"equip_slot": ItemData.Slot.RANGED, "weapon_kind": ItemData.WeaponKind.BOW, "damage": 66.0,
-			"attack_range": 160.0, "attack_cooldown": 0.8, "magazine_size": 1, "ammo_item": &"arrow",
-			"max_durability": 700.0, "world_rotation": Vector3(90, 0, 0), "model_from": "bow"}),
+		_item("room_key", "Chave do quarto", "Chave do quarto da pousada.",
+			C.MISC, 0.05, 1, W.BOX, Vector3(0.06, 0.01, 0.02), Color(0.75, 0.6, 0.25)),
+		_item("coin", "Dinheiro (R$)", "Reais na carteira.",
+			C.MISC, 0.0, 999999, W.BOX, Vector3(0.1, 0.01, 0.06), Color(0.4, 0.6, 0.35)),
+		# ---- sítio (terrenos e horta)
+		_item("wheat", "Trigo", "Um feixe de trigo colhido.",
+			C.MISC, 0.4, 20, W.BOX, Vector3(0.1, 0.4, 0.1), Color(0.85, 0.72, 0.35)),
+		_item("carrot", "Cenoura", "Cenoura da horta.",
+			C.FOOD, 0.1, 20, W.BOX, Vector3(0.04, 0.04, 0.16), Color(0.95, 0.5, 0.1),
+			{"use_verb": "Comer", "restore_food": 6.0, "restore_water": 3.0}),
+		_item("oats", "Aveia", "Saco de aveia.",
+			C.MISC, 0.5, 10, W.BAG, Vector3(0.15, 0.2, 0.1), Color(0.8, 0.72, 0.5)),
+		_item("seed_wheat", "Sementes de trigo", "Para plantar nos canteiros do sítio.",
+			C.MISC, 0.02, 50, W.BAG, Vector3(0.08, 0.1, 0.06), Color(0.8, 0.7, 0.4)),
+		_item("seed_carrot", "Sementes de cenoura", "Para plantar nos canteiros do sítio.",
+			C.MISC, 0.02, 50, W.BAG, Vector3(0.08, 0.1, 0.06), Color(0.9, 0.55, 0.2)),
+		_item("seed_oats", "Sementes de aveia", "Para plantar nos canteiros do sítio.",
+			C.MISC, 0.02, 50, W.BAG, Vector3(0.08, 0.1, 0.06), Color(0.85, 0.8, 0.55)),
+		_item("egg", "Ovo", "Ovo caipira.", C.FOOD, 0.06, 12, W.BOX, Vector3(0.05, 0.06, 0.05), Color(0.9, 0.82, 0.65),
+			{"use_verb": "Comer", "restore_food": 5.0}),
+		_item("milk", "Leite", "Leite fresco.", C.DRINK, 1.0, 4, W.CYLINDER, Vector3(0.1, 0.25, 0.1), Color(0.97, 0.97, 0.95),
+			{"use_verb": "Beber", "restore_water": 20.0, "restore_food": 10.0}),
 	]
+	# ---- equipamento de pesca (dados em scripts/fishing/fishing_gear.gd)
+	for gid in FishingGear.GEAR:
+		var g: Dictionary = FishingGear.GEAR[gid]
+		var kind: String = g.kind
+		var cat: int = {"rod": C.WEAPON, "reel": C.WEAPON, "line": C.WEAPON, "hook": C.WEAPON, "leader": C.WEAPON,
+			"float": C.WEAPON, "sinker": C.WEAPON, "bait": C.AMMO, "lure": C.AMMO, "acc": C.TOOL}.get(kind, C.MISC)
+		var stack := int(g.get("stack", 40 if kind == "bait" else 1))
+		var col: Color = g.get("color", Color(0.4, 0.42, 0.45))
+		var size := Vector3(0.12, 0.06, 0.12)
+		var shape := W.BOX
+		var extra := {"gear": gid}
+		if kind == "rod":
+			size = Vector3(0.03, 0.03, minf(float(g.len), 1.6))
+			extra["equip_slot"] = S.RANGED
+			extra["max_durability"] = 600.0
+			extra["world_rotation"] = Vector3(90, 0, 0)
+		elif kind == "reel":
+			shape = W.CYLINDER
+			size = Vector3(0.09, 0.07, 0.09)
+		elif kind == "acc" and gid == &"net":
+			size = Vector3(0.45, 0.05, 1.1)
+		elif kind == "acc" and gid == &"tackle_box":
+			size = Vector3(0.36, 0.16, 0.2)
+			extra["capacity_bonus"] = 6.0
+			col = Color(0.15, 0.4, 0.25)
+		var d := _gear_item(String(gid), String(g.name), String(g.desc), cat, float(g.weight), stack, shape, size, col, extra)
+		d.price = int(g.price)
+		items.append(d)
 	DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path("res://data/items"))
 	var catalog := ItemCatalog.new()
 	for d in items:
@@ -1485,161 +1214,3 @@ func _pickup(parent: Node, id: String, pos: Vector3, qty := 1) -> void:
 	p.set("item_id", StringName(id))
 	p.set("quantity", qty)
 
-
-## Dragão de montaria: colisão nivelada (pé + corpo), modelo num pivô que arfa/inclina no voo,
-## área "Montar" ao lado do ombro esquerdo.
-func _build_dragon() -> Node:
-	var d := _node(CharacterBody3D, "Dragon", null, "res://scripts/dragon/dragon.gd") as CharacterBody3D
-	d.collision_layer = 32
-	d.collision_mask = LAYER_WORLD | LAYER_ENEMY | 32
-	var foot := SphereShape3D.new()
-	foot.radius = 0.55
-	var fcol := _node(CollisionShape3D, "FootShape", d) as CollisionShape3D
-	fcol.shape = foot
-	fcol.position = Vector3(0, 0.55, -0.3)
-	var body := CapsuleShape3D.new()
-	body.radius = 0.85
-	body.height = 5.6
-	var bcol := _node(CollisionShape3D, "BodyShape", d) as CollisionShape3D
-	bcol.shape = body
-	bcol.position = Vector3(0, 2.15, -0.4)
-	bcol.rotation_degrees.x = 90.0
-	var pivot := _node(Node3D, "Pivot", d) as Node3D
-	pivot.position = Vector3(0, 2.1, -0.5)
-	var model := (load("res://assets/models/dragon/dragon.glb") as PackedScene).instantiate(
-		PackedScene.GEN_EDIT_STATE_INSTANCE) as Node3D
-	model.name = "Model"
-	pivot.add_child(model)
-	model.position = Vector3(0, -2.1, 0.5)
-	var mount := _node(Area3D, "MountArea", d, "res://scripts/dragon/dragon_mount.gd") as Area3D
-	mount.position = Vector3(-1.75, 1.0, -2.2)
-	var sphere := SphereShape3D.new()
-	sphere.radius = 1.3
-	(_node(CollisionShape3D, "Shape", mount) as CollisionShape3D).shape = sphere
-	return d
-
-
-## Acampamento de bandidos: fogueira, duas barracas de lona, toras para sentar e um baú.
-func _build_camp(root: Node, spot: Vector3, node_name: String) -> Node3D:
-	var camp := _node(Node3D, node_name, root, "res://scripts/ai/bandit_camp.gd") as Node3D
-	camp.position = spot
-	if spot != CAMP_SPOT:
-		# acampamentos longe: baú com o que roubaram na estrada
-		wp.chest(camp, Vector3(-1.2, 0, -4.4), 0.3, 1, "Baú dos bandidos")
-	for i in 3:
-		var m := _node(Marker3D, "Spawn%d" % i, camp) as Marker3D
-		m.position = [Vector3(2.0, 0, 1.0), Vector3(-2.2, 0, 0.6), Vector3(0.4, 0, -2.4)][i]
-	var fire := _node(StaticBody3D, "Campfire", camp, "res://scripts/world/campfire.gd") as Node3D
-	fire.set("endless", true)
-	var wood: Material = wg.materials["wood"]
-	var dark: Material = wg.materials["wood_dark"]
-	for i in 3:
-		var a := i * TAU / 3.0 + 0.4
-		var lg := _block(camp, "Log%d" % i, Vector3(1.6, 0.32, 0.32), Vector3(cos(a) * 2.0, 0.16, sin(a) * 2.0),
-			wood, LAYER_WORLD, Vector3(0, -rad_to_deg(a) + 90.0, 0))
-		lg.name = "Log%d" % i
-	var canvas := StandardMaterial3D.new()
-	canvas.albedo_color = Color(0.55, 0.47, 0.36)
-	canvas.roughness = 0.95
-	canvas.cull_mode = BaseMaterial3D.CULL_DISABLED
-	for t in [[Vector3(-4.2, 0, -2.6), 30.0], [Vector3(3.6, 0, -3.4), -25.0]]:
-		var tent := PrismMesh.new()
-		tent.size = Vector3(2.4, 1.7, 2.8)
-		var ti := _mesh(camp, "Tent", tent, canvas, (t[0] as Vector3) + Vector3(0, 0.85, 0))
-		ti.rotation_degrees.y = t[1]
-		var body := _node(StaticBody3D, "TentBody", camp) as StaticBody3D
-		body.position = (t[0] as Vector3) + Vector3(0, 0.6, 0)
-		body.rotation_degrees.y = t[1]
-		var bs := BoxShape3D.new()
-		bs.size = Vector3(1.8, 1.2, 2.8)
-		(_node(CollisionShape3D, "Shape", body) as CollisionShape3D).shape = bs
-	_block(camp, "Crate", Vector3(0.9, 0.6, 0.6), Vector3(4.6, 0.3, 0.8), dark, LAYER_WORLD, Vector3(0, 20, 0))
-	_block(camp, "Barrel", Vector3(0.55, 0.85, 0.55), Vector3(-4.6, 0.42, 1.2), dark)
-	return camp
-
-
-func _build_loot(root: Node) -> void:
-	var loot := _node(Node3D, "Loot", root)
-	# Dentro da casa
-	_pickup(loot, "water_bottle", Vector3(1.5, 0.85, -15.6))
-	_pickup(loot, "can_beans", Vector3(2.1, 0.85, -15.5), 2)
-	_pickup(loot, "bandage", Vector3(-3.0, 0.1, -12.6), 2)
-	_pickup(loot, "jacket", Vector3(-1.6, 0.1, -16.0))
-	# Perto do carro abandonado
-	_pickup(loot, "backpack", Vector3(-10.3, 0.0, 2.4))
-	_pickup(loot, "water_bottle", Vector3(-9.6, 0.0, 6.5))
-	# Caixotes e plataforma
-	_pickup(loot, "cereal_bar", Vector3(5.0, 1.0, 3.0), 3)
-	_pickup(loot, "soda_can", Vector3(12.5, 1.5, -4.5))
-	_pickup(loot, "can_beans", Vector3(11.3, 1.5, -5.2))
-	# Na estrada
-	_pickup(loot, "soda_can", Vector3(-12.6, 0.02, -8.0))
-	# Armas
-	_pickup(loot, "sword", Vector3(6.6, 0.04, 4.8))
-	_pickup(loot, "shield", Vector3(10.4, 0.06, 1.0))
-	_pickup(loot, "axe", Vector3(-15.0, 0.03, 13.0))
-	_pickup(loot, "bow", Vector3(8.6, 0.05, 6.4))
-	_pickup(loot, "arrow", Vector3(9.4, 0.05, 6.9), 20)
-	_pickup(loot, "arrow", CAMP_SPOT + Vector3(4.4, 0.65, 0.8), 12)
-	_pickup(loot, "sword", Vector3(2.5, 0.87, -15.3))
-	_build_targets(root)
-
-
-func _build_targets(root: Node) -> void:
-	var targets := _node(Node3D, "PracticeTargets", root)
-	var wood := Color(0.34, 0.26, 0.18)
-	# Placa de tiro: postes + placa com anéis
-	var board := _node(StaticBody3D, "ShootingTarget", targets, "res://scripts/world/practice_target.gd") as StaticBody3D
-	board.position = Vector3(14, 0, 13)
-	board.rotation_degrees.y = -70
-	board.collision_layer = LAYER_WORLD
-	var bshape := BoxShape3D.new()
-	bshape.size = Vector3(0.9, 0.9, 0.08)
-	var bcol := _node(CollisionShape3D, "Collision", board) as CollisionShape3D
-	bcol.shape = bshape
-	bcol.position.y = 1.35
-	var bvis := _node(Node3D, "Visual", board) as Node3D
-	bvis.position.y = 0.9
-	var plate := BoxMesh.new()
-	plate.size = Vector3(0.9, 0.9, 0.05)
-	_mesh(bvis, "Board", plate, Color(0.82, 0.78, 0.66), Vector3(0, 0.45, 0))
-	for i in 3:
-		var ring := CylinderMesh.new()
-		ring.top_radius = 0.36 - i * 0.12
-		ring.bottom_radius = ring.top_radius
-		ring.height = 0.006 * (i + 1)
-		var mi := _mesh(bvis, "Ring%d" % i, ring, Color(0.55, 0.12, 0.1) if i % 2 == 0 else Color(0.82, 0.78, 0.66),
-			Vector3(0, 0.45, 0.026))
-		mi.rotation_degrees.x = 90
-	for sx in [-0.38, 0.38]:
-		var post := BoxMesh.new()
-		post.size = Vector3(0.07, 1.4, 0.07)
-		_mesh(board, "Post%d" % int(sx * 10), post, wood, Vector3(sx, 0.7, -0.05))
-	# Boneco de pancada: saco pendurado num poste
-	var dummy := _node(StaticBody3D, "TrainingDummy", targets, "res://scripts/world/practice_target.gd") as StaticBody3D
-	dummy.position = Vector3(3.5, 0, 9.5)
-	dummy.collision_layer = LAYER_WORLD
-	dummy.set("swing_degrees", 22.0)
-	var dshape := CapsuleShape3D.new()
-	dshape.radius = 0.25
-	dshape.height = 1.2
-	var dcol := _node(CollisionShape3D, "Collision", dummy) as CollisionShape3D
-	dcol.shape = dshape
-	dcol.position.y = 1.1
-	var dvis := _node(Node3D, "Visual", dummy) as Node3D
-	dvis.position.y = 1.85
-	var sack := CapsuleMesh.new()
-	sack.radius = 0.24
-	sack.height = 1.0
-	_mesh(dvis, "Sack", sack, Color(0.45, 0.38, 0.26), Vector3(0, -0.75, 0))
-	var rope := CylinderMesh.new()
-	rope.top_radius = 0.015
-	rope.bottom_radius = 0.015
-	rope.height = 0.25
-	_mesh(dvis, "Rope", rope, Color(0.3, 0.25, 0.18), Vector3(0, -0.12, 0))
-	var pole := BoxMesh.new()
-	pole.size = Vector3(0.08, 2.0, 0.08)
-	_mesh(dummy, "Pole", pole, wood, Vector3(0, 1.0, -0.5))
-	var arm := BoxMesh.new()
-	arm.size = Vector3(0.06, 0.06, 0.6)
-	_mesh(dummy, "Arm", arm, wood, Vector3(0, 1.95, -0.22))

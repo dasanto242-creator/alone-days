@@ -32,6 +32,8 @@ var _target_label: Label
 @onready var _gas_button: ActionButton = %GasButton
 @onready var _brake_button: ActionButton = %BrakeButton
 @onready var _lights_button: ActionButton = %LightsButton
+@onready var _horn_button: ActionButton = get_node_or_null("%HornButton") as ActionButton
+var _in_boat := false
 ## "foot" (a pé), "drive" (dirigindo), "fish" (pescando: a tela da pesca tem os botões dela),
 ## "carry" (carregando o cooler: sem pular nem correr)
 var mode := "foot"
@@ -63,7 +65,10 @@ func _ready() -> void:
 		_has_rod = has
 		_apply_mode())
 	Events.player_movement_state_changed.connect(_on_player_movement_state_changed)
-	Events.vehicle_changed.connect(func(v: Node) -> void: set_mode("drive" if v != null else "foot"))
+	Events.vehicle_changed.connect(func(v: Node) -> void:
+		_in_boat = v is Boat
+		_lights_button.label = "Âncora" if _in_boat else "Faróis"
+		set_mode("drive" if v != null else "foot"))
 	Events.fishing_changed.connect(func(on: bool) -> void: set_mode("fish" if on else "foot"))
 	Events.carry_changed.connect(func(obj: Node) -> void: set_mode("carry" if obj != null else "foot"))
 	get_viewport().size_changed.connect(_apply_safe_area)
@@ -87,6 +92,8 @@ func _apply_mode() -> void:
 	_set_button_visible(_gas_button, drive)
 	_set_button_visible(_brake_button, drive)
 	_set_button_visible(_lights_button, drive)
+	if _horn_button:
+		_set_button_visible(_horn_button, drive and not _in_boat)
 	if mode == "fish":
 		_set_button_visible(_interact_button, false)
 		_set_button_visible(_alt_button, false)

@@ -29,6 +29,7 @@ const VILLAGER_SCENE := "res://scenes/characters/villager.tscn"
 const VILLAGER_MODEL := "res://assets/models/villager/villager.glb"
 const TRUCK_SCENE := "res://scenes/world/truck.tscn"
 const COOLER_SCENE := "res://scenes/world/cooler.tscn"
+const BOAT_SCENE := "res://scenes/world/boat.tscn"
 const WorldGen := preload("res://tools/world_gen.gd")
 const WorldPlaces := preload("res://tools/world_places.gd")
 const HomesteadGen := preload("res://tools/homestead_gen.gd")
@@ -57,6 +58,7 @@ func _ready() -> void:
 	ok = _save(_build_animal("wolf"), "res://scenes/characters/wolf.tscn") and ok
 	ok = _save(_build_truck(), TRUCK_SCENE) and ok
 	ok = _save(_build_cooler(), COOLER_SCENE) and ok
+	ok = _save(_node(RigidBody3D, "Boat", null, "res://scripts/vehicles/boat.gd"), BOAT_SCENE) and ok
 	ok = _save(_build_camera_rig(), CAMERA_SCENE) and ok
 	ok = _save(_build_hud(), HUD_SCENE) and ok
 	ok = _save(_build_sandbox(), SANDBOX_SCENE) and ok
@@ -329,6 +331,7 @@ func _build_hud() -> Node:
 	_button(safe, "GasButton", "car_gas", "Acelerar", 56.0, Vector2(-110, -120))
 	_button(safe, "BrakeButton", "car_brake", "Freio / Ré", 46.0, Vector2(-250, -82))
 	_button(safe, "LightsButton", "car_lights", "Faróis", 30.0, Vector2(-80, -262))
+	_button(safe, "HornButton", "car_horn", "Buzina", 30.0, Vector2(-180, -262))
 	var stats_hud := _node(Control, "SurvivalHud", safe, "res://scripts/ui/survival_hud.gd") as Control
 	stats_hud.anchor_left = 1.0
 	stats_hud.anchor_right = 1.0
@@ -530,6 +533,7 @@ func _build_sandbox() -> Node:
 	cooler.global_transform = Transform3D(hs.xf.basis, Vector3(cpos.x, wg.height(cpos.x, cpos.z) + 0.02, cpos.z))
 	cooler.set("ice", 6.0)
 	cooler.set("temp", 3.0)
+	_place_boats(root)
 
 	var player := (load(PLAYER_SCENE) as PackedScene).instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE) as Node3D
 	root.add_child(player)
@@ -578,6 +582,40 @@ func _build_truck() -> Node:
 		cs2.shape = sh2
 		ar.position = a[3]
 	return root
+
+
+## Barcos amarrados ao lado dos deques e píeres dos lagos e do rio (até 4).
+func _place_boats(root: Node) -> void:
+	var n := 0
+	for sp: Dictionary in wg.spots:
+		if n >= 4:
+			break
+		if String(sp.kind) not in ["deck", "pier"] or String(sp.water) not in ["lake", "lagoon", "river"]:
+			continue
+		var tgt: Vector3 = sp.target
+		var at: Vector3 = sp.at
+		var lvl := tgt.y
+		var dir := tgt - at
+		dir.y = 0.0
+		if dir.length() < 0.5:
+			continue
+		dir = dir.normalized()
+		var side := dir.cross(Vector3.UP).normalized()
+		var spot := Vector3.INF
+		for k in 40:
+			var p := at + dir * (2.0 + k * 0.5) + side * 2.6
+			if lvl - wg.height(p.x, p.z) > 0.9:
+				spot = p
+				break
+		if spot == Vector3.INF:
+			continue
+		var b := (load(BOAT_SCENE) as PackedScene).instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE) as Node3D
+		b.name = "Boat%d" % n
+		b.set("start_anchored", true)
+		root.add_child(b)
+		b.global_transform = Transform3D(Basis.looking_at(side, Vector3.UP), Vector3(spot.x, lvl - 0.1, spot.z))
+		print("barco %d em %s (%s)" % [n, String(sp.name), str(spot.round())])
+		n += 1
 
 
 func _build_cooler() -> Node:

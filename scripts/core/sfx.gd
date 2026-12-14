@@ -25,9 +25,14 @@ const NAMES := ["skeleton_hurt_0", "skeleton_hurt_1", "skeleton_hurt_2", "golem_
 	"fire_big_loop", "door_smash", "gallop_many_loop", "wind_soft_loop", "heartbeat", "rooster",
 	"pot_break", "prop_tumble", "rustle_0", "rustle_1", "rustle_2", "body_fall",
 	"engine_loop", "car_door", "car_crash", "tire_skid", "whoosh", "reel_drag", "reel_crank", "bell", "snap",
-	"fish_flop", "cooler_lid", "ice_pour", "horn", "seagull"]
+	"fish_flop", "cooler_lid", "ice_pour", "horn", "seagull",
+	"truck_idle_loop", "truck_mid_loop", "truck_high_loop", "truck_turbo_loop", "truck_turbo_blow", "truck_start",
+	"truck_stop", "truck_gear", "truck_gravel_loop", "truck_road_loop", "truck_mud_loop", "truck_sand_loop",
+	"truck_water_loop", "truck_wind_loop", "truck_thump", "truck_door_close", "truck_door_open", "truck_tailgate",
+	"truck_hood"]
 ## Distância máxima em que cada som ainda é ouvido (m). Padrão: 30.
-const RANGE := {&"tree_fall": 70.0, &"tree_crack": 50.0, &"hoof": 45.0,
+const RANGE := {&"truck_start": 45.0, &"truck_stop": 35.0, &"truck_door_close": 35.0, &"truck_tailgate": 40.0,
+	&"truck_thump": 40.0, &"tree_fall": 70.0, &"tree_crack": 50.0, &"hoof": 45.0,
 	&"step_grass": 14.0, &"step_hard": 16.0, &"axe_chop": 40.0, &"sword_hit": 40.0, &"shield_block": 40.0,
 	&"dragon_roar": 160.0, &"dragon_flap": 70.0, &"dragon_step": 35.0, &"horse_neigh": 90.0, &"whistle": 120.0,
 	&"step_sand": 13.0, &"step_snow": 14.0, &"step_wood": 16.0, &"step_mud": 13.0, &"church_bell": 260.0,
@@ -99,6 +104,20 @@ func play_3d(sound: StringName, at: Vector3, volume_db := 0.0, pitch_jitter := 0
 	p.volume_db = volume_db
 	p.max_distance = RANGE.get(_base(sound), 30.0)
 	p.pitch_scale = 1.0 + randf_range(-pitch_jitter, pitch_jitter)
+	p.play()
+
+
+## Toca com um tom exato (sem sorteio): motor, partida, câmbio, guizo...
+func play_3d_pitch(sound: StringName, at: Vector3, volume_db := 0.0, pitch := 1.0) -> void:
+	var stream := _pick(sound)
+	if stream == null or not is_inside_tree():
+		return
+	var p := _free_player()
+	p.stream = stream
+	p.global_position = at
+	p.volume_db = volume_db
+	p.max_distance = RANGE.get(_base(sound), 30.0)
+	p.pitch_scale = pitch
 	p.play()
 
 

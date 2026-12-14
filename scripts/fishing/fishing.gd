@@ -30,7 +30,10 @@ const GUIDE := """1. Na mochila, toque na vara e em "Montar a vara": molinete, l
    • a boia some de repente = ataque: FISGAR na hora;
    • a linha corre devagar = bagre levando a isca: espere um pouco e fisgue;
    • a boia sobe e deita = tilápia.
+   Isca artificial: recolha dando TOQUES e pausas — o ataque costuma vir logo depois da parada.
+   Boia ou fundo: "Apoiar a vara" põe a vara no suporte; o guizo toca quando o peixe mexer.
 5. Na briga, segure RECOLHER quando o peixe cansar e solte quando a tensão ficar vermelha. Ajuste a FRICÇÃO: alta segura mais, mas arrebenta no tranco; baixa deixa o peixe levar linha.
+   Correndo para um lado? Segure a VARA para o outro lado: ele vira a cabeça e cansa. BOMBEAR puxa o peixe; recolha na descida. No salto, pare de recolher.
 6. Peixe perto e cansado: TIRAR DA ÁGUA. Depois: guardar no cooler (perto), soltar ou fazer isca viva.
 Cada peixe tem seu lugar e sua hora: veja o Livro de Espécies. Peixe fora do gelo estraga em poucas horas."""
 
@@ -78,6 +81,21 @@ var _hand_fish: Node3D
 var _water_fish: Node3D
 var _last_sound := 0.0
 var _rod_len := 2.1
+## Vara de lado na briga (-1 esquerda .. 1 direita): pressão lateral vira a cabeça do peixe.
+var rod_side := 0.0
+var _side_btn := 0.0        # botões da tela (◀ ▶)
+## Bombear: ergue a vara trazendo o peixe; depois recolhe a linha que sobrou na descida.
+var _pump_t := -1.0
+var _pump_gain := 0.0
+## Isca artificial: "ação" que o trabalho (toques, pausas) dá à isca (aumenta os ataques).
+var lure_action := 0.0
+var _pause_t := 0.0
+var _was_reeling := false
+## Vara apoiada no suporte (o pescador fica livre; o guizo avisa a mordida).
+var rested := false
+var _holder: Node3D
+var _bell_t := 0.0
+var _self_hooked := false
 
 
 ## Tem água (pescável) na frente do jogador? Devolve {at, level, water} do ponto mais perto.
@@ -111,7 +129,7 @@ static func start(p: PlayerController) -> bool:
 	if w.is_empty():
 		Events.notify.emit("Chegue na beira da água e fique de frente para ela")
 		return false
-	if Waters.depth_at(p.global_position.x, p.global_position.z) > 0.85:
+	if p.get("boat") == null and Waters.depth_at(p.global_position.x, p.global_position.z) > 0.85:
 		Events.notify.emit("Com água pela cintura não dá para arremessar")
 		return false
 	var f := Fishing.new()
@@ -286,6 +304,16 @@ func _rod_tip() -> Vector3:
 func _rod_points() -> PackedVector3Array:
 	var base := _rod_base()
 	var dir := -base.basis.z.normalized()
+	if rested and is_instance_valid(_holder):
+		# no suporte: vara inclinada para a água, base enterrada no barranco
+		var to_w := _bob_pos - _holder.global_position
+		to_w.y = 0.0
+		var fwd := to_w.normalized() if to_w.length() > 0.2 else -_holder.global_basis.z
+		dir = (fwd + Vector3.UP * 0.75).normalized()
+		base = Transform3D(Basis.looking_at(dir, Vector3.UP), _holder.global_position + Vector3.UP * 0.55 + dir * 0.35)
+	elif state in [St.FIGHT, St.LAND] and absf(rod_side) > 0.02:
+		dir = dir.rotated(Vector3.UP, -rod_side * 0.6).normalized()
+		dir = (dir + Vector3.DOWN * absf(rod_side) * 0.25).normalized()
 	var origin := base.origin - dir * 0.35
 	var pts := PackedVector3Array()
 	var to_line := (_bob_pos - origin)
@@ -348,6 +376,13 @@ func _process(delta: float) -> void:
 		return
 	_t += delta
 	_scared = maxf(_scared - delta, 0.0)
+	if state in [St.FIGHT, St.LAND]:
+		var want := clampf(Input.get_axis("move_left", "move_right") + _side_btn, -1.0, 1.0)
+		rod_side = move_toward(rod_side, want, delta * 3.5)
+	else:
+		rod_side = move_toward(rod_side, 0.0, delta * 3.0)
+	if rested:
+		_rested_process(delta)
 	match state:
 		St.READY:
 			_ready_process(delta)
@@ -359,8 +394,10 @@ func _process(delta: float) -> void:
 			_lure_process(delta)
 		St.FIGHT:
 			_fight_process(delta)
-		St.LAND, St.HOLD:
+		St.LAND:
 			pass
+		St.HOLD:
+			_hold_fish_process(delta)
 	_cam_target.global_position = _bob_pos
 	_bobber.global_position = _bob_pos
 	_lure.global_position = _bob_pos
@@ -551,6 +588,13 @@ func _wait_process(delta: float) -> void:
 	_bob_pos.y = level + bob - dip
 	if FishingRig.terminal == "bottom":
 		_bob_pos.y = level - 0.25
+	if rested:
+		if _bite.is_empty():
+			_next_check -= delta
+			if _next_check <= 0.0:
+				_next_check = 0.5
+				_check_bite()
+		return
 	# recolher sem peixe = puxa a isca de volta (e tenta de novo)
 	if Input.is_action_pressed("fish_reel") or reeling:
 		_reel_in_empty(delta)
@@ -591,6 +635,9 @@ func _check_bite() -> void:
 
 
 func _start_bite(pick: Dictionary) -> void:
+	if rested:
+		_bell_t = 0.0
+		Events.notify.emit("Trim-trim! O guizo tocou")
 	var d := FishSpecies.get_data(StringName(pick.id))
 	var kind := String(d.get("bite", "strike"))
 	var sens := float(rig.get("sens", 0.6)) + CatchLog.skill()
@@ -702,7 +749,10 @@ func hook_set() -> void:
 	elif state != St.WAIT:
 		return
 	var anim := player.animator()
-	anim.set_pose(&"fish_reel")
+	if anim.anim_length(&"fish_hookset") > 0.0:
+		anim.play_use(&"fish_hookset")
+	else:
+		anim.set_pose(&"fish_reel")
 	Sfx.play_3d(&"whoosh", _rod_tip(), -12.0)
 	if _bite.is_empty():
 		_scared = 2.0
@@ -735,17 +785,24 @@ func _lure_process(delta: float) -> void:
 	var to := player.global_position - _bob_pos
 	to.y = 0.0
 	var dist := to.length()
-	var spd := float(rig.speed) * (0.55 if Input.is_action_pressed("fish_reel") or reeling else 0.0)
+	var reel_on := Input.is_action_pressed("fish_reel") or reeling
+	var spd := float(rig.speed) * (0.55 if reel_on else 0.0)
 	var lv := Waters.level_at(_bob_pos)
 	if not is_nan(lv):
 		level = lv
 	var band := String(rig.depth_band)
 	var dy := 0.0 if band == "top" else (-0.4 if band == "mid" else -maxf(Waters.depth_at(_bob_pos.x, _bob_pos.z) - 0.1, 0.2))
+	# parada: a isca afunda/flutua devagar (muito predador ataca na pausa)
+	if not reel_on:
+		_pause_t += delta
+		if band != "top":
+			dy -= minf(_pause_t * 0.15, 0.35)
 	_bob_pos += to.normalized() * spd * delta if dist > 0.01 else Vector3.ZERO
-	_bob_pos.y = level + dy + (sin(_t * 9.0) * 0.02 if spd > 0.0 else 0.0)
+	_bob_pos.y = lerpf(_bob_pos.y, level + dy + (sin(_t * 9.0) * 0.02 if spd > 0.0 else 0.0), 1.0 - exp(-6.0 * delta))
 	line_out = dist
 	if spd > 0.0 and fmod(_t, 0.5) < delta:
 		_ripple(0.3 if band == "top" else 0.15)
+	lure_action = maxf(lure_action - delta * 0.35, 0.0)
 	if not _bite.is_empty():
 		_bite.t = float(_bite.t) + delta
 		if float(_bite.t) > float(_bite.window_b):
@@ -755,17 +812,24 @@ func _lure_process(delta: float) -> void:
 			hook_set()
 		return
 	if Input.is_action_just_pressed("fish_hook"):
-		_scared = 1.0
+		twitch()
 	if dist < 1.6:
 		_back_to_ready()
 		return
-	# ataque só com a isca trabalhando
-	if spd > 0.0:
+	# voltou a recolher depois de uma pausa boa: o predador que seguia a isca decide agora
+	var resumed := reel_on and not _was_reeling and _pause_t > 0.7 and _pause_t < 4.0
+	if reel_on:
+		_pause_t = 0.0
+	_was_reeling = reel_on
+	# ataque só com a isca trabalhando (recolhendo, ou parada logo depois de trabalhar)
+	var working := spd > 0.0 or (_pause_t < 2.5 and lure_action > 0.2)
+	if working or resumed:
 		_next_check -= delta
-		if _next_check <= 0.0:
+		if _next_check <= 0.0 or resumed:
 			_next_check = 0.5
 			if _scared <= 0.0:
-				var pick := FishLife.instance.roll_bite_at(self, 0.5) if FishLife.instance else FishLife.roll_bite(self, 0.5)
+				var k := 0.5 * (1.0 + lure_action * 1.2) * (1.8 if resumed else 1.0)
+				var pick := FishLife.instance.roll_bite_at(self, k) if FishLife.instance else FishLife.roll_bite(self, k)
 				if not pick.is_empty():
 					_start_bite(pick)
 					_bite.kind = "strike"
@@ -773,8 +837,25 @@ func _lure_process(delta: float) -> void:
 					_bite.window_b = 0.55 + float(rig.get("sens", 0.6)) * 0.35
 					_ripple(1.6)
 					Sfx.play_3d(&"water_splash", _bob_pos, -6.0)
+					GameSettings.vibrate(40, 0.6)
 					if _ui:
 						_ui.hint("ATAQUE! Fisgue!")
+
+
+## Toque de ponta de vara: a isca dá um pulo (zara/jig) e chama a atenção do predador.
+func twitch() -> void:
+	if state != St.LURE or not _bite.is_empty():
+		return
+	var to := player.global_position - _bob_pos
+	to.y = 0.0
+	if to.length() < 2.0:
+		return
+	_bob_pos += to.normalized() * 0.35 + to.normalized().cross(Vector3.UP) * randf_range(-0.2, 0.2)
+	lure_action = minf(lure_action + 0.45, 1.6)
+	if String(rig.depth_band) == "top":
+		_ripple(0.9)
+		Sfx.play_3d_pitch(&"water_splash", _bob_pos, -16.0, 1.6)
+	Sfx.play_3d_pitch(&"whoosh", _rod_tip(), -20.0, 1.8)
 
 
 # ---------------------------------------------------------------- briga
@@ -798,7 +879,10 @@ func _start_fight(id: String, kg: float, cm: float) -> void:
 	add_child(_water_fish)
 	FishModel.set_swim(_water_fish, 1.0, 9.0)
 	_set_state(St.FIGHT)
-	player.animator().set_pose(&"fish_reel")
+	_pump_t = -1.0
+	_pump_gain = 0.0
+	var anim := player.animator()
+	anim.set_pose(&"fish_fight" if anim.anim_length(&"fish_fight") > 0.0 else &"fish_reel")
 	Sfx.play_3d(&"water_splash", _bob_pos, -4.0)
 	GameSettings.vibrate(80, 0.9)
 	Events.notify.emit("Fisgou! Segure firme")
@@ -849,6 +933,23 @@ func _fight_process(delta: float) -> void:
 		else:
 			f.mode = "hold"
 			f.mode_t = randf_range(0.8, 1.8)
+	# perto do pescador e ainda com força: última corrida (vê a gente e dispara)
+	if dist < 5.0 and float(f.stamina) > 0.22 and String(f.mode) != "run" and randf() < delta * 0.6:
+		f.mode = "run"
+		f.mode_t = randf_range(1.0, 1.8)
+		f.heading = (-to_player.normalized()).rotated(Vector3.UP, randf_range(-0.6, 0.6))
+		if _ui:
+			_ui.hint("Viu você e disparou! Afrouxe a fricção")
+	# pressão lateral: vara do lado contrário à corrida vira a cabeça do peixe
+	var line_dir := -to_player.normalized() if dist > 0.1 else Vector3.FORWARD
+	var right := line_dir.cross(Vector3.UP).normalized()   # direita do pescador olhando para o peixe
+	var lateral := (f.heading as Vector3).dot(right)       # + = peixe indo para a direita
+	var side_eff := 0.0
+	if absf(rod_side) > 0.15 and absf(lateral) > 0.15:
+		side_eff = -signf(lateral) * rod_side      # > 0: vara puxando contra a corrida
+	if side_eff > 0.0:
+		var turn := side_eff * 1.3 * delta
+		f.heading = (f.heading as Vector3).slerp(to_player.normalized(), clampf(turn, 0.0, 1.0)).normalized()
 	var pull := _fish_pull()
 	var reel_in := Input.is_action_pressed("fish_reel") or reeling
 	var drag_kg := float(rig.drag_max) * drag
@@ -856,6 +957,14 @@ func _fight_process(delta: float) -> void:
 	# o que o jogador acrescenta: recolher contra o peixe faz força (vara curva)
 	var player_pull := (0.55 * drag_kg if reel_in else 0.18 * drag_kg)
 	var t_target := pull + player_pull * clampf(1.0 - float(f.stamina) * 0.3, 0.4, 1.0)
+	t_target *= 1.0 + absf(rod_side) * 0.12
+	# bombeando: a subida da vara força mais e arrasta o peixe uns palmos
+	if _pump_t >= 0.0:
+		_pump_t += delta
+		if _pump_t < 0.9:
+			t_target += pow(float(f.kg), 0.85) * 0.35 + drag_kg * 0.15
+		elif _pump_t > 2.2:
+			_pump_t = -1.0
 	if String(f.mode) == "jump":
 		t_target *= 0.3
 	# linha que estica amortece os trancos (mono > multi)
@@ -874,8 +983,17 @@ func _fight_process(delta: float) -> void:
 		move = -to_player.normalized() * out * 0.8 + (f.heading as Vector3) * spd * 0.25
 		tension = drag_kg + (tension - drag_kg) * 0.35
 		_reel_scream(delta)
+	elif _pump_t >= 0.0 and _pump_t < 0.9:
+		var g := delta * 1.3 * (1.0 - float(f.stamina) * 0.45)
+		_pump_gain += g
+		move = to_player.normalized() * g / delta
 	elif reel_in and float(rig.speed) > 0.0:
 		var gain := float(rig.speed) * (1.0 - tension / maxf(drag_kg, 0.5) * 0.7) * delta
+		# descendo a vara depois de bombear: a linha que sobrou volta rápido
+		if _pump_gain > 0.0:
+			var extra := minf(_pump_gain, delta * 2.2)
+			_pump_gain -= extra
+			gain += extra
 		line_out = maxf(line_out - gain, 0.8)
 		move = to_player.normalized() * gain / delta * 0.95
 	elif float(rig.speed) == 0.0 and reel_in:
@@ -904,8 +1022,9 @@ func _fight_process(delta: float) -> void:
 	var want_y := level - clampf(depth * (0.7 if String(f.mode) == "dive" else 0.3), 0.15, 3.0)
 	fp.y = lerpf(fp.y, want_y, 1.0 - exp(-2.0 * delta))
 	f.pos = fp
-	# cansa: trabalho contra a tensão
-	f.stamina = clampf(float(f.stamina) - delta * (tension / maxf(pow(float(f.kg), 0.85) * float(f.power), 0.2)) / maxf(float(f.stam) * pow(float(f.kg), 0.35), 1.0) * 0.55, 0.0, 1.0)
+	# cansa: trabalho contra a tensão (mais quando a vara vira a cabeça dele)
+	f.stamina = clampf(float(f.stamina) - delta * (tension / maxf(pow(float(f.kg), 0.85) * float(f.power), 0.2)) / maxf(float(f.stam) * pow(float(f.kg), 0.35), 1.0) * 0.55 * (1.0 + maxf(side_eff, 0.0) * 0.6), 0.0, 1.0)
+	f["lateral"] = lateral
 	if String(f.mode) == "tired":
 		f.stamina = minf(float(f.stamina) + delta * 0.01, 1.0)
 	# salto
@@ -927,6 +1046,10 @@ func _fight_process(delta: float) -> void:
 	# linha frouxa num salto/chacoalhão: anzol escapa
 	var slack := tension < float(f.kg) * 0.12 + 0.15
 	_slack_t = _slack_t + delta if slack else maxf(_slack_t - delta * 2.0, 0.0)
+	# recolhendo firme com o peixe no ar: a cabeçada arranca o anzol
+	if String(f.mode) == "jump" and reel_in and randf() < float(f.shake) * delta * 0.9:
+		_lose("Ele chacoalhou no ar e cuspiu o anzol (pare de recolher no salto)")
+		return
 	var circle := bool(rig.get("circle", false))
 	if _slack_t > (1.2 if circle else 0.7) and randf() < float(f.shake) * delta * 3.0:
 		_lose("O peixe chacoalhou e o anzol escapou (linha frouxa)")
@@ -936,7 +1059,7 @@ func _fight_process(delta: float) -> void:
 		_lose("Os dentes cortaram a linha! (use empate de aço)", true)
 		return
 	# mergulho em galhada/pedra: enrosca
-	if String(f.mode) == "dive" and depth > 1.2 and randf() < float(f.dive) * delta * 0.03:
+	if String(f.mode) == "dive" and depth > 1.2 and _pump_t < 0.0 and randf() < float(f.dive) * delta * 0.03:
 		_lose("Enroscou no fundo e a linha partiu", true)
 		return
 	# limites: linha, anzol e vara
@@ -1007,6 +1130,160 @@ func _lose(msg: String, broke := false) -> void:
 	_back_to_ready()
 
 
+## Forquilha de apoiar a vara na margem (interação "Pegar a vara").
+class RodHolder extends Area3D:
+	var fishing: Fishing
+
+	func _ready() -> void:
+		collision_layer = 4
+		collision_mask = 0
+		monitoring = false
+		var sh := CollisionShape3D.new()
+		var sp := SphereShape3D.new()
+		sp.radius = 0.5
+		sh.shape = sp
+		sh.position = Vector3.UP * 0.4
+		add_child(sh)
+		var wood := StandardMaterial3D.new()
+		wood.albedo_color = Color(0.36, 0.26, 0.16)
+		wood.roughness = 0.9
+		for k in 3:
+			var m := MeshInstance3D.new()
+			var b := BoxMesh.new()
+			b.size = Vector3(0.035, 0.7 if k == 0 else 0.22, 0.035)
+			m.mesh = b
+			m.material_override = wood
+			m.position = Vector3(0, 0.35, 0) if k == 0 else Vector3(0.06 * (1 if k == 1 else -1), 0.74, 0)
+			m.rotation.z = 0.0 if k == 0 else 0.5 * (1 if k == 1 else -1)
+			add_child(m)
+
+	func get_interaction_prompt() -> String:
+		return "Pegar a vara" if is_instance_valid(fishing) else ""
+
+	func get_interaction_name() -> String:
+		return "Vara no suporte"
+
+	func interact(_actor: Node) -> void:
+		if is_instance_valid(fishing):
+			fishing.take_rod()
+
+
+## Apoia a vara numa forquilha na margem e fica livre (o guizo toca quando o peixe mexer).
+func rest_rod() -> bool:
+	if state != St.WAIT or rested or FishingRig.terminal not in ["bottom", "float"]:
+		return false
+	var at := player.global_position + player.facing() * 0.7
+	var q := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 1.5, at + Vector3.DOWN * 3.0, 1)
+	var hit := player.get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty() or Waters.depth_at(at.x, at.z) > 0.25:
+		Events.notify.emit("Aqui não dá para fincar o suporte")
+		return false
+	_holder = RodHolder.new()
+	_holder.fishing = self
+	get_tree().current_scene.add_child(_holder)
+	_holder.global_position = hit.position
+	_holder.rotation.y = player.global_rotation.y
+	rested = true
+	_self_hooked = false
+	var anim := player.animator()
+	anim.play_use(&"pickup")
+	anim.set_pose(&"")
+	anim.set_tool(&"")
+	player.set("_busy", 0.9)
+	var rigc := player.camera_rig()
+	if rigc:
+		rigc.lock_target = null
+	if _ui:
+		_ui.visible = false
+	Events.fishing_changed.emit(false)
+	Events.notify.emit("Vara no suporte. O guizo avisa quando o peixe mexer.")
+	Sfx.play_3d(&"bell", _holder.global_position + Vector3.UP, -14.0)
+	return true
+
+
+## Volta para a vara (perto do suporte).
+func take_rod() -> void:
+	if not rested:
+		return
+	if player.global_position.distance_to(_holder.global_position) > 3.0:
+		return
+	if player.carrying != null or player.vehicle != null:
+		return
+	rested = false
+	_holder.queue_free()
+	_holder = null
+	player.set("_busy", 1e6)
+	var anim := player.animator()
+	anim.set_pose(&"fish_idle")
+	anim.set_tool(&"fishing_rod")
+	var tn := anim.tool_node()
+	if tn:
+		tn.visible = false
+	var rigc := player.camera_rig()
+	if rigc:
+		rigc.lock_target = _cam_target
+	if _ui:
+		_ui.visible = true
+	Events.fishing_changed.emit(true)
+	if _self_hooked:
+		_self_hooked = false
+		Events.notify.emit("Já está fisgado! Briga!")
+		_start_fight(String(_bite.id), float(_bite.kg), float(_bite.cm))
+	elif not _bite.is_empty():
+		_bite.t = minf(float(_bite.t), float(_bite.window_a))
+		if _ui:
+			_ui.hint("Está mexendo! FISGUE")
+	else:
+		_set_state(St.WAIT)
+
+
+func _rested_process(delta: float) -> void:
+	if not is_instance_valid(_holder):
+		rested = false
+		return
+	var d := player.global_position.distance_to(_holder.global_position)
+	if d > 70.0 or player.vehicle != null:
+		_holder.queue_free()
+		_holder = null
+		rested = false
+		finish("Recolheu a vara do suporte")
+		return
+	if _bite.is_empty():
+		tension = 0.0
+		return
+	# guizo e ponta da vara tremendo
+	_bell_t -= delta
+	if _bell_t <= 0.0:
+		_bell_t = 0.35 if _self_hooked else randf_range(0.6, 1.4)
+		Sfx.play_3d_pitch(&"bell", _rod_tip(), -6.0 if _self_hooked else -10.0, randf_range(0.95, 1.08))
+	tension = (0.6 + sin(_t * 30.0) * 0.4) * (2.5 if _self_hooked else 0.8)
+	# o peixe espera um pouco na isca; no anzol circular (ou batida forte) se fisga sozinho
+	_bite.t = minf(float(_bite.t) + delta, float(_bite.window_a) + 0.05)
+	_bite["rest_t"] = float(_bite.get("rest_t", 0.0)) + delta
+	if not _self_hooked and float(_bite.rest_t) > 1.5 and float(_bite.rest_t) < 1.5 + delta * 1.5:
+		var auto := 0.55 if bool(rig.get("circle", false)) else (0.3 if String(_bite.kind) in ["strike", "slow"] else 0.12)
+		if bool(_bite.hooked_ok) and randf() < auto:
+			_self_hooked = true
+			Events.notify.emit("O guizo disparou! Corra para a vara")
+	var limit := 25.0 if _self_hooked else 12.0
+	if float(_bite.rest_t) > limit:
+		Events.notify.emit("O peixe levou a isca e foi embora" if not _self_hooked else "O peixe se soltou antes de você chegar")
+		_lost_bait()
+		_bite = {}
+		_self_hooked = false
+
+
+## Bombear: puxa a vara para cima (traz o peixe) — depois recolha a linha que sobrou.
+func pump() -> void:
+	if state != St.FIGHT or _pump_t >= 0.0:
+		return
+	_pump_t = 0.0
+	var anim := player.animator()
+	if anim.anim_length(&"fish_hookset") > 0.0:
+		anim.play_use(&"fish_hookset")
+	Sfx.play_3d_pitch(&"reel_crank", _rod_tip(), -14.0, 0.8)
+
+
 # ---------------------------------------------------------------- tirar da água e segurar
 
 ## Botão "TIRAR DA ÁGUA": peixe grande sem puçá pode escapar (menos se a margem for de areia/raso).
@@ -1043,8 +1320,41 @@ func land_fish() -> void:
 	CatchLog.record(catch_data)
 	Events.fish_caught.emit(catch_data)
 	get_tree().create_timer(length * 0.7, false).timeout.connect(func() -> void:
-		if is_instance_valid(self) and state == St.HOLD and _ui:
-			_ui.show_catch(catch_data))
+		if is_instance_valid(self) and state == St.HOLD:
+			_to_hold_pose()
+			if _ui:
+				_ui.show_catch(catch_data))
+
+
+## Segura o peixe com as duas mãos na frente do peito (para olhar e "tirar a foto").
+var _hold_between := false
+
+
+func _to_hold_pose() -> void:
+	var anim := player.animator()
+	if anim.anim_length(&"fish_hold") <= 0.0 or not is_instance_valid(_hand_fish):
+		return
+	anim.set_pose(&"fish_hold")
+	_hand_fish.reparent(self, true)
+	_hold_between = true
+
+
+func _hold_fish_process(delta: float) -> void:
+	if not _hold_between or not is_instance_valid(_hand_fish):
+		return
+	var anim := player.animator()
+	var l := anim.hand_socket("L")
+	var r := anim.hand_socket("R")
+	if l == null or r == null:
+		return
+	var lp := l.global_position
+	var rp := r.global_position
+	var dir := lp - rp
+	if dir.length() < 0.05:
+		return
+	var sc := _hand_fish.scale
+	var goal := Transform3D(Basis.looking_at(dir.normalized(), Vector3.UP) * Basis.from_scale(sc), (lp + rp) * 0.5 + Vector3.DOWN * 0.02)
+	_hand_fish.global_transform = _hand_fish.global_transform.interpolate_with(goal, 1.0 - exp(-14.0 * delta))
 
 
 func _make_catch() -> Dictionary:
@@ -1090,7 +1400,9 @@ func release_fish() -> void:
 	if state != St.HOLD:
 		return
 	var anim := player.animator()
-	anim.play_use(&"kneel_inspect")
+	var rel := anim.anim_length(&"fish_release") > 0.0
+	anim.set_pose(&"")
+	anim.play_use(&"fish_release" if rel else &"kneel_inspect")
 	var at := player.global_position + player.facing() * 1.2
 	var lv := Waters.level_at(at)
 	if not is_nan(lv):
@@ -1101,7 +1413,23 @@ func release_fish() -> void:
 	Quests.on_released()
 	Reputation.deed("solturas", player.global_position)
 	Events.notify.emit("Soltou o %s. Volta a crescer no rio." % FishSpecies.display_name(StringName(catch_data.id)).to_lower())
-	_after_hold()
+	if not rel:
+		_after_hold()
+		return
+	# agacha, põe o peixe na água, ele dá um rabanada e some
+	if _ui:
+		_ui.hide_catch()
+	get_tree().create_timer(1.4, false).timeout.connect(func() -> void:
+		if not is_instance_valid(self):
+			return
+		if is_instance_valid(_hand_fish):
+			var fp := _hand_fish.global_position
+			_hand_fish.queue_free()
+			Sfx.play_3d(&"water_splash", fp, -8.0)
+		_ripple(1.2))
+	get_tree().create_timer(2.2, false).timeout.connect(func() -> void:
+		if is_instance_valid(self) and state == St.HOLD:
+			_after_hold())
 
 
 ## Lambari pequeno vira isca viva.
@@ -1114,6 +1442,7 @@ func make_livebait() -> void:
 
 
 func _after_hold() -> void:
+	_hold_between = false
 	if is_instance_valid(_hand_fish):
 		_hand_fish.queue_free()
 	_hand_fish = null
@@ -1160,6 +1489,8 @@ func finish(msg := "") -> void:
 	if state == St.FIGHT:
 		CatchLog.lost(String(fish.get("id", "")), float(fish.get("kg", 0.0)))
 	state = St.DONE
+	if is_instance_valid(_holder):
+		_holder.queue_free()
 	if msg != "":
 		Events.notify.emit(msg)
 	if is_instance_valid(player):

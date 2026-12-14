@@ -378,9 +378,16 @@ func interact_alt(actor: Node) -> void:
 
 
 ## Física desligada (na mão ou na caçamba) ou ligada (no chão).
+var _saved_mask := 0
+
+
 func set_held(on: bool) -> void:
 	freeze = on
 	collision_layer = 0 if on else (512 | 4)
+	# na mão/na caçamba não enxerga ninguém (um corpo congelado com máscara empurra a caminhonete)
+	if on and collision_mask != 0:
+		_saved_mask = collision_mask
+	collision_mask = 0 if on else (_saved_mask if _saved_mask != 0 else 1 | 32 | 512)
 	if not on:
 		sleeping = false
 		linear_velocity = Vector3.ZERO

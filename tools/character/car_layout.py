@@ -14,6 +14,7 @@ WHEEL_RADIUS, WHEEL_WIDTH = 0.39, 0.27
 AXLE_FRONT, AXLE_REAR = 1.55, -1.5
 
 FLOOR = 0.74                             # assoalho da cabine
+STEP_Z = 0.42                            # estribo lateral (degrau para subir na cabine)
 SEAT = (-0.42, -0.12, 0.57)              # origem do personagem sentado (abaixo do quadril)
 STEER_CENTER = (-0.42, 0.3, 1.42)        # centro do volante
 STEER_RADIUS = 0.19

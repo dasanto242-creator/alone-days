@@ -4,7 +4,7 @@ extends Node
 ## SMOKE_ONLY=pesca,cooler (seções, para depurar). Simula teclado e toques reais e confere o jogo.
 
 ## Seções da pesca (v1.0), na ordem em que rodam depois dos testes básicos.
-const PESCA_SECTIONS: Array[String] = ["mundo", "caminhonete", "cooler", "pesca", "ciclo", "carreira"]
+const PESCA_SECTIONS: Array[String] = ["mundo", "caminhonete", "cooler", "pesca", "ciclo", "carreira", "v11_camera", "v11_som", "v11_pesca", "v11_barco"]
 
 var _passed := 0
 var _failed := 0
@@ -957,7 +957,7 @@ func _run_pesca() -> void:
 	var t0 := Time.get_ticks_msec()
 	while f.state == Fishing.St.FIGHT and Time.get_ticks_msec() - t0 < 60000:
 		var k := f.tension / float(f.rig.break_kg)
-		f.set_reeling(k < 0.7)
+		f.set_reeling(k < 0.7 and String(f.fish.get("mode", "")) != "jump")
 		max_t = maxf(max_t, f.tension)
 		await _frames(2)
 	f.set_reeling(false)
@@ -1007,12 +1007,35 @@ func _run_pesca() -> void:
 
 ## Caminhonete (com o motorista) andando até um lugar: põe no chão, alinhada, parada.
 func _truck_to(truck: Truck, pos: Vector3, yaw: float) -> void:
-	var g := _ground_at(pos.x, pos.z)
+	# chão do terreno (o raio de cima pegava o forro dos telhados das barracas)
+	var gy := Waters.ground_at(pos.x, pos.z)
+	var g := Vector3(pos.x, gy, pos.z) if not is_nan(gy) else _ground_at(pos.x, pos.z)
 	truck.global_transform = Transform3D(Basis(Vector3.UP, yaw), g + Vector3.UP * 0.9)
 	truck.linear_velocity = Vector3.ZERO
 	truck.angular_velocity = Vector3.ZERO
 	truck.reset_physics_interpolation()
 	await get_tree().create_timer(1.5).timeout
+
+
+## Lugar livre (sem casa, barraca nem árvore) para estacionar a caminhonete perto de um ponto.
+func _truck_free_spot(center: Vector3, near: float) -> Vector3:
+	var space := get_tree().root.get_world_3d().direct_space_state
+	var box := BoxShape3D.new()
+	box.size = Vector3(2.4, 2.2, 5.6)
+	for r: float in [near, near + 3.0, near + 6.0, near + 10.0]:
+		for i in 12:
+			var a := TAU * i / 12.0
+			var p := center + Vector3(sin(a), 0, cos(a)) * r
+			var gy := Waters.ground_at(p.x, p.z)
+			if is_nan(gy) or Waters.depth_at(p.x, p.z) > 0.1:
+				continue
+			var q := PhysicsShapeQueryParameters3D.new()
+			q.shape = box
+			q.transform = Transform3D(Basis(), Vector3(p.x, gy + 1.4, p.z))
+			q.collision_mask = 1
+			if space.intersect_shape(q, 1).is_empty():
+				return Vector3(p.x, gy, p.z)
+	return center + Vector3(0, 0, near)
 
 
 func _fish_shop_near(p: Vector3) -> Shop:
@@ -1140,7 +1163,7 @@ func _run_ciclo() -> void:
 	f.set_drag(0.5)
 	var t0 := Time.get_ticks_msec()
 	while f.state == Fishing.St.FIGHT and Time.get_ticks_msec() - t0 < 60000:
-		f.set_reeling(f.tension / float(f.rig.break_kg) < 0.7)
+		f.set_reeling(f.tension / float(f.rig.break_kg) < 0.7 and String(f.fish.get("mode", "")) != "jump")
 		await _frames(2)
 	f.set_reeling(false)
 	f.land_fish()
@@ -1154,7 +1177,7 @@ func _run_ciclo() -> void:
 	f.set_drag(0.5)
 	t0 = Time.get_ticks_msec()
 	while f.state == Fishing.St.FIGHT and Time.get_ticks_msec() - t0 < 60000:
-		f.set_reeling(f.tension / float(f.rig.break_kg) < 0.7)
+		f.set_reeling(f.tension / float(f.rig.break_kg) < 0.7 and String(f.fish.get("mode", "")) != "jump")
 		await _frames(2)
 	f.set_reeling(false)
 	f.land_fish()
@@ -1188,8 +1211,8 @@ func _run_ciclo() -> void:
 	_check("17a. Há uma peixaria (%s)" % (shop.town if shop else "?"), shop != null)
 	if shop == null:
 		return
-	var to_shop := shop.global_position + (shop.global_basis.z * 7.0)
-	await _truck_to(truck, to_shop, shop.rotation.y)
+	var to_shop := _truck_free_spot(shop.global_position, 9.0)
+	await _truck_to(truck, to_shop, 0.0)
 	_check("17b. Chegou à peixaria de %s (cooler %.0f m da banca)" % [shop.town, cooler.global_position.distance_to(shop.global_position)],
 		shop.nearest_cooler(15.0) == cooler)
 	# 18. a conservação: peixes ainda bons
@@ -1214,7 +1237,7 @@ func _run_ciclo() -> void:
 	_check("Salvo: cooler volta para a caçamba com %d peixes e %.1f kg de gelo" % [cooler.fish.size(), cooler.ice],
 		cooler.in_truck and cooler.get_parent() == truck and cooler.fish.size() == fish_n and absf(cooler.ice - ice0) < 0.05
 		and _player.carrying == null)
-	_check("Salvo: caminhonete na peixaria", truck.global_position.distance_to(to_shop) < 4.0)
+	_check("Salvo: caminhonete na peixaria (%.1f m)" % truck.global_position.distance_to(to_shop), truck.global_position.distance_to(to_shop) < 4.0)
 	_check("Salvo: diário de capturas", CatchLog.species.has("curimbata") and CatchLog.species.has("tilapia"))
 	# 19. vende
 	if _player.vehicle:
@@ -1352,3 +1375,278 @@ func _test_start(world: Node) -> void:
 	_player.set_facing_yaw(0.0)
 	_rig.set("_yaw_deg", 0.0)
 	_rig.snap_to_target()
+
+
+
+# ================================================================ v1.1
+
+func _run_v11_camera() -> void:
+	print("\n-- v1.1 Câmera dentro de casa --")
+	_prep_player()
+	var site := get_tree().get_first_node_in_group("homestead") as Node3D
+	# dentro da casa do rancho (teto e paredes em volta)
+	var inside: Vector3 = site.global_transform * Vector3(0.0, 0.3, -4.0)   # HomesteadGen.HOUSE
+	_teleport(inside, 0.0)
+	await get_tree().create_timer(1.2).timeout
+	var space := get_tree().root.get_world_3d().direct_space_state
+	var hits: Array = []
+	for i in 6:
+		var d := Vector3.FORWARD.rotated(Vector3.UP, TAU * i / 6.0)
+		var q := PhysicsRayQueryParameters3D.create(_rig.global_position, _rig.global_position + d * 5.0, 0xFFFFFFFF)
+		q.exclude = [_player.get_rid()]
+		var h := space.intersect_ray(q)
+		hits.append(snappedf(_rig.global_position.distance_to(h.position), 0.1) if not h.is_empty() else -1.0)
+	_check("Casa do rancho reconhecida como cômodo (teto %.1f m)" % float(_rig.get("_ceiling")), _rig.is_indoor())
+	_check("Câmera mais perto dentro de casa (%.2f m)" % (_rig.get_node("Yaw/Pitch/SpringArm3D") as SpringArm3D).spring_length,
+		(_rig.get_node("Yaw/Pitch/SpringArm3D") as SpringArm3D).spring_length < 2.6)
+	var cam := _rig.get_node("Yaw/Pitch/SpringArm3D/Camera3D") as Camera3D
+	_check("Câmera abaixo do teto (%.2f m sobre o pivô, teto %.2f)" % [cam.global_position.y - _rig.global_position.y, float(_rig.get("_ceiling"))],
+		cam.global_position.y - _rig.global_position.y < float(_rig.get("_ceiling")))
+	_check("Corpo do jogador na camada própria (some se a câmera encostar)", _player.find_children("*", "GeometryInstance3D", true, false)
+		.any(func(g: Node) -> bool: return (g as GeometryInstance3D).layers == CameraRig.PLAYER_LAYER))
+	_teleport(Vector3(0, 0.2, 6), 0.0)
+	await get_tree().create_timer(2.0).timeout
+	_check("Fora de casa volta ao normal", not _rig.is_indoor() and (_rig.get_node("Yaw/Pitch/SpringArm3D") as SpringArm3D).spring_length > 3.0)
+
+
+func _run_v11_som() -> void:
+	print("\n-- v1.1 Sons e visual da caminhonete --")
+	_prep_player()
+	var truck := _world.get_node("Truck") as Truck
+	for n in ["truck_idle_loop", "truck_mid_loop", "truck_high_loop", "truck_turbo_loop", "truck_start", "truck_gravel_loop",
+			"truck_door_close", "truck_tailgate", "horn"]:
+		if Sfx.stream(StringName(n)) == null:
+			_check("Som %s carregado" % n, false)
+	_check("Motor em 3 camadas + turbo + rodagem por chão + vento", (truck.get("_eng_layers") as Array).size() == 3
+		and (truck.get("_road") as Dictionary).size() == 5 and truck.get("_wind") != null)
+	# num lugar aberto (os testes anteriores deixam a caminhonete na cidade)
+	var site := get_tree().get_first_node_in_group("homestead") as Node3D
+	await _truck_to(truck, site.global_transform * Vector3(-12.5, 0, -5.0), site.rotation.y)
+	_teleport(truck.exit_position() + Vector3.UP * 0.2, 0.0)
+	await _frames(4)
+	_player.enter_vehicle(truck)
+	await _until(func() -> bool: return _player.get("_vehicle_stage") == "drive", 6.0)
+	await get_tree().create_timer(1.5).timeout
+	var layers: Array = truck.get("_eng_layers")
+	_check("Marcha lenta tocando parado", (layers[0] as AudioStreamPlayer3D).playing and (layers[0] as AudioStreamPlayer3D).volume_db > -20.0)
+	Input.action_press("car_gas")
+	await get_tree().create_timer(4.0).timeout
+	var loud := -99.0
+	for l in layers:
+		loud = maxf(loud, (l as AudioStreamPlayer3D).volume_db)
+	_check("Acelerando: camadas de cima entram (rpm %.0f, marcha %d)" % [truck.rpm, truck.gear], ((layers[1] as AudioStreamPlayer3D).volume_db > -20.0
+		or (layers[2] as AudioStreamPlayer3D).volume_db > -20.0))
+	_check("Fumaça do escapamento", truck.get("_smoke") != null and (truck.get("_smoke") as CPUParticles3D).emitting)
+	Input.action_release("car_gas")
+	Input.action_press("car_brake")
+	await _until(func() -> bool: return truck.gear == -1, 6.0)
+	await _frames(20)
+	_check("Luz de ré acende engatando a ré", (truck.get("_revs") as Array).size() == 2 and ((truck.get("_revs") as Array)[0] as OmniLight3D).light_energy > 0.5)
+	Input.action_release("car_brake")
+	Input.action_press("car_horn")
+	await _frames(5)
+	_check("Buzina toca enquanto segura", truck.get("_horn") != null and (truck.get("_horn") as AudioStreamPlayer3D).playing)
+	Input.action_release("car_horn")
+	await _frames(5)
+	_check("Buzina para ao soltar", not (truck.get("_horn") as AudioStreamPlayer3D).playing)
+	await _until(func() -> bool: return truck.kmh < 1.0, 6.0)
+	_player.exit_vehicle()
+	await _until(func() -> bool: return _player.vehicle == null, 6.0)
+	_check("Motor desliga ao sair", not bool(truck.get("_engine_on")))
+	# visual
+	var model := truck.get_node("Model") as Node3D
+	var has := func(n: String) -> bool: return model.find_child(n, true, false) != null
+	_check("Modelo novo: estribos, quebra-mato, escapamento e faróis de milha", has.call("Exhaust") and has.call("FogL") and has.call("RevL"))
+	var coat := false
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		for i in m.get_surface_override_material_count():
+			var om := m.get_surface_override_material(i) as StandardMaterial3D
+			if om and om.clearcoat_enabled:
+				coat = true
+	_check("Pintura com verniz (reflexo)", coat)
+
+
+func _run_v11_pesca() -> void:
+	print("\n-- v1.1 Pesca: vara de lado, bombear, toques na isca, suporte com guizo, animações --")
+	_prep_player()
+	SaveGame.starter_kit(_player)
+	var sp := _spot("Lago do Paredão")
+	await _at_spot(sp)
+	_check("Animações novas no personagem", _player.animator().anim_length(&"fish_fight") > 0.0
+		and _player.animator().anim_length(&"cooler_lift") > 0.0 and _player.animator().anim_length(&"fish_hold") > 0.0)
+	Fishing.start(_player)
+	var f := Fishing.current
+	f.release_cast(0.5)
+	await _until(func() -> bool: return f.state == Fishing.St.WAIT, 4.0)
+	# suporte com guizo
+	FishingRig.terminal = "float"
+	_check("Apoiar a vara no suporte", f.rest_rod())
+	await _frames(30)
+	_check("Livre com a vara no suporte (controles a pé)", f.rested and float(_player.get("_busy")) < 1.0)
+	_player.global_position += _player.facing() * -4.0
+	await _frames(10)
+	f._start_bite({"id": "tilapia", "kg": 1.0, "cm": 32.0, "can_hook": true})
+	await get_tree().create_timer(0.5).timeout
+	_check("Guizo toca na mordida (a vara treme)", f.tension > 0.1)
+	_player.global_position = f._holder.global_position + Vector3(0.8, 0.2, 0)
+	await _frames(5)
+	f.take_rod()
+	await _frames(5)
+	_check("Pegou a vara de volta (o peixe ainda está na isca)", not f.rested and not f._bite.is_empty())
+	f._bite.t = float(f._bite.window_a) + 0.05
+	f.hook_set()
+	await _frames(3)
+	if f.state != Fishing.St.FIGHT:
+		f._start_fight("tilapia", 1.0, 32.0)
+	_check("Fisgada com animação própria", f.state == Fishing.St.FIGHT)
+	# vara de lado contra a corrida
+	f.fish.mode = "run"
+	f.fish.mode_t = 5.0
+	var to_p := (_player.global_position - (f.fish.pos as Vector3))
+	to_p.y = 0.0
+	var right := (-to_p.normalized()).cross(Vector3.UP).normalized()
+	f.fish.heading = right
+	f._side_btn = -1.0
+	var lat0 := (f.fish.heading as Vector3).dot(right)
+	await get_tree().create_timer(1.0).timeout
+	var lat1 := (f.fish.heading as Vector3).dot(right)
+	f._side_btn = 0.0
+	_check("Vara do lado contrário vira a cabeça do peixe (%.2f → %.2f)" % [lat0, lat1], lat1 < lat0 - 0.2)
+	# bombear traz o peixe
+	f.fish.mode = "tired"
+	f.fish.mode_t = 5.0
+	var d0 := (f.fish.pos as Vector3).distance_to(_player.global_position)
+	f.pump()
+	await get_tree().create_timer(0.85).timeout
+	var d1 := (f.fish.pos as Vector3).distance_to(_player.global_position)
+	_check("Bombear aproxima o peixe (%.1f → %.1f m)" % [d0, d1], d1 < d0 - 0.3)
+	f.set_reeling(true)
+	await _until(func() -> bool: return f.state != Fishing.St.FIGHT, 40.0)
+	f.set_reeling(false)
+	if f.state == Fishing.St.LAND:
+		f.land_fish()
+		await get_tree().create_timer(2.5).timeout
+		_check("Segura o peixe com as duas mãos para a foto", f._hold_between and is_instance_valid(f._hand_fish))
+		f.release_fish()
+		await get_tree().create_timer(2.6).timeout
+		_check("Soltar: agacha e devolve o peixe na água", f.state == Fishing.St.READY)
+	else:
+		_check("Trouxe o peixe até a beira", false)
+	# isca artificial: toques e pausas
+	FishingRig.terminal = "lure"
+	_player.inventory.add_item(&"lure_spinner", 1)
+	FishingRig.bait = &"lure_spinner"
+	f.rig = FishingRig.stats(_player.inventory)
+	f.release_cast(0.6)
+	await _until(func() -> bool: return f.state in [Fishing.St.LURE, Fishing.St.WAIT], 4.0)
+	_check("Isca artificial na água (trabalhar)", f.state == Fishing.St.LURE)
+	var a0 := f.lure_action
+	f.twitch()
+	f.twitch()
+	_check("Toques dão vida à isca (%.2f → %.2f)" % [a0, f.lure_action], f.lure_action > a0 + 0.5)
+	f.finish("")
+	await _frames(3)
+
+
+func _run_v11_barco() -> void:
+	print("\n-- v1.1 Barco --")
+	_prep_player()
+	SaveGame.starter_kit(_player)
+	var boats := get_tree().get_nodes_in_group("boats")
+	_check("Barcos nos píeres e deques (%d)" % boats.size(), boats.size() >= 2)
+	if boats.is_empty():
+		return
+	var b := boats[0] as Boat
+	await get_tree().create_timer(1.5).timeout
+	var lv := Waters.level_at(b.global_position)
+	_check("Barco boiando (%.2f m do nível da água)" % (b.global_position.y - lv), b.in_water and absf(b.global_position.y - lv) < 0.4)
+	_check("Amarrado (âncora) no lugar", b.anchored)
+	var exit := b.shore_exit()
+	_check("Margem ou píer perto do barco", exit != Vector3.INF)
+	# leva o cooler junto
+	var cooler: Cooler = get_tree().get_first_node_in_group("coolers")
+	if cooler.in_truck:
+		cooler.truck.unload_cargo("cooler")
+		cooler.reparent(_world, true)
+		cooler.in_truck = false
+		cooler.truck = null
+	cooler.set_held(false)
+	cooler.global_position = exit + Vector3.UP * 0.3
+	_teleport(exit + Vector3(0.8, 0.3, 0), 0.0)
+	await _frames(20)
+	_player.begin_carry(cooler)
+	await _until(func() -> bool: return _player.get("_carry_stage") == "carry", 4.0)
+	_check("Carregando o cooler até o barco", _player.carrying == cooler)
+	_player.global_position = exit + Vector3.UP * 0.2
+	_player.enter_boat(b)
+	await _until(func() -> bool: return _player.get("_boat_stage") == "pilot", 4.0)
+	_check("Subiu no barco e sentou na popa", _player.boat == b and _player.get("_boat_stage") == "pilot")
+	_check("Cooler foi junto (no fundo do barco)", cooler.get_parent() == b)
+	var controls := _hud.get_node("MobileControls") as MobileControls
+	_check("Controles de pilotar (Acelerar, Ré, Âncora)", controls.mode == "drive")
+	b.set_anchor(false)
+	var p0 := b.global_position
+	# vira para longe da margem
+	var away := "move_left" if b.to_local(exit).x > 0.0 else "move_right"
+	Input.action_press("car_gas")
+	Input.action_press(away)
+	await get_tree().create_timer(2.0).timeout
+	Input.action_release(away)
+	await get_tree().create_timer(2.0).timeout
+	Input.action_release("car_gas")
+	var moved := b.global_position.distance_to(p0)
+	_check("Motor de popa anda (%.1f m, %.0f km/h)" % [moved, b.kmh], moved > 5.0)
+	_check("Continua boiando andando", b.in_water and absf(b.global_position.y - Waters.level_at(b.global_position)) < 0.5)
+	await get_tree().create_timer(2.5).timeout
+	# âncora e pescar daqui
+	Input.action_press("car_lights")
+	await _frames(2)
+	Input.action_release("car_lights")
+	_check("Âncora pelo botão", b.anchored)
+	await _until(func() -> bool: return b.kmh < 3.0, 10.0)
+	_player.call("_boat_fish")
+	await _frames(10)
+	var f := Fishing.current
+	_check("Em pé no barco pescando", f != null and _player.get("_boat_stage") == "fish")
+	if f:
+		f.release_cast(0.5)
+		await _until(func() -> bool: return f.state == Fishing.St.WAIT, 4.0)
+		_check("Arremessou do barco", f.state == Fishing.St.WAIT)
+		f._start_fight("tucunare", 1.5, 40.0)
+		f.set_drag(0.5)
+		var t0 := Time.get_ticks_msec()
+		while f.state == Fishing.St.FIGHT and Time.get_ticks_msec() - t0 < 90000:
+			f.set_reeling(f.tension / float(f.rig.break_kg) < 0.7 and String(f.fish.get("mode", "")) != "jump")
+			await _frames(2)
+		f.set_reeling(false)
+		if f.state == Fishing.St.LAND:
+			f.land_fish()
+			await _until(func() -> bool: return f.state == Fishing.St.HOLD, 3.0)
+			var n0 := cooler.fish.size()
+			_check("Guardou no cooler dentro do barco", f.keep_fish() and cooler.fish.size() == n0 + 1)
+		else:
+			_check("Trouxe o tucunaré até o barco", false)
+		await _frames(3)
+		f.finish("")
+		await _frames(5)
+		_check("Guardou a vara: senta de novo", _player.get("_boat_stage") == "pilot")
+	# volta para a margem e desce
+	b.set_anchor(false)
+	b.global_position = Vector3(exit.x, b.global_position.y, exit.z) + (b.global_position - exit).normalized() * 3.0 * Vector3(1, 0, 1)
+	b.linear_velocity = Vector3.ZERO
+	await get_tree().create_timer(1.0).timeout
+	var shore := b.shore_exit()
+	_check("Perto da margem: dá para descer", shore != Vector3.INF)
+	if shore != Vector3.INF:
+		_player.call("_leave_boat", shore)
+		await _until(func() -> bool: return _player.boat == null, 4.0)
+		_check("Desceu na margem", _player.boat == null and _player.global_position.distance_to(shore) < 1.0)
+		_check("O cooler desceu junto", cooler.get_parent() != b and cooler.global_position.distance_to(_player.global_position) < 3.0)
+	# salvar
+	var snap := SaveGame.collect()
+	var pos := b.global_position
+	b.global_position += Vector3(30, 0, 0)
+	SaveGame.apply(snap)
+	await _frames(5)
+	_check("Barco salvo no lugar", b.global_position.distance_to(pos) < 0.5)

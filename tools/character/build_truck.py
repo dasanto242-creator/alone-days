@@ -355,8 +355,14 @@ def build_wheel(name, center, left):
         for s in (-1, 1):
             lugs.append(box(f"{name}_lug{i}{s}", (s * w * 0.42, (r + 0.008) * math.cos(a + s * 0.09), (r + 0.008) * math.sin(a + s * 0.09)),
                             (w * 0.62, 0.075, 0.03), Matrix.Rotation(a + s * 0.09, 3, "X")))
-    rim = lathe(name + "_r", [(0.0, w * 0.45), (r * 0.18, w * 0.5), (r * 0.24, w * 0.3), (r * 0.56, w * 0.36),
-                              (r * 0.6, w * 0.1), (r * 0.6, -w * 0.6), (0.0, -w * 0.6)], 24)
+    rim = lathe(name + "_r", [(r * 0.5, w * 0.36), (r * 0.6, w * 0.32), (r * 0.6, -w * 0.6), (r * 0.5, -w * 0.6)], 30)
+    hubc = lathe(name + "_h", [(0.0, w * 0.5), (r * 0.12, w * 0.5), (r * 0.16, w * 0.4), (r * 0.16, w * 0.1), (0.0, w * 0.1)], 16)
+    spokes = []
+    for i in range(6):
+        a = 2 * math.pi * i / 6
+        spokes.append(box(f"{name}_sp{i}", (w * 0.32, r * 0.33 * math.cos(a), r * 0.33 * math.sin(a)),
+                          (0.05, 0.06, r * 0.36), Matrix.Rotation(a - math.pi / 2, 3, "X")))
+    rim = join([rim, hubc] + spokes, name + "_r")
     nuts = [box(f"{name}_nut{i}", (w * 0.52, r * 0.15 * math.cos(2 * math.pi * i / 6), r * 0.15 * math.sin(2 * math.pi * i / 6)),
                 (0.02, 0.025, 0.025)) for i in range(6)]
     for o in [tire] + lugs:
@@ -480,6 +486,84 @@ def build_details():
     return join([o for o, _ in det] + [bar, brace, brace2] + rack, "Details")
 
 
+def build_offroad():
+    """Cara de picape de pescador de verdade: alargadores de para-lama, estribos (o pé sobe
+    neles ao entrar), quebra-mato com faróis de milha, snorkel, apara-barro, rack no teto,
+    escapamento, lanternas de ré e a placa Mercosul."""
+    parts = []
+    w = L.WIDTH / 2
+    r = L.WHEEL_RADIUS
+    for yc in (L.AXLE_FRONT, L.AXLE_REAR):
+        for sx in (-1, 1):
+            pts = [(sx * (w + 0.015), yc + (r + 0.09) * math.cos(math.radians(a)), r + (r + 0.09) * math.sin(math.radians(a)))
+                   for a in range(-8, 189, 14)]
+            parts.append((tube("Flare", pts, 0.045, 8), "trim"))
+            # apara-barro atrás da roda
+            parts.append((box("MudFlap", (sx * (L.TRACK / 2), yc - r - 0.12, 0.3), (0.3, 0.015, 0.34)), "rubber"))
+    # estribos laterais (degrau): altura da animação de entrar
+    for sx in (-1, 1):
+        parts.append((box("Step", (sx * (w + 0.07), 0.02, L.STEP_Z), (0.2, 1.9, 0.045)), "trim"))
+        for k in range(5):
+            parts.append((box("StepGrip", (sx * (w + 0.07), -0.8 + k * 0.4, L.STEP_Z + 0.026), (0.17, 0.12, 0.008)), "rubber"))
+        for y in (-0.7, 0.75):
+            parts.append((box("StepArm", (sx * (w - 0.04), y, L.STEP_Z + 0.03), (0.24, 0.05, 0.05)), "trim"))
+    # quebra-mato (tubos) e faróis de milha
+    fy = 2.8
+    bull = [tube("BullTop", [(-0.62, fy, 0.62), (-0.6, fy + 0.04, 1.12), (-0.4, fy + 0.07, 1.2), (0.4, fy + 0.07, 1.2),
+                             (0.6, fy + 0.04, 1.12), (0.62, fy, 0.62)], 0.032, 10),
+            tube("BullMid", [(-0.6, fy + 0.04, 0.9), (0.6, fy + 0.04, 0.9)], 0.026, 8)]
+    for b in bull:
+        parts.append((b, "chrome"))
+    for x in (-0.38, 0.38):
+        lamp = lathe("Fog", [(0.0, -0.06), (0.085, -0.06), (0.09, 0.0), (0.08, 0.04), (0.0, 0.045)], 18)
+        lamp.data.transform(Matrix.Rotation(-math.pi / 2, 4, "X"))
+        lamp.location = (x, fy + 0.11, 1.02)
+        parts.append((lamp, "foglamp"))
+    # snorkel no para-lama direito subindo pela coluna
+    sn = tube("Snorkel", [(w + 0.02, 1.95, 1.0), (w + 0.07, 1.55, 1.1), (w + 0.08, 1.15, 1.45), (w + 0.05, 0.95, 1.86)], 0.045, 10)
+    parts.append((sn, "trim"))
+    parts.append((box("SnorkelHead", (w + 0.05, 1.0, 1.92), (0.12, 0.2, 0.1)), "trim"))
+    # rack no teto
+    for y in (-0.35, 0.55):
+        parts.append((box("RoofBar", (0, y, 1.9), (1.5, 0.05, 0.03)), "trim"))
+    for x in (-0.68, 0.68):
+        parts.append((box("RoofRail", (x, 0.1, 1.87), (0.04, 1.2, 0.04)), "trim"))
+    # escapamento saindo atrás, lado direito
+    parts.append((tube("Exhaust", [(0.62, -2.2, 0.34), (0.62, -2.62, 0.33), (0.6, -2.74, 0.31)], 0.035, 10), "chrome"))
+    # lanternas de ré e placa Mercosul (faixa azul)
+    for x in (-0.92, 0.92):
+        parts.append((box("Reverse", (x, -2.615, 0.86), (0.1, 0.03, 0.08)), "reverse"))
+    parts.append((box("PlateBand", (0, -2.67, 0.97), (0.4, 0.012, 0.03)), "plateblue"))
+    parts.append((box("PlateBandF", (0, 2.758, 0.675), (0.4, 0.012, 0.03)), "plateblue"))
+    # luz diurna fininha em cima de cada farol
+    for x in (-0.66, 0.66):
+        parts.append((box("DRL", (x, 2.615, 1.055), (0.3, 0.02, 0.018)), "drl"))
+    for ob, m in parts:
+        ob.data.materials.append(MAT[m])
+    return join([o for o, _ in parts], "Offroad")
+
+
+def build_cabin_extras():
+    """Interior: rádio com tela acesa, saídas de ar, pedais, para-sóis, console e forro das portas."""
+    parts = []
+    fz = L.FLOOR
+    parts.append((box("Radio", (0.02, 0.62, fz + 0.48), (0.24, 0.04, 0.1)), "plastic"))
+    parts.append((box("Screen", (0.02, 0.598, fz + 0.5), (0.16, 0.01, 0.055)), "screen"))
+    for x in (-0.62, -0.2, 0.2, 0.62):
+        parts.append((box("Vent", (x, 0.585, fz + 0.6), (0.14, 0.02, 0.05)), "trim"))
+    for x, h in ((-0.32, 0.12), (-0.48, 0.1), (-0.58, 0.12)):
+        parts.append((box("Pedal", (x, 0.5, fz + h), (0.07, 0.03, 0.09), Matrix.Rotation(math.radians(30), 3, "X")), "rubber"))
+    for x in (-0.42, 0.42):
+        parts.append((box("Visor", (x, 0.7, 1.76), (0.42, 0.18, 0.02), Matrix.Rotation(math.radians(-12), 3, "X")), "seat"))
+    parts.append((box("Console", (0.05, 0.05, fz + 0.12), (0.22, 0.7, 0.22)), "plastic"))
+    parts.append((box("Boot", (0.05, 0.3, fz + 0.24), (0.1, 0.1, 0.08)), "rubber"))
+    parts.append((box("DoorPanelR", (L.WIDTH / 2 - 0.06, -0.05, 1.05), (0.03, 0.95, 0.42)), "seat"))
+    parts.append((box("RearGrille", (0, -0.74, 1.55), (1.3, 0.02, 0.36)), "trim"))
+    for ob, m in parts:
+        ob.data.materials.append(MAT[m])
+    return join([o for o, _ in parts], "CabinExtras")
+
+
 MAT = {}
 
 
@@ -500,6 +584,12 @@ def main():
         "blinker": material("Blinker", (0.9, 0.55, 0.1), 0.2, emission=(0.3, 0.15, 0.0)),
         "taillight": material("Taillight", (0.55, 0.04, 0.03), 0.2, emission=(0.3, 0.0, 0.0)),
         "plate": material("Plate", (0.88, 0.88, 0.86), 0.5),
+        "plateblue": material("PlateBlue", (0.05, 0.18, 0.55), 0.5),
+        "rubber": material("Rubber", (0.03, 0.03, 0.03), 0.95),
+        "foglamp": material("FogLamp", (0.95, 0.9, 0.7), 0.08, emission=(0.25, 0.22, 0.12), strength=1.0),
+        "reverse": material("ReverseLamp", (0.85, 0.85, 0.85), 0.1, emission=(0.08, 0.08, 0.08), strength=1.0),
+        "drl": material("DRL", (0.9, 0.95, 1.0), 0.1, emission=(0.6, 0.65, 0.7), strength=2.0),
+        "screen": material("RadioScreen", (0.05, 0.1, 0.15), 0.2, emission=(0.1, 0.35, 0.55), strength=1.5),
     })
     body, door, tail, hood = build_body()
     scene = bpy.context.scene
@@ -546,8 +636,10 @@ def main():
     hy2, hz2 = L.HOOD_HINGE
     set_origin(hood, (0.0, hy2, hz2))
     details = build_details()
-    body = join([body, details], "Body")
+    offroad = build_offroad()
+    body = join([body, details, offroad], "Body")
     interior = build_interior()
+    interior = join([interior, build_cabin_extras()], "Interior")
     engine = build_engine()
     sw = build_steering_wheel()
     for name, y in (("F", L.AXLE_FRONT), ("R", L.AXLE_REAR)):
@@ -556,7 +648,9 @@ def main():
     marks = {"Seat": L.SEAT, "Exit_L": L.EXIT, "CoolerSlot": (L.COOLER_SLOT[0], L.COOLER_SLOT[1], L.BED_FLOOR),
              "RearStand": L.REAR_STAND, "HeadL": (-0.66, 2.66, 0.96), "HeadR": (0.66, 2.66, 0.96),
              "TailL": (-0.78, -2.66, 1.08), "TailR": (0.78, -2.66, 1.08),
-             "RodRack": (-L.BED_HALF_W + 0.04, -1.9, L.BED_TOP - 0.06)}
+             "RodRack": (-L.BED_HALF_W + 0.04, -1.9, L.BED_TOP - 0.06),
+             "RevL": (-0.92, -2.66, 0.86), "RevR": (0.92, -2.66, 0.86), "Exhaust": (0.6, -2.78, 0.31),
+             "FogL": (-0.38, 2.95, 1.02), "FogR": (0.38, 2.95, 1.02)}
     for name, p in marks.items():
         e = bpy.data.objects.new(name, None)
         e.location = p

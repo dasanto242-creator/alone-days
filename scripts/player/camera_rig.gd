@@ -41,6 +41,18 @@ var aim_zoom := 0.0
 var _base_fov := 70.0
 var _base_far := 700.0
 const INDOOR_FAR := 55.0
+## Camada visual do corpo do jogador: some da câmera quando ela encosta na cabeça (parede atrás).
+const PLAYER_LAYER := 1 << 10
+
+## Dentro de casa/garagem detectado também sozinho (teto em cima + paredes em volta), além das
+## zonas marcadas: _in_k vai de 0 (rua) a 1 (cômodo) devagar, sem pulo de câmera na porta.
+var _in_k := 0.0
+var _probe_t := 0.0
+var _auto_indoor := false
+var _ceiling := INF          # altura livre acima do pivô (m)
+var _side := 1.0             # ombro: 1 direita, -1 esquerda (troca quando a parede encosta)
+var _side_t := 0.0
+var _player_hidden := false
 
 @onready var _yaw: Node3D = $Yaw
 @onready var _pitch: Node3D = $Yaw/Pitch
@@ -58,6 +70,7 @@ func _ready() -> void:
 	_base_fov = _camera.fov
 	_base_far = _camera.far
 	_camera.make_current()
+	_camera.cull_mask |= PLAYER_LAYER
 
 
 func set_target(target: PlayerController) -> void:
@@ -65,6 +78,7 @@ func set_target(target: PlayerController) -> void:
 		await ready
 	_target = target
 	_arm.add_excluded_object(target.get_rid())
+	_tag_player_layer.call_deferred(target)
 	_yaw_deg = rad_to_deg(target.global_rotation.y)
 	global_position = target.global_position + Vector3.UP * target.camera_height
 
@@ -124,7 +138,58 @@ func exit_indoor() -> void:
 
 
 func is_indoor() -> bool:
-	return _indoor_count > 0
+	return _indoor_count > 0 or _auto_indoor
+
+
+## Põe as malhas do personagem também na camada própria (para escondê-lo da câmera colada).
+func _tag_player_layer(target: Node) -> void:
+	for m in target.find_children("*", "VisualInstance3D", true, false):
+		var vi := m as VisualInstance3D
+		if vi is GeometryInstance3D and vi.layers == 1:
+			vi.layers = PLAYER_LAYER
+
+
+## Sonda o lugar: teto logo acima e paredes em pelo menos 3 lados = cômodo (sem precisar de zona).
+func _probe_room(pivot: Vector3) -> void:
+	var space := get_world_3d().direct_space_state
+	var ex: Array[RID] = []
+	if _target:
+		ex.append(_target.get_rid())
+	var q := PhysicsRayQueryParameters3D.create(pivot, pivot + Vector3.UP * 4.0, 1)
+	q.exclude = ex
+	var up := space.intersect_ray(q)
+	_ceiling = (up.position.y - pivot.y) if not up.is_empty() else INF
+	var walls := 0
+	if not up.is_empty():
+		for i in 6:
+			var d := Vector3.FORWARD.rotated(Vector3.UP, TAU * i / 6.0)
+			var qw := PhysicsRayQueryParameters3D.create(pivot, pivot + d * 5.0, 1)
+			qw.exclude = ex
+			if not space.intersect_ray(qw).is_empty():
+				walls += 1
+	_auto_indoor = _ceiling < 3.2 and walls >= 2
+
+
+## Ombro livre: se a parede está colada no lado da câmera, ela passa para o outro ombro.
+func _pick_shoulder(pivot: Vector3, want: float) -> float:
+	var space := get_world_3d().direct_space_state
+	var right := _yaw.global_basis.x
+	var ex: Array[RID] = []
+	if _target:
+		ex.append(_target.get_rid())
+	var free := func(dir: float) -> float:
+		var q := PhysicsRayQueryParameters3D.create(pivot, pivot + right * dir * (want + 0.3), 1)
+		q.exclude = ex
+		var h := space.intersect_ray(q)
+		return want if h.is_empty() else maxf(pivot.distance_to(h.position) - 0.3, 0.0)
+	var mine: float = free.call(_side)
+	if mine < want * 0.5 and _side_t <= 0.0:
+		var other: float = free.call(-_side)
+		if other > mine + 0.1:
+			_side = -_side
+			_side_t = 1.5
+			mine = other
+	return mine
 
 
 func _process(delta: float) -> void:
@@ -179,18 +244,42 @@ func _process_impl(delta: float) -> void:
 		global_position = global_position.lerp(goal, 1.0 - exp(-follow_sharpness * delta))
 
 	var t := 1.0 - exp(-transition_sharpness * delta)
+	_probe_t -= delta
+	_side_t -= delta
+	if _probe_t <= 0.0:
+		_probe_t = 0.2
+		_probe_room(global_position)
 	var indoor := is_indoor()
+	_in_k = move_toward(_in_k, 1.0 if indoor else 0.0, delta * 1.6)
 	# dentro de casa/taverna não precisa desenhar o mundo lá fora (paredes tapam; pela porta a
 	# rua de perto continua aparecendo): corta o plano de fundo e o celular respira
 	_camera.far = INDOOR_FAR if indoor else _base_far
-	var dist := indoor_distance if indoor else outdoor_distance
-	var shoulder := indoor_shoulder if indoor else outdoor_shoulder
-	var fov := _base_fov
+	var dist := lerpf(outdoor_distance, indoor_distance, _in_k)
+	var shoulder := lerpf(outdoor_shoulder, indoor_shoulder, _in_k)
+	var fov := _base_fov + 8.0 * _in_k        # lente um pouco mais aberta para ver o cômodo
+	# teto baixo: a câmera não sobe acima dele (olhar muito de cima batia no forro e colava na cabeça)
+	if _ceiling < 3.5 and _dragon == null:
+		var room := maxf(_ceiling - 0.3, 0.15)
+		var max_down := rad_to_deg(asin(clampf(room / maxf(dist, 0.5), 0.0, 1.0)))
+		if -_pitch_deg > max_down:
+			_pitch_deg = lerpf(_pitch_deg, -max_down, 1.0 - exp(-8.0 * delta))
+			_pitch.rotation.x = deg_to_rad(_pitch_deg)
 	if aiming:
 		t = 1.0 - exp(-12.0 * delta)  # entrar/sair da mira é rápido
 		dist = aim_distance
 		shoulder = aim_shoulder
 		fov = aim_fov - aim_zoom * 9.0   # arco bem puxado: aproxima mais
 	_arm.spring_length = lerpf(_arm.spring_length, dist, t)
-	_arm.position.x = lerpf(_arm.position.x, shoulder, t)
+	var sh_free := _pick_shoulder(global_position, shoulder)
+	_arm.position.x = lerpf(_arm.position.x, sh_free * _side, t)
 	_camera.fov = lerpf(_camera.fov, fov, t)
+	_camera.near = lerpf(0.05, 0.03, _in_k)
+	# câmera encostada na cabeça (canto da parede): esconde o corpo em vez de mostrar o rosto por dentro
+	var head_d := _camera.global_position.distance_to(global_position)
+	var hide := head_d < 0.55
+	if hide != _player_hidden:
+		_player_hidden = hide
+		if hide:
+			_camera.cull_mask &= ~PLAYER_LAYER
+		else:
+			_camera.cull_mask |= PLAYER_LAYER

@@ -81,6 +81,11 @@ const VEHICLE_MASK := 32
 var _saved_layers := Vector2i(2, 1)
 ## Caminhonete em que está e etapa: "approach", "enter", "drive", "exit".
 var vehicle: Truck = null
+## Barco: pilotando (sentado na popa), pescando em pé no meio, subindo ou descendo.
+var boat: Boat = null
+var _boat_stage := ""
+var _boat_t := 0.0
+var _boat_from := Transform3D()
 var _vehicle_stage := ""
 var _vehicle_time := 0.0
 
@@ -90,6 +95,16 @@ var carrying: Cooler = null
 var _carry_stage := ""
 var _carry_t := 0.0
 var _carry_truck: Truck = null
+var _carry_grab := false
+var _carry_tween: Tween
+var _carry_anim := false
+var _grab_blend := 1.0
+## Instantes das animações do cooler (tools/character/life_anims.py, COOLER_EVENTS).
+const COOLER_GRAB_T := 16.0 / 30.0
+const COOLER_PUT_T := 22.0 / 30.0
+const COOLER_LOAD_T := 18.0 / 30.0
+const COOLER_UNLOAD_T := 14.0 / 30.0
+const COOLER_HANDLE_H := 0.274
 const CARRY_LOCAL := Transform3D(Basis(Vector3.UP, 0.0), Vector3(0.0, 0.66, -0.4))
 
 ## Item consumível na mão (pego do chão com "Pegar"): Consumir ou Guardar.
@@ -166,6 +181,9 @@ func _physics_process_impl(delta: float) -> void:
 		collision_mask |= 128
 	if vehicle != null:
 		_vehicle_process(delta)
+		return
+	if boat != null:
+		_boat_process(delta)
 		return
 	if parkour.is_active():
 		global_position = parkour.step(delta)
@@ -331,6 +349,175 @@ func _place_in_seat(seat: Transform3D) -> void:
 	velocity = Vector3.ZERO
 
 
+## Sobe no barco (da margem/píer): passo para dentro e senta na popa, mão na cana do leme.
+## Com o cooler nas mãos, ele vai junto (fica no fundo do barco, entre os bancos).
+func enter_boat(b: Boat) -> void:
+	if boat != null or vehicle != null or b.is_occupied() or _busy > 0.0 or stats.is_dead:
+		return
+	if held != null and not store_held():
+		return
+	if Fishing.current != null:
+		return
+	_lower_weapon()
+	_rewield_slot = -1
+	_set_sprinting(false)
+	if is_crouching:
+		_set_crouching(false)
+	if carrying != null:
+		var c := carrying
+		_end_carry()
+		c.reparent(b, false)
+		c.transform = Transform3D(Basis(Vector3.UP, PI * 0.5), Vector3(0, 0.06, 0.8))
+		c.set_held(true)
+		c.carried = false
+		b.set_meta("cooler", c)
+		_animator.set_carry_pose(&"")
+	boat = b
+	b.set_driver(self)
+	_boat_stage = "board"
+	_boat_t = 0.0
+	_boat_from = global_transform
+	velocity = Vector3.ZERO
+	_saved_layers = Vector2i(collision_layer, collision_mask)
+	collision_layer = 0
+	collision_mask = 0
+	_animator.play_use(&"step_up")
+	Events.interaction_target_changed.emit("", "")
+	Events.interaction_alt_changed.emit("")
+
+
+func _boat_process(delta: float) -> void:
+	_boat_t += delta
+	var b := boat
+	match _boat_stage:
+		"board":
+			var to := b.seat_transform()
+			var k := clampf(_boat_t / 0.75, 0.0, 1.0)
+			global_transform = _boat_from.interpolate_with(to, k * k * (3.0 - 2.0 * k))
+			_visual.rotation = Vector3.ZERO
+			if k >= 1.0:
+				_boat_stage = "pilot"
+				_animator.set_pose(&"sit_idle")
+				b.sleeping = false
+				if _camera_rig:
+					_camera_rig.set_mount(b)
+				Events.vehicle_changed.emit(b)
+				Events.notify.emit("Acelerar / Ré · joystick vira a cana · Âncora · parado: Pescar daqui")
+		"pilot":
+			_place_in_seat(b.seat_transform())
+			b.throttle = maxf(Input.get_action_strength("move_forward"), Input.get_action_strength("car_gas")) \
+				- maxf(Input.get_action_strength("move_back"), Input.get_action_strength("car_brake"))
+			b.steer_input = Input.get_action_strength("move_right") - Input.get_action_strength("move_left")
+			if Input.is_action_just_pressed("car_lights"):
+				b.set_anchor(not b.anchored)
+			var shore := b.shore_exit() if b.kmh < 4.0 else Vector3.INF
+			var prompt := ""
+			if b.kmh < 4.0 and shore != Vector3.INF:
+				prompt = "Descer na margem"
+			elif b.kmh < 3.0 and b.in_water:
+				prompt = "Pescar daqui"
+			if prompt != _last_prompt:
+				_last_prompt = prompt
+				Events.interaction_target_changed.emit(prompt, "")
+			if Input.is_action_just_pressed("interact") and prompt != "":
+				if prompt == "Descer na margem":
+					_leave_boat(shore)
+				else:
+					_boat_fish()
+		"fish":
+			global_transform = Transform3D(Basis(), b.stand_transform().origin)
+			velocity = Vector3.ZERO
+			if Fishing.current == null:
+				# guardou a vara: senta de novo
+				_boat_stage = "pilot"
+				_animator.set_pose(&"sit_idle")
+				if _camera_rig:
+					_camera_rig.set_mount(b)
+				Events.vehicle_changed.emit(b)
+		"leave":
+			var k2 := clampf(_boat_t / 0.6, 0.0, 1.0)
+			global_position = _boat_from.origin.lerp(_boat_exit_to, k2 * k2 * (3.0 - 2.0 * k2))
+			if k2 >= 1.0:
+				_finish_leave_boat()
+
+
+var _boat_exit_to := Vector3.ZERO
+
+
+## Fica em pé no meio do barco e começa a pescar (âncora vai sozinha se o barco ainda deriva).
+func _boat_fish() -> void:
+	var b := boat
+	b.throttle = 0.0
+	if not b.anchored and b.kmh > 0.8:
+		b.set_anchor(true)
+	_animator.set_pose(&"")
+	_boat_stage = "fish"
+	global_transform = Transform3D(Basis(), b.stand_transform().origin)
+	# vira para a água mais aberta (longe do barranco) e a câmera mira para lá
+	var best_yaw := b.global_rotation.y
+	var best := -1.0
+	for i in 12:
+		var yaw := b.global_rotation.y + TAU * i / 12.0
+		var dir := Vector3(-sin(yaw), 0, -cos(yaw))
+		var score := 0.0
+		for dist: float in [6.0, 10.0, 14.0]:
+			var pt := global_position + dir * dist
+			score += minf(Waters.depth_at(pt.x, pt.z), 3.0)
+		if score > best:
+			best = score
+			best_yaw = yaw
+	set_facing_yaw(best_yaw)
+	if _camera_rig:
+		_camera_rig.set("_yaw_deg", rad_to_deg(best_yaw))
+	if _camera_rig:
+		_camera_rig.set_mount(null)
+	Events.vehicle_changed.emit(null)
+	Events.interaction_target_changed.emit("", "")
+	_last_prompt = ""
+	if not Fishing.start(self):
+		_boat_stage = "pilot"
+		_animator.set_pose(&"sit_idle")
+		if _camera_rig:
+			_camera_rig.set_mount(b)
+		Events.vehicle_changed.emit(b)
+
+
+func _leave_boat(to: Vector3) -> void:
+	_boat_stage = "leave"
+	_boat_t = 0.0
+	_boat_from = global_transform
+	_boat_exit_to = to + Vector3.UP * 0.05
+	boat.throttle = 0.0
+	_animator.set_pose(&"")
+	_animator.play_use(&"step_up")
+	if _camera_rig:
+		_camera_rig.set_mount(null)
+
+
+func _finish_leave_boat() -> void:
+	var b := boat
+	boat = null
+	_boat_stage = ""
+	var yaw := b.global_rotation.y
+	global_transform = Transform3D(Basis(), _boat_exit_to)
+	_visual.rotation = Vector3(0, yaw, 0)
+	reset_physics_interpolation()
+	collision_layer = _saved_layers.x
+	collision_mask = _saved_layers.y
+	b.set_driver(null)
+	# o cooler desce junto: fica no chão ao lado
+	if b.has_meta("cooler"):
+		var c := b.get_meta("cooler") as Cooler
+		b.remove_meta("cooler")
+		if is_instance_valid(c):
+			c.reparent(get_parent(), true)
+			c.global_transform = Transform3D(Basis(Vector3.UP, yaw), _boat_exit_to + facing().cross(Vector3.UP) * 0.9)
+			c.set_held(false)
+	Events.vehicle_changed.emit(null)
+	_last_prompt = ""
+	Events.interaction_target_changed.emit("", "")
+
+
 ## Entra na caminhonete pela porta do motorista (anda até a porta, abre, senta, fecha).
 func enter_vehicle(v: Truck) -> void:
 	if vehicle != null or v.is_occupied() or _busy > 0.0 or stats.is_dead or parkour.is_active():
@@ -430,6 +617,7 @@ func _vehicle_process(delta: float) -> void:
 			_animator.set_drive_steer(vehicle.steer_amount())
 			if Input.is_action_just_pressed("car_lights"):
 				vehicle.toggle_lights()
+			vehicle.set_horn(Input.is_action_pressed("car_horn"))
 			if Input.is_action_just_pressed("interact"):
 				exit_vehicle()
 			var prompt := "Sair" if vehicle.kmh <= 6.0 else ""
@@ -496,7 +684,7 @@ func begin_carry(c: Cooler) -> void:
 	c.carried = true
 	if c.lid_open:
 		c.set_lid(false)
-	# fica de frente para o cooler, a meio metro dele
+	# fica de frente para o cooler, a 0,62 m dele (onde as mãos alcançam as alças agachado)
 	var to := c.global_position - global_position
 	to.y = 0.0
 	if to.length() > 0.05:
@@ -504,18 +692,62 @@ func begin_carry(c: Cooler) -> void:
 	_face_point(c.global_position)
 	_carry_stage = "lift"
 	_carry_t = 0.0
-	var length := _animator.play_use(&"pickup")
-	_busy = maxf(length * 0.85, 0.9)
+	_carry_grab = false
+	var length := _play_carry(&"cooler_lift", &"pickup")
+	_busy = maxf(length * 0.92, 0.9)
 	Events.carry_changed.emit(c)
+
+
+## Toca a animação própria do cooler (ou a genérica, se o modelo for antigo). Devolve a duração.
+func _play_carry(anim: StringName, fallback: StringName) -> float:
+	if _animator.anim_length(anim) > 0.0:
+		_carry_anim = true
+		return _animator.play_use(anim)
+	_carry_anim = false
+	return _animator.play_use(fallback)
+
+
+## Onde o cooler fica entre as duas mãos (alças nas palmas, caixa nivelada).
+func _cooler_in_hands() -> Transform3D:
+	var l := _animator.hand_socket("L")
+	var r := _animator.hand_socket("R")
+	if l == null or r == null or not _carry_anim:
+		return _visual.global_transform * CARRY_LOCAL
+	var lp := l.global_position
+	var rp := r.global_position
+	var x := lp - rp
+	x.y = 0.0
+	if x.length() < 0.1:
+		x = _visual.global_basis.x
+	x = x.normalized()
+	var b := Basis(x, Vector3.UP, x.cross(Vector3.UP))
+	return Transform3D(b, (lp + rp) * 0.5 - Vector3.UP * COOLER_HANDLE_H)
+
+
+## Cooler preso às mãos: segue as palmas (suaviza só a primeira pegada, sem salto).
+func _follow_hands(delta: float) -> void:
+	var c := carrying
+	if c.get_parent() != _visual:
+		c.set_held(true)
+		c.reparent(_visual, true)
+		_grab_blend = 0.0
+	var goal := _cooler_in_hands()
+	_grab_blend = minf(_grab_blend + delta / 0.12, 1.0)
+	if _grab_blend < 1.0:
+		c.global_transform = c.global_transform.interpolate_with(goal, _grab_blend)
+	else:
+		c.global_transform = goal
 
 
 func _attach_carry() -> void:
 	var c := carrying
 	c.set_held(true)
 	c.reparent(_visual, true)
-	var tw := c.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	tw.tween_property(c, "transform", CARRY_LOCAL, 0.35)
-	_animator.set_carry_pose(&"carry_crate")
+	_grab_blend = 0.0
+	if not _carry_anim:
+		var tw := c.create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+		tw.tween_property(c, "transform", CARRY_LOCAL, 0.35)
+	_animator.set_carry_pose(&"carry_cooler" if _carry_anim and _animator.anim_length(&"carry_cooler") > 0.0 else &"carry_crate")
 	Sfx.play_3d(&"bag", global_position + Vector3.UP, -4.0)
 
 
@@ -523,23 +755,30 @@ func _carry_process(delta: float) -> void:
 	_carry_t += delta
 	match _carry_stage:
 		"lift":
-			# a mão chega nas alças no meio da animação de abaixar: aí o cooler sobe junto
-			if _carry_t >= 0.45 and carrying.get_parent() != _visual:
+			# a mão fecha nas alças no fundo do agachamento: aí o cooler sobe junto com as palmas
+			if _carry_t >= (COOLER_GRAB_T if _carry_anim else 0.45) and not _carry_grab:
+				_carry_grab = true
 				_attach_carry()
+				Sfx.play_3d_pitch(&"cooler_lid", carrying.global_position + Vector3.UP * 0.3, -14.0, 0.7)
+			if _carry_grab and _carry_anim:
+				_follow_hands(delta)
 			if _busy <= 0.0:
 				_carry_stage = "carry"
 		"put":
-			if _carry_t >= 0.5 and carrying.get_parent() == _visual:
+			if _carry_anim and carrying.get_parent() == _visual and _carry_t < COOLER_PUT_T:
+				_follow_hands(delta)
+			if _carry_t >= (COOLER_PUT_T if _carry_anim else 0.5) and carrying.get_parent() == _visual:
 				var c := carrying
-				var spot := global_position + facing() * 0.6
-				var q := PhysicsRayQueryParameters3D.create(spot + Vector3.UP * 1.2, spot + Vector3.DOWN * 2.0, 1 | 32)
+				var at := c.global_position if _carry_anim else global_position + facing() * 0.6
+				var q := PhysicsRayQueryParameters3D.create(at + Vector3.UP * 1.2, at + Vector3.DOWN * 2.0, 1 | 32)
 				q.exclude = [get_rid()]
 				var hit := get_world_3d().direct_space_state.intersect_ray(q)
-				var ground: Vector3 = hit.position if not hit.is_empty() else Vector3(spot.x, global_position.y, spot.z)
+				var ground: Vector3 = hit.position if not hit.is_empty() else Vector3(at.x, global_position.y, at.z)
 				c.reparent(get_parent(), true)
-				var xf := Transform3D(Basis(Vector3.UP, _visual.global_rotation.y), ground + Vector3.UP * 0.01)
+				var xf := Transform3D(c.global_basis if _carry_anim else Basis(Vector3.UP, _visual.global_rotation.y),
+					ground + Vector3.UP * 0.01)
 				var tw := c.create_tween().set_trans(Tween.TRANS_SINE)
-				tw.tween_property(c, "global_transform", xf, 0.2)
+				tw.tween_property(c, "global_transform", xf, 0.12 if _carry_anim else 0.2)
 				tw.tween_callback(func() -> void:
 					c.set_held(false)
 					c.carried = false)
@@ -549,45 +788,58 @@ func _carry_process(delta: float) -> void:
 				_end_carry()
 		"load":
 			var t := _carry_truck
-			if _carry_t >= 0.55 and carrying.get_parent() == _visual and is_instance_valid(t):
+			if _carry_anim and carrying.get_parent() == _visual and _carry_t < COOLER_LOAD_T:
+				_follow_hands(delta)
+			if _carry_t >= (COOLER_LOAD_T if _carry_anim else 0.55) and carrying.get_parent() == _visual and is_instance_valid(t):
 				var c2 := carrying
 				c2.reparent(t, true)
 				var slot := t.cooler_slot()
 				var tw2 := c2.create_tween().set_trans(Tween.TRANS_SINE)
-				# sobe até a borda da caçamba e desliza para o lugar
-				var mid := Transform3D(slot.basis, slot.origin + Vector3.UP * 0.25 + t.global_basis.z * 0.6)
-				tw2.tween_property(c2, "global_transform", mid, 0.25)
-				tw2.tween_property(c2, "global_transform", slot, 0.3)
+				# apoia na tampa aberta (nivelado) e desliza para o lugar na caçamba
+				var edge := Transform3D(slot.basis, Vector3(c2.global_position.x, slot.origin.y, c2.global_position.z))
+				tw2.tween_property(c2, "global_transform", edge, 0.12)
+				tw2.tween_property(c2, "global_transform", slot, 0.4)
 				tw2.tween_callback(func() -> void:
 					t.load_cargo("cooler", c2)
 					c2.in_truck = true
 					c2.truck = t
 					c2.carried = false
-					Sfx.play_3d(&"car_door", slot.origin + Vector3.UP * 0.3, -10.0))
+					Sfx.play_3d_pitch(&"truck_tailgate", slot.origin + Vector3.UP * 0.3, -16.0, 1.4))
+				Sfx.play_3d(&"bag", slot.origin, -8.0)
 				_animator.set_carry_pose(&"")
 			if _busy <= 0.0:
 				_end_carry()
 		"unload":
-			if _carry_t >= 0.55 and carrying.get_parent() != _visual:
+			if not _carry_grab and _carry_t >= (COOLER_UNLOAD_T if _carry_anim else 0.55):
+				_carry_grab = true
 				_attach_carry()
+			if _carry_grab and _carry_anim:
+				_follow_hands(delta)
 			if _busy <= 0.0:
 				_carry_stage = "carry"
 		"carry":
 			if carrying.get_parent() == _visual:
-				# o peso balança um pouco com os passos
-				var sp := Vector2(velocity.x, velocity.z).length()
-				var bob := sin(Time.get_ticks_msec() * 0.009) * 0.015 * clampf(sp, 0.0, 1.0)
-				carrying.transform = CARRY_LOCAL * Transform3D(Basis(Vector3.FORWARD, bob * 2.0), Vector3(0, bob, 0))
+				if _carry_anim:
+					_follow_hands(delta)
+				else:
+					# o peso balança um pouco com os passos
+					var sp := Vector2(velocity.x, velocity.z).length()
+					var bob := sin(Time.get_ticks_msec() * 0.009) * 0.015 * clampf(sp, 0.0, 1.0)
+					carrying.transform = CARRY_LOCAL * Transform3D(Basis(Vector3.FORWARD, bob * 2.0), Vector3(0, bob, 0))
 				# cansa (stamina) e não deixa a mão livre
 				stats.spend_stamina(delta * clampf(carrying.total_kg() / 30.0, 0.2, 1.2))
 
 
 func _end_carry() -> void:
+	if _carry_tween and _carry_tween.is_valid():
+		_carry_tween.kill()
+	_carry_tween = null
 	if carrying:
 		carrying.carried = carrying.in_truck == false and carrying.get_parent() == _visual
 	carrying = null
 	_carry_stage = ""
 	_carry_truck = null
+	_carry_grab = false
 	_animator.set_carry_pose(&"")
 	Events.carry_changed.emit(null)
 	_last_prompt = ""
@@ -599,8 +851,8 @@ func put_down_carry() -> void:
 		return
 	_carry_stage = "put"
 	_carry_t = 0.0
-	var length := _animator.play_use(&"pickup")
-	_busy = maxf(length * 0.85, 0.9)
+	var length := _play_carry(&"cooler_put", &"pickup")
+	_busy = maxf(length * 0.92, 0.9)
 
 
 ## Na traseira da caminhonete com a tampa aberta: levanta o cooler até a caçamba e empurra para dentro.
@@ -613,9 +865,9 @@ func load_cooler_in_truck(t: Truck) -> void:
 	_carry_truck = t
 	_carry_stage = "load"
 	_carry_t = 0.0
-	var anim := &"place_on_table" if _animator.anim_length(&"place_on_table") > 0.0 else &"pickup"
-	var length := _animator.play_use(anim)
-	_busy = maxf(length * 0.9, 1.0)
+	var fb := &"place_on_table" if _animator.anim_length(&"place_on_table") > 0.0 else &"pickup"
+	var length := _play_carry(&"cooler_load", fb)
+	_busy = maxf(length * 0.92, 1.0)
 
 
 ## Puxa o cooler da caçamba pelas alças e fica carregando.
@@ -636,9 +888,17 @@ func take_cooler_from_truck(t: Truck) -> void:
 	c.truck = null
 	_carry_stage = "unload"
 	_carry_t = 0.0
-	var anim := &"place_on_table" if _animator.anim_length(&"place_on_table") > 0.0 else &"pickup"
-	var length := _animator.play_use(anim)
-	_busy = maxf(length * 0.9, 1.0)
+	_carry_grab = false
+	var fb := &"place_on_table" if _animator.anim_length(&"place_on_table") > 0.0 else &"pickup"
+	var length := _play_carry(&"cooler_unload", fb)
+	_busy = maxf(length * 0.92, 1.0)
+	# puxa do lugar até a beirada da tampa, onde as mãos alcançam
+	if _carry_anim:
+		var edge := t.rear_stand()
+		var reach := edge.origin + (t.global_position - edge.origin).normalized() * 0.6
+		reach.y = t.cooler_slot().origin.y
+		_carry_tween = c.create_tween().set_trans(Tween.TRANS_SINE)
+		_carry_tween.tween_property(c, "global_position", reach, COOLER_UNLOAD_T * 0.9)
 	Events.carry_changed.emit(c)
 
 

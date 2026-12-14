@@ -165,6 +165,20 @@ func _new_game() -> void:
 
 ## O que mudou em cada versão (a mais nova em cima).
 const NEWS := [
+	["1.1.0", [
+		"BARCO de alumínio com motor de popa nos deques e píeres: sobe da margem, pilota pela cana do leme, solta a âncora e pesca em pé no meio do lago ou do rio; o cooler vai junto",
+		"Barco boia de verdade: balança com a marola e o vento, a correnteza empurra e deixa esteira; motor e água com som",
+		"Animações novas: agachar e levantar o cooler pelas alças (o cooler acompanha as mãos), andar com o peso, pôr no chão, pôr e tirar da caçamba",
+		"Pesca: fisgada com puxão de vara, briga bombeando a vara, segurar o peixe com as duas mãos e soltar agachado na beira",
+		"Entrar na caminhonete pisando no estribo e apoiando no teto; pés no assoalho certo",
+		"Briga mais técnica: vara para o lado contrário da corrida vira a cabeça do peixe (e cansa mais rápido); BOMBEAR traz o peixe e a linha volta rápido na descida; o peixe dispara quando vê você perto; recolher no salto faz ele cuspir o anzol",
+		"Isca artificial: toques de ponta de vara e pausas chamam o ataque (muito predador bate na parada)",
+		"Vara no suporte com guizo (pesca de boia e de fundo): fique livre na margem; o guizo toca, às vezes o peixe se fisga sozinho e você corre para a vara",
+		"Câmera dentro de casa: reconhece cômodo sozinha (teto e paredes), chega mais perto, não sobe no forro, troca de ombro quando a parede encosta e esconde o corpo quando cola na cabeça",
+		"Caminhonete com som novo: motor diesel em camadas pela rotação, turbo assobiando e aliviando, troca de marcha, partida e desligar, pneus diferentes em terra, asfalto, lama, areia e água, vento, pancadas de suspensão, portas, tampa e capô",
+		"Buzina de dois tons, luz de ré, faróis de milha, fumaça no escapamento (baforada na partida e acelerando)",
+		"Visual da caminhonete: rodas de liga, alargadores, estribos, quebra-mato, snorkel, apara-barros, rack no teto, placa Mercosul, pintura com verniz; rádio aceso, pedais, console e para-sóis na cabine",
+	]],
 	["1.0.0", [
 		"O JOGO VIROU UM SIMULADOR DE PESCA em mundo aberto: sem espadas, dragões, cavalos nem bandidos",
 		"Começa no Rancho do Pescador com a caminhonete na garagem, o cooler com gelo na bancada, vara, molinete, linha, anzóis, boia, chumbada, minhoca e massa",

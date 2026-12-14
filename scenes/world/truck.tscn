@@ -36,57 +36,57 @@ size = Vector3(2, 1.8, 1.4)
 [sub_resource type="BoxShape3D" id="BoxShape3D_nnp58"]
 size = Vector3(1.8, 1.6, 1)
 
-[node name="Truck" type="RigidBody3D" unique_id=1696623867]
+[node name="Truck" type="RigidBody3D" unique_id=564492714]
 script = ExtResource("1_l4qei")
 gear_ratios = PackedFloat32Array(4.3, 2.5, 1.55, 1.12, 0.85)
 
-[node name="Model" parent="." unique_id=1726792370 instance=ExtResource("2_qoskk")]
+[node name="Model" parent="." unique_id=1719485767 instance=ExtResource("2_qoskk")]
 
-[node name="Chassis" type="CollisionShape3D" parent="." unique_id=955991097]
+[node name="Chassis" type="CollisionShape3D" parent="." unique_id=683845056]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.72, 0)
 shape = SubResource("BoxShape3D_6wk5n")
 
-[node name="HoodBox" type="CollisionShape3D" parent="." unique_id=1651398346]
+[node name="HoodBox" type="CollisionShape3D" parent="." unique_id=611312292]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.08, -1.75)
 shape = SubResource("BoxShape3D_8itff")
 
-[node name="Cab" type="CollisionShape3D" parent="." unique_id=1815590397]
+[node name="Cab" type="CollisionShape3D" parent="." unique_id=1776990195]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.55, -0.12)
 shape = SubResource("BoxShape3D_csr0o")
 
-[node name="BedL" type="CollisionShape3D" parent="." unique_id=662737223]
+[node name="BedL" type="CollisionShape3D" parent="." unique_id=318065741]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.85, 1.1, 1.65)
 shape = SubResource("BoxShape3D_ko35y")
 
-[node name="BedR" type="CollisionShape3D" parent="." unique_id=1450717059]
+[node name="BedR" type="CollisionShape3D" parent="." unique_id=760789584]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.85, 1.1, 1.65)
 shape = SubResource("BoxShape3D_qbma2")
 
-[node name="BedF" type="CollisionShape3D" parent="." unique_id=1205529702]
+[node name="BedF" type="CollisionShape3D" parent="." unique_id=1093959795]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1, 0.8)
 shape = SubResource("BoxShape3D_b4nro")
 
-[node name="Gate" type="CollisionShape3D" parent="." unique_id=392459445]
+[node name="Gate" type="CollisionShape3D" parent="." unique_id=1109942455]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.1, 2.5)
 shape = SubResource("BoxShape3D_6cy6w")
 
-[node name="DoorZone" type="Area3D" parent="." unique_id=246404926]
+[node name="DoorZone" type="Area3D" parent="." unique_id=1391194292]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.35, 0.9, 0.3)
 script = ExtResource("3_vnk50")
 
-[node name="Shape" type="CollisionShape3D" parent="DoorZone" unique_id=1622132855]
+[node name="Shape" type="CollisionShape3D" parent="DoorZone" unique_id=1286293496]
 shape = SubResource("BoxShape3D_bbkf1")
 
-[node name="BedZone" type="Area3D" parent="." unique_id=348284974]
+[node name="BedZone" type="Area3D" parent="." unique_id=242531640]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 3.1)
 script = ExtResource("4_x54fq")
 
-[node name="Shape" type="CollisionShape3D" parent="BedZone" unique_id=1942899232]
+[node name="Shape" type="CollisionShape3D" parent="BedZone" unique_id=2141504561]
 shape = SubResource("BoxShape3D_gh0d1")
 
-[node name="HoodZone" type="Area3D" parent="." unique_id=1028411307]
+[node name="HoodZone" type="Area3D" parent="." unique_id=1791395165]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, -3.1)
 script = ExtResource("5_11w2m")
 
-[node name="Shape" type="CollisionShape3D" parent="HoodZone" unique_id=1237162635]
+[node name="Shape" type="CollisionShape3D" parent="HoodZone" unique_id=827500821]
 shape = SubResource("BoxShape3D_nnp58")

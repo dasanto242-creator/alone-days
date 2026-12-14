@@ -89,11 +89,29 @@ var _door_anim := -1.0
 var _door_reverse := false
 var _engine: AudioStreamPlayer3D
 var _skid: AudioStreamPlayer3D
+## Motor em camadas (marcha lenta / médio / alto, misturadas pela rotação), turbo, rodagem por
+## tipo de chão, vento e água. Os laços tocam juntos; o volume de cada um decide o que se ouve.
+var _eng_layers: Array[AudioStreamPlayer3D] = []
+const ENG_RPM := [780.0, 1700.0, 3000.0]
+var _turbo: AudioStreamPlayer3D
+var _road: Dictionary = {}           # "gravel"/"road"/"mud"/"sand"/"water" -> player
+var _wind: AudioStreamPlayer3D
+var _engine_on := false
+var _door_frame_sfx := -1
+var _starting := 0.0                 # s até o motor "pegar" depois da partida
+var _last_gear := 1
+var _boost := 0.0
+var _thump_t := 0.0
+var _rough_now := 0.0
 var _shift_timer := 0.0
 var _last_hit := 0.0
 var _reverse_hold := 0.0
 var _heads: Array[SpotLight3D] = []
 var _tails: Array[OmniLight3D] = []
+var _revs: Array[OmniLight3D] = []
+var _fogs: Array[SpotLight3D] = []
+var _smoke: CPUParticles3D
+var _smoke_kick := 0.0
 var _tail_mats: Array[StandardMaterial3D] = []
 var _fx_t := 0.0
 var _surf_t := 0.0
@@ -144,8 +162,20 @@ func _ready() -> void:
 			"mount": Vector3(p.x, p.y + suspension_rest - _static_sag(), p.z), "length": suspension_rest,
 			"spin": 0.0, "contact": false, "load": 0.0, "slip": 0.0, "surface": Locomotion.Surface.DIRT,
 		})
-	_engine = _make_audio(&"engine_loop", -6.0)
+	_engine = _make_audio(&"engine_loop", -80.0)
 	_skid = _make_audio(&"tire_skid", -60.0)
+	if Sfx.stream(&"truck_idle_loop") != null:
+		for nm in [&"truck_idle_loop", &"truck_mid_loop", &"truck_high_loop"]:
+			_eng_layers.append(_make_audio(nm, -80.0))
+		_turbo = _make_audio(&"truck_turbo_loop", -80.0)
+		_turbo.position = Vector3(0.3, 0.9, 1.6)
+		for k in ["gravel", "road", "mud", "sand", "water"]:
+			var rp := _make_audio(StringName("truck_%s_loop" % k), -80.0)
+			rp.position = Vector3(0, 0.3, 0)
+			rp.unit_size = 5.0
+			_road[k] = rp
+		_wind = _make_audio(&"truck_wind_loop", -80.0)
+		_wind.position = Vector3(0, 1.5, 0.8)
 	_make_lights()
 
 
@@ -162,6 +192,7 @@ func _make_audio(sound: StringName, vol: float) -> AudioStreamPlayer3D:
 		(stream as AudioStreamWAV).loop_end = int(stream.get_length() * (stream as AudioStreamWAV).mix_rate)
 	p.stream = stream
 	p.volume_db = vol
+	p.bus = &"SFX" if AudioServer.get_bus_index(&"SFX") >= 0 else &"Master"
 	p.unit_size = 7.0
 	p.max_distance = 70.0
 	p.position = Vector3(0, 0.9, -1.8)
@@ -195,6 +226,116 @@ func _make_lights() -> void:
 		add_child(o)
 		o.position = (m2.position if m2 else Vector3(0, 1.08, 2.66)) + Vector3(0, 0, 0.12)
 		_tails.append(o)
+	# luz de ré (branca) e faróis de milha (amarelados, baixos, abertos)
+	for nm in ["RevL", "RevR"]:
+		var m3 := _model.find_child(nm, true, false) as Node3D
+		if m3 == null:
+			continue
+		var r := OmniLight3D.new()
+		r.light_color = Color(0.95, 0.95, 1.0)
+		r.light_energy = 0.0
+		r.omni_range = 4.5
+		add_child(r)
+		r.position = m3.position + Vector3(0, 0, 0.1)
+		_revs.append(r)
+	for nm in ["FogL", "FogR"]:
+		var m4 := _model.find_child(nm, true, false) as Node3D
+		if m4 == null:
+			continue
+		var f := SpotLight3D.new()
+		f.light_color = Color(1.0, 0.88, 0.62)
+		f.light_energy = 1.6
+		f.spot_range = 16.0
+		f.spot_angle = 52.0
+		f.shadow_enabled = false
+		f.visible = false
+		add_child(f)
+		f.position = m4.position
+		f.rotation_degrees = Vector3(-14, 0, 0)
+		_fogs.append(f)
+	_make_exhaust()
+	_paint_finish()
+
+
+## Fumaça do escapamento: fiapo cinza parado, mais forte acelerando, baforada escura na partida.
+func _make_exhaust() -> void:
+	var ex := _model.find_child("Exhaust", true, false) as Node3D
+	if ex == null:
+		return
+	_smoke = CPUParticles3D.new()
+	_smoke.name = "Exhaust"
+	_smoke.amount = 26
+	_smoke.lifetime = 1.6
+	_smoke.local_coords = false
+	_smoke.emitting = false
+	_smoke.direction = Vector3(0, 0.4, 1.0)
+	_smoke.spread = 18.0
+	_smoke.initial_velocity_min = 0.6
+	_smoke.initial_velocity_max = 1.3
+	_smoke.gravity = Vector3(0, 0.35, 0)
+	_smoke.damping_min = 0.8
+	_smoke.damping_max = 1.4
+	_smoke.scale_amount_min = 0.12
+	_smoke.scale_amount_max = 0.22
+	var grow := Curve.new()
+	grow.add_point(Vector2(0, 0.4))
+	grow.add_point(Vector2(1, 2.6))
+	_smoke.scale_amount_curve = grow
+	var fade := Gradient.new()
+	fade.set_color(0, Color(0.32, 0.32, 0.33, 0.32))
+	fade.set_color(1, Color(0.6, 0.6, 0.62, 0.0))
+	_smoke.color_ramp = fade
+	var quad := QuadMesh.new()
+	quad.size = Vector2(1, 1)
+	var mat := StandardMaterial3D.new()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.vertex_color_use_as_albedo = true
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mat.albedo_texture = _soft_dot()
+	quad.material = mat
+	_smoke.mesh = quad
+	add_child(_smoke)
+	_smoke.position = ex.position
+
+
+static var _dot_tex: Texture2D
+
+
+static func _soft_dot() -> Texture2D:
+	if _dot_tex:
+		return _dot_tex
+	var img := Image.create(32, 32, false, Image.FORMAT_RGBA8)
+	for y in 32:
+		for x in 32:
+			var d := Vector2(x - 15.5, y - 15.5).length() / 15.5
+			img.set_pixel(x, y, Color(1, 1, 1, clampf(1.0 - d, 0.0, 1.0) ** 1.6))
+	_dot_tex = ImageTexture.create_from_image(img)
+	return _dot_tex
+
+
+## Pintura com verniz (reflexo do céu e do sol na lataria, mais "carro de verdade").
+func _paint_finish() -> void:
+	for mi in _model.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		if m.mesh == null:
+			continue
+		for i in m.mesh.get_surface_count():
+			var mat := m.mesh.surface_get_material(i) as StandardMaterial3D
+			if mat == null:
+				continue
+			var nm := mat.resource_name.to_lower()
+			if nm.begins_with("paint"):
+				var c := mat.duplicate() as StandardMaterial3D
+				c.clearcoat_enabled = true
+				c.clearcoat = 0.75
+				c.clearcoat_roughness = 0.12
+				c.roughness = 0.38
+				m.set_surface_override_material(i, c)
+			elif nm.begins_with("chrome") or nm.begins_with("rim"):
+				var c2 := mat.duplicate() as StandardMaterial3D
+				c2.metallic_specular = 0.8
+				m.set_surface_override_material(i, c2)
 
 
 # ---------------------------------------------------------------- pontos
@@ -250,12 +391,22 @@ func play_door(exiting: bool) -> void:
 
 
 func set_driver(d: Node) -> void:
+	var had := driver != null
 	driver = d
+	# partida ao sentar / desliga ao sair (com o barulho de cada um)
+	if d != null and not had and not _engine_on:
+		_engine_on = true
+		_starting = 1.0
+		_sfx_at(&"truck_start", Vector3(0, 0.9, 1.6), -2.0)
+	elif d == null and had and _engine_on:
+		_engine_on = false
+		_sfx_at(&"truck_stop", Vector3(0, 0.9, 1.6), -4.0)
 	if d == null:
 		throttle = 0.0
 		steer_input = 0.0
 		brake = 0.0
 		handbrake = true
+		set_horn(false)
 	sleeping = false
 	driver_changed.emit(d)
 
@@ -265,14 +416,17 @@ func set_tailgate_open(open: bool) -> void:
 		return
 	tailgate_open = open
 	sleeping = false
-	get_tree().create_timer(0.3 if open else 0.45).timeout.connect(func() -> void:
-		Sfx.play_3d(&"car_door", global_transform * Vector3(0, 0.9, 2.6), -4.0))
+	get_tree().create_timer(0.1 if open else 0.3).timeout.connect(func() -> void:
+		_sfx_at(&"truck_tailgate", Vector3(0, 0.9, -2.55), -3.0, 1.0 if open else 1.12))
 
 
 func set_hood_open(open: bool) -> void:
 	hood_open = open
 	sleeping = false
-	Sfx.play_3d(&"car_door", global_transform * Vector3(0, 1.2, -2.0), -6.0)
+	if open:
+		_sfx_at(&"truck_door_open", Vector3(0, 1.1, 1.9), -6.0, 0.8)
+	get_tree().create_timer(0.05 if open else 0.55).timeout.connect(func() -> void:
+		_sfx_at(&"truck_hood", Vector3(0, 1.1, 2.0), -4.0 if not open else -12.0))
 
 
 func set_lights(on: bool) -> void:
@@ -280,6 +434,24 @@ func set_lights(on: bool) -> void:
 	for s in _heads:
 		s.visible = on
 	Sfx.play_3d(&"ui_click", global_position + Vector3.UP, -8.0)
+
+
+## Buzina de dois tons: toca enquanto segura (assusta bicho e chama atenção do povo).
+var _horn: AudioStreamPlayer3D
+
+
+func set_horn(on: bool) -> void:
+	if _horn == null:
+		if not on:
+			return
+		_horn = _make_audio(&"horn", -2.0)
+		_horn.position = Vector3(0, 0.8, -2.5)
+		_horn.max_distance = 120.0
+	if on and not _horn.playing:
+		_horn.play()
+		Events.noise_emitted.emit(global_position, 40.0, self)
+	elif not on and _horn.playing:
+		_horn.stop()
 
 
 func toggle_lights() -> void:
@@ -386,6 +558,7 @@ func _physics_process(delta: float) -> void:
 		drive_force *= 0.15
 	var compress := {}
 	var rough := 0.0
+	_rough_now = 0.0
 	for w in _wheels:
 		var mount: Vector3 = global_transform * (w.mount as Vector3)
 		var down := -global_basis.y
@@ -407,6 +580,7 @@ func _physics_process(delta: float) -> void:
 		var x: float = suspension_rest - length
 		var vel_comp: float = clampf(((w.length as float) - length) / delta, -1.8, 1.8)
 		rough += absf(vel_comp)
+		_rough_now = maxf(_rough_now, absf(vel_comp))
 		w.length = length
 		compress[w.name] = x
 		var spring := spring_k * x + damper_c * vel_comp
@@ -547,6 +721,21 @@ func _update_visuals(delta: float, steer_angle: float) -> void:
 	var target := (2.2 if braking else 0.0) + (0.6 if lights_on else 0.0)
 	for t in _tails:
 		t.light_energy = lerpf(t.light_energy, target, 1.0 - exp(-14.0 * delta))
+	var rev := 1.3 if gear == -1 and driver != null else 0.0
+	for r in _revs:
+		r.light_energy = lerpf(r.light_energy, rev, 1.0 - exp(-14.0 * delta))
+	for f in _fogs:
+		f.visible = lights_on
+	if _smoke:
+		var on := _engine_on and driver != null
+		_smoke_kick = maxf(_smoke_kick - delta, 0.0)
+		if _starting > 0.0 and _starting < 0.4:
+			_smoke_kick = 0.8
+		_smoke.emitting = on
+		var load := throttle if gear != -1 else brake
+		_smoke.speed_scale = clampf(0.6 + load * 0.9 + _smoke_kick, 0.5, 1.8)
+		var k := clampf(load * 0.6 + _smoke_kick, 0.0, 1.0)
+		(_smoke.color_ramp as Gradient).set_color(0, Color(0.32 - k * 0.2, 0.32 - k * 0.2, 0.33 - k * 0.2, 0.25 + k * 0.3))
 	# tremor da cabine em estrada ruim (câmera e vibração)
 	if driver != null and _shake > 0.25:
 		var cam := get_tree().get_first_node_in_group("camera_rig")
@@ -602,8 +791,14 @@ func _update_door(delta: float) -> void:
 		_door_anim = -1.0
 		_door.basis = _door_base
 	var frame_now := int(_door_anim * 30.0)
-	if frame_now == int(DOOR_OPEN_F.x) or frame_now == int(DOOR_CLOSE_F.y):
-		Sfx.play_3d(&"car_door", _door.global_position + Vector3.UP * 0.6)
+	if frame_now != _door_frame_sfx:
+		_door_frame_sfx = frame_now
+		var opening := frame_now == int(DOOR_OPEN_F.x) if not _door_reverse else frame_now == ENTER_FRAMES - int(DOOR_OPEN_F.y)
+		var closing := frame_now == int(DOOR_CLOSE_F.y) if not _door_reverse else frame_now == ENTER_FRAMES - int(DOOR_CLOSE_F.x)
+		if opening:
+			Sfx.play_3d(&"truck_door_open" if Sfx.stream(&"truck_door_open") else &"car_door", _door.global_position + Vector3.UP * 0.6, -4.0)
+		elif closing:
+			Sfx.play_3d(&"truck_door_close" if Sfx.stream(&"truck_door_close") else &"car_door", _door.global_position + Vector3.UP * 0.6, 0.0)
 
 
 static func door_angle(frame: float) -> float:
@@ -615,15 +810,92 @@ static func door_angle(frame: float) -> float:
 	return DOOR_OPEN_DEG * (1.0 - s.call((frame - DOOR_CLOSE_F.x) / (DOOR_CLOSE_F.y - DOOR_CLOSE_F.x)))
 
 
+func _sfx_at(sound: StringName, local: Vector3, vol := 0.0, pitch := 1.0) -> void:
+	if Sfx.stream(sound) == null:
+		sound = &"car_door"
+	Sfx.play_3d_pitch(sound, global_transform * local, vol, pitch)
+
+
+func _set_loop(p: AudioStreamPlayer3D, db: float, pitch: float, delta: float, rate := 8.0) -> void:
+	if p == null or p.stream == null:
+		return
+	p.volume_db = lerpf(p.volume_db, db, 1.0 - exp(-rate * delta))
+	p.pitch_scale = clampf(pitch, 0.3, 2.5)
+	var audible := p.volume_db > -55.0
+	if audible and not p.playing:
+		p.play(randf() * 0.5)
+	elif not audible and p.playing:
+		p.stop()
+
+
 func _update_audio(delta: float) -> void:
-	if _engine and _engine.stream:
-		var running := driver != null
-		if running and not _engine.playing:
-			_engine.play()
-		elif not running and _engine.playing:
-			_engine.stop()
-		_engine.pitch_scale = clampf(0.5 + rpm / max_rpm * 1.1, 0.45, 1.8)
-		_engine.volume_db = lerpf(_engine.volume_db, -9.0 + throttle * 7.0, 1.0 - exp(-6.0 * delta))
+	var running := _engine_on and driver != null
+	_starting = maxf(_starting - delta, 0.0)
+	if _eng_layers.is_empty():
+		_update_audio_old(delta, running)
+	else:
+		# motor: cada camada soa perto da rotação em que foi gravada; o tom acompanha o giro
+		var load := clampf(throttle if gear != -1 else brake, 0.0, 1.0)
+		for i in _eng_layers.size():
+			var r0: float = ENG_RPM[i]
+			var lo: float = ENG_RPM[i - 1] if i > 0 else 0.0
+			var hi: float = ENG_RPM[i + 1] if i < ENG_RPM.size() - 1 else 99999.0
+			var w := 0.0
+			if rpm <= r0:
+				w = 1.0 if i == 0 else clampf((rpm - lo) / (r0 - lo), 0.0, 1.0)
+			else:
+				w = 1.0 if i == ENG_RPM.size() - 1 else clampf((hi - rpm) / (hi - r0), 0.0, 1.0)
+			var db := -80.0
+			if running and _starting <= 0.25 and w > 0.01:
+				db = linear_to_db(w) + lerpf(-8.0, -2.0, load) - (2.0 if i == 0 else 0.0)
+			_set_loop(_eng_layers[i], db, rpm / r0, delta, 14.0)
+		# turbo: assobio com carga e giro; ao tirar o pé, o alívio ("tsss")
+		var want_boost := clampf((rpm - 1500.0) / 2000.0, 0.0, 1.0) * load if running else 0.0
+		if _boost > 0.55 and want_boost < 0.15 and running:
+			_sfx_at(&"truck_turbo_blow", Vector3(0.3, 1.0, 1.6), -12.0, randf_range(0.95, 1.08))
+		_boost = lerpf(_boost, want_boost, 1.0 - exp(-(3.0 if want_boost > _boost else 6.0) * delta))
+		_set_loop(_turbo, -80.0 if _boost < 0.05 else lerpf(-30.0, -15.0, _boost), 0.7 + _boost * 0.6, delta)
+		# câmbio
+		if gear != _last_gear:
+			if running and gear > 0 and _last_gear > 0:
+				_sfx_at(&"truck_gear", Vector3(0, 0.6, 0.4), -10.0, randf_range(0.95, 1.05))
+			_last_gear = gear
+		# rodagem: o chão debaixo das rodas (e a água) muda o barulho dos pneus
+		var spd := linear_velocity.length()
+		var mix := {"gravel": 0.0, "road": 0.0, "mud": 0.0, "sand": 0.0, "water": 0.0}
+		var touching := 0
+		for w in _wheels:
+			if not w.contact:
+				continue
+			touching += 1
+			match int(w.surface):
+				Locomotion.Surface.HARD, Locomotion.Surface.WOOD:
+					mix.road += 0.25
+				Locomotion.Surface.MUD:
+					mix.mud += 0.25
+				Locomotion.Surface.SAND, Locomotion.Surface.SNOW:
+					mix.sand += 0.25
+				Locomotion.Surface.WATER:
+					mix.water += 0.25
+				_:
+					mix.gravel += 0.25
+		var in_water := false
+		var lv := Waters.level_at(global_position)
+		if not is_nan(lv) and lv > global_position.y + 0.15:
+			in_water = true
+			mix.water = 1.0
+		var sk := clampf(spd / 14.0, 0.0, 1.0)
+		for k in _road:
+			var amt: float = mix[k]
+			var db2 := -80.0 if amt <= 0.01 or spd < 0.4 else linear_to_db(amt * sk) + (-6.0 if k != "water" else 0.0) + _rough_now * 3.0
+			_set_loop(_road[k], db2, 0.75 + sk * 0.5, delta, 10.0)
+		# vento cresce com a velocidade
+		_set_loop(_wind, -80.0 if spd < 8.0 else lerpf(-34.0, -10.0, clampf((spd - 8.0) / 25.0, 0.0, 1.0)), 0.8 + spd * 0.012, delta, 4.0)
+		# pancadas da suspensão em buraco/pedra
+		_thump_t -= delta
+		if _rough_now > 1.4 and _thump_t <= 0.0 and spd > 2.0 and touching > 0:
+			_thump_t = 0.35
+			_sfx_at(&"truck_thump", Vector3(0, 0.4, 0), clampf(-16.0 + _rough_now * 3.0, -14.0, -2.0), randf_range(0.85, 1.1))
 	if _skid and _skid.stream:
 		var slipping := 0.0
 		for w in _wheels:
@@ -637,6 +909,16 @@ func _update_audio(delta: float) -> void:
 		elif _skid.volume_db < -50.0 and _skid.playing:
 			_skid.stop()
 	_last_hit = maxf(_last_hit - delta, 0.0)
+
+
+func _update_audio_old(delta: float, running: bool) -> void:
+	if _engine and _engine.stream:
+		if running and not _engine.playing:
+			_engine.play()
+		elif not running and _engine.playing:
+			_engine.stop()
+		_engine.pitch_scale = clampf(0.5 + rpm / max_rpm * 1.1, 0.45, 1.8)
+		_engine.volume_db = lerpf(_engine.volume_db, -9.0 + throttle * 7.0, 1.0 - exp(-6.0 * delta))
 
 
 ## Batidas: barulho, tranco e vibração (e quem estiver perto se assusta).

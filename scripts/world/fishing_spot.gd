@@ -57,7 +57,15 @@ func _spawn_fishers() -> void:
 	to_w.y = 0.0
 	var fwd := to_w.normalized() if to_w.length() > 0.5 else -global_basis.z
 	var side := fwd.cross(Vector3.UP)
+	_fishers.append(null)     # marca: já pediu (a fila do Spawner cria um por quadro, sem engasgo)
 	for i in n:
+		Spawner.enqueue(_spawn_fisher.bind(i, fwd, side), global_position.distance_to(get_tree().get_first_node_in_group("player").global_position))
+
+
+func _spawn_fisher(i: int, fwd: Vector3, side: Vector3) -> void:
+	if _fishers.is_empty() or not is_inside_tree():
+		return
+	if true:
 		var v := (Preloader.get_res(_VILLAGER) as PackedScene).instantiate() as Villager
 		v.role = Villager.Role.WORKER
 		v.job = "fish"
@@ -69,11 +77,11 @@ func _spawn_fishers() -> void:
 		var hit := get_world_3d().direct_space_state.intersect_ray(q)
 		if hit.is_empty():
 			v.free()
-			continue
+			return
 		# não põe o pescador dentro da água
 		if Waters.depth_at(float(hit.position.x), float(hit.position.z)) > 0.2:
 			v.free()
-			continue
+			return
 		get_parent().add_child(v)
 		v.global_position = hit.position + Vector3.UP * 0.1
 		_fishers.append(v)

@@ -147,6 +147,13 @@ func collect() -> Dictionary:
 	if pos.y < -50.0 and _surface_pos != Vector3.INF:
 		pos = _surface_pos   # em caverna: volta para a entrada
 		yaw = _surface_yaw
+	# dentro da caminhonete/barco: o jogo carrega com você do lado de fora (corpo dentro do
+	# veículo empurrava o carro longe ao carregar)
+	if p.vehicle != null:
+		pos = p.vehicle.exit_position() + Vector3.UP * 0.05
+	elif p.boat != null:
+		var shore := p.boat.shore_exit()
+		pos = shore + Vector3.UP * 0.05 if shore != Vector3.INF else p.boat.stand_transform().origin + Vector3.UP * 0.1
 	var wh := p.get_node_or_null("Weapons") as WeaponHandler
 	var st := p.stats
 	var d := {

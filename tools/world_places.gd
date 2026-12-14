@@ -437,6 +437,9 @@ func house(b: Batch, origin: Transform3D, xf: Transform3D, w: float, d: float, f
 ## pendurados nas beiradas.
 func _roof(b: Batch, size: Vector3, xf: Transform3D, key: String) -> void:
 	b.add(_prismm(size), xf, key)
+	# forro: placa de colisão na base do telhado (a câmera de dentro sabe que tem teto e não atravessa)
+	if size.y > 0.8:   # só telhado de casa (toldo de barraca não ganha forro)
+		b.cols.append([Vector3(size.x * 0.92, 0.1, size.z * 0.92), xf * T(0, -size.y * 0.5 + 0.05, 0)])
 	if not _snowy:
 		return
 	b.add(_prismm(size + Vector3(0.28, 0.16, 0.12)), xf * T(0, 0.1, 0), "snow_cap")

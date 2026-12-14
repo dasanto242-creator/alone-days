@@ -38,21 +38,21 @@ const LOOPING: Array[StringName] = [&"idle", &"walk", &"run", &"sprint", &"crouc
 	&"walk_aim_left", &"walk_aim_right", &"fall", &"aim_pistol", &"drive", &"drive_left", &"drive_right",
 	&"ride", &"ride_left", &"ride_right", &"hold_sword", &"block", &"horse_ride", &"horse_trot", &"horse_canter",
 	&"horse_gallop", &"horse_ride_left", &"horse_ride_right", &"hold_bow", &"aim_bow", &"carry_sword",
-	&"hold_tray", &"carry_crate", &"shield_head", &"stairs_up", &"stairs_down", &"stairs_up_slow", &"stairs_down_slow",
-	&"stairs_idle"]
+	&"hold_tray", &"carry_crate", &"carry_cooler", &"shield_head", &"stairs_up", &"stairs_down", &"stairs_up_slow",
+	&"stairs_down_slow", &"stairs_idle"]
 ## Poses de corpo inteiro que ficam em laço (sentado, deitado, ofícios): camada "pose".
 const POSES: Array[StringName] = [&"sit_idle", &"sit_rest", &"sit_talk", &"sit_cards", &"sit_sleep", &"lie_idle",
 	&"wipe_table", &"sweep", &"stir_pot", &"warm_hands", &"sad_idle", &"play_lute", &"hang_laundry",
 	&"idle_cold", &"idle_rain", &"idle_hot", &"kneel_work", &"hammer_stake", &"brush_horse", &"push_heavy", &"sit_ground",
 	&"skin_cut", &"skin_pull", &"carve_meat", &"roast_stick", &"spit_turn", &"fish_idle", &"fish_reel", &"map_read",
-	&"surrender_idle", &"cower"]
+	&"surrender_idle", &"cower", &"fish_fight", &"fish_hold"]
 ## Usos que acontecem sentado/deitado (o IK dos pés fica desligado: os pés não estão no chão firme)
 const POSE_USES: Array[StringName] = [&"sit_down", &"stand_up", &"sit_drink", &"sit_eat", &"sit_wipe_mouth",
 	&"lie_down", &"get_up", &"slip_fall", &"surrender"]
 const LANDS: Array[StringName] = [&"land", &"land_hard"]
 const AIR: Array[StringName] = [&"jump", &"jump_run", &"fall"]
 const HOLDS: Array[StringName] = [&"hold_melee", &"hold_pistol", &"hold_item", &"aim_pistol", &"hold_sword", &"block",
-	&"hold_bow", &"aim_bow", &"hold_tray", &"carry_crate", &"shield_head"]
+	&"hold_bow", &"aim_bow", &"hold_tray", &"carry_crate", &"carry_cooler", &"shield_head"]
 const ACTIONS: Array[StringName] = [&"attack_melee", &"fire_pistol", &"reload_pistol", &"fire_pistol_aim",
 	&"draw_sword", &"sheathe_sword", &"bow_draw", &"bow_fire", &"bow_lower", &"wave", &"talk_gesture", &"cheer"]
 ## Usos que começam/terminam com o corpo teletransportado (assento da montaria): sem mistura.
@@ -67,7 +67,8 @@ const USES: Array[StringName] = [&"drink", &"eat", &"pickup", &"vault", &"climb"
 	&"kneel_inspect", &"pull_lever", &"examine_object", &"trunk_open", &"skewer_meat", &"fish_cast", &"fish_catch", &"map_open",
 	&"wall_touch", &"wall_bump", &"wall_bump_hard", &"pet_horse", &"feed_horse", &"push_door", &"trunk_close",
 	&"run_stop", &"pivot_turn", &"slip_recover", &"slip_fall", &"stumble", &"balance", &"ledge_drop", &"step_up",
-	&"duck_under", &"surrender", &"call_help", &"relief", &"taunt_desperate", &"car_enter", &"car_exit"]
+	&"duck_under", &"surrender", &"call_help", &"relief", &"taunt_desperate", &"car_enter", &"car_exit",
+	&"cooler_lift", &"cooler_put", &"cooler_load", &"cooler_unload", &"fish_hookset", &"fish_release"]
 const UPPER_BONES := ["spine02", "spine01", "neck", "head", "jaw", "clavicle", "shoulder", "upperarm",
 	"lowerarm", "wrist", "finger"]
 const ACTION_BONES := ["spine04", "spine03"]

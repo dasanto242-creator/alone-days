@@ -1470,6 +1470,206 @@ def fish_catch(rig):
     bake(rig, "fish_catch", t, step=1, dirs=dirs)
 
 
+# ================================================================ cooler (caixa térmica pesada)
+# Cooler no chão à frente: centro a 0,62 m da âncora; alças nas pontas (x = ±0,40), a 0,32 m do
+# chão. Carregando: alças em (±0,40, -0,34, 0,86) — braços quase esticados, peso puxando os ombros
+# para baixo e o corpo para trás. Na caçamba: tampa aberta na frente, alças a 1,18 m.
+# O jogo prende o cooler entre as mãos nos instantes de COOLER_EVENTS (scripts/player).
+COOLER_GROUND = (0.40, -0.62, 0.34)
+COOLER_CARRY = (0.40, -0.34, 0.86)
+COOLER_BED = (0.40, -0.58, 1.20)
+COOLER_EVENTS = {"cooler_lift": {"grab": 16 / FPS}, "cooler_put": {"release": 22 / FPS},
+                 "cooler_load": {"release": 18 / FPS}, "cooler_unload": {"grab": 14 / FPS}}
+
+
+def _handle_dirs(s, f):
+    # dedos fecham em volta da alça (para dentro), polegar para a frente
+    return {"L": (D(-1.0, -0.1, -0.35), D(0.0, -1.0, 0.1)), "R": (D(1.0, -0.1, -0.35), D(0.0, -1.0, 0.1))}
+
+
+def _squat(rig, depth=1.0):
+    """Agachado de costas retas (pernas abertas, joelhos para fora) para pegar peso do chão."""
+    ga = rig.ground_ankle
+    st = rig.rest_head["root"]
+    return {"pel": st + V(0.0, 0.16 * depth, -0.40 * depth), "ppitch": 18.0 * depth, "lean": 34.0 * depth,
+            "hp": -10.0 * depth, "lf": V(0.19, -0.06, ga), "rf": V(-0.19, -0.02, ga)}
+
+
+def _carry_state(rig):
+    st = rig.rest_head["root"]
+    x, y, z = COOLER_CARRY
+    return {"lh": V(x, y, z), "rh": V(-x, y, z), "lfist": 0.92, "rfist": 0.92, "lean": -7.0, "hp": 2.0,
+            "shl": -5.0, "shr": -5.0, "pel": st + V(0.0, -0.03, -0.035), "ppitch": -3.0,
+            "lf": V(0.14, -0.04, rig.ground_ankle), "rf": V(-0.14, 0.05, rig.ground_ankle)}
+
+
+def cooler_lift(rig):
+    base = standing(rig)
+    gx, gy, gz = COOLER_GROUND
+    sq = _squat(rig)
+    t = Keys(base, [
+        (0, {}),
+        (12, dict(sq, lh=V(gx, gy + 0.06, gz + 0.12), rh=V(-gx, gy + 0.06, gz + 0.12), lfist=0.3, rfist=0.3)),
+        (16, {"lh": V(gx, gy, gz), "rh": V(-gx, gy, gz), "lfist": 0.95, "rfist": 0.95}),
+        (20, dict(_squat(rig, 1.05), lh=V(gx, gy, gz), rh=V(-gx, gy, gz))),       # firma o peso
+        (34, dict(_squat(rig, 0.45), lh=V(gx, -0.46, 0.62), rh=V(-gx, -0.46, 0.62), lean=8.0)),
+        (44, _carry_state(rig)),
+    ])
+    bake(rig, "cooler_lift", t, step=1, dirs=_handle_dirs)
+
+
+def carry_cooler(rig):
+    """Andando/parado com o cooler: camada do tronco (as pernas seguem a locomoção)."""
+    base = standing(rig)
+    base.update(_carry_state(rig))
+    frames = 60
+    t = Keys(base, [(0, {}), (frames, {})])
+    x, y, z = COOLER_CARRY
+
+    def extra(s, f):
+        b = _breath(f, 30)
+        s["lh"] = V(x, y, z + 0.012 * b)
+        s["rh"] = V(-x, y, z + 0.012 * b)
+        s["troll"] = 1.5 * math.sin(2 * math.pi * f / frames)
+    bake(rig, "carry_cooler", t, cyclic=True, step=2, extra=extra, dirs=_handle_dirs)
+
+
+def cooler_put(rig):
+    base = standing(rig)
+    base.update(_carry_state(rig))
+    gx, gy, gz = COOLER_GROUND
+    t = Keys(base, [
+        (0, {}),
+        (10, dict(_squat(rig, 0.5), lh=V(gx, -0.48, 0.6), rh=V(-gx, -0.48, 0.6))),
+        (20, dict(_squat(rig), lh=V(gx, gy, gz + 0.01), rh=V(-gx, gy, gz + 0.01))),
+        (24, {"lh": V(gx, gy, gz), "rh": V(-gx, gy, gz), "lfist": 0.3, "rfist": 0.3}),
+        (30, {"lh": V(gx, gy + 0.08, gz + 0.14), "rh": V(-gx, gy + 0.08, gz + 0.14)}),
+        (46, dict(standing(rig), lh=None, rh=None, lfist=0.22, rfist=0.22)),
+    ])
+    bake(rig, "cooler_put", t, step=1, dirs=_handle_dirs)
+
+
+def cooler_load(rig):
+    """Pôr na caçamba: ergue até a altura da tampa aberta, apoia e empurra para dentro."""
+    base = standing(rig)
+    base.update(_carry_state(rig))
+    bx, by, bz = COOLER_BED
+    t = Keys(base, [
+        (0, {}),
+        (12, {"lh": V(bx, by + 0.08, bz), "rh": V(-bx, by + 0.08, bz), "lean": 4.0, "shl": 4.0, "shr": 4.0}),
+        (18, {"lh": V(bx, by, bz - 0.02), "rh": V(-bx, by, bz - 0.02), "lean": 10.0}),
+        (24, {"lh": V(0.22, -0.70, bz - 0.02), "rh": V(-0.22, -0.70, bz - 0.02), "lfist": 0.05, "rfist": 0.05,
+              "lean": 18.0, "pel": rig.rest_head["root"] + V(0, -0.06, -0.04)}),   # empurra com as palmas
+        (40, dict(standing(rig), lh=None, rh=None, lfist=0.22, rfist=0.22)),
+    ])
+
+    def dirs(s, f):
+        if f < 20:
+            return _handle_dirs(s, f)
+        return {"L": (D(0, -0.2, 1.0), D(-1, 0, 0)), "R": (D(0, -0.2, 1.0), D(1, 0, 0))}
+    bake(rig, "cooler_load", t, step=1, dirs=dirs)
+
+
+def cooler_unload(rig):
+    """Tirar da caçamba: estica os braços até as alças, puxa para fora e desce ao colo."""
+    base = standing(rig)
+    bx, by, bz = COOLER_BED
+    t = Keys(base, [
+        (0, {}),
+        (10, {"lh": V(bx, by - 0.04, bz + 0.04), "rh": V(-bx, by - 0.04, bz + 0.04), "lean": 16.0,
+              "lfist": 0.3, "rfist": 0.3}),
+        (14, {"lh": V(bx, by, bz), "rh": V(-bx, by, bz), "lfist": 0.95, "rfist": 0.95}),
+        (22, {"lh": V(bx, by + 0.16, bz - 0.04), "rh": V(-bx, by + 0.16, bz - 0.04), "lean": -2.0}),
+        (34, _carry_state(rig)),
+    ])
+    bake(rig, "cooler_unload", t, step=1, dirs=_handle_dirs)
+
+
+# ================================================================ pesca (mais)
+
+def fish_hookset(rig):
+    """Fisgada: puxão seco da vara para cima e para trás, o corpo vai junto."""
+    base = standing(rig)
+    idle = {"rh": V(-0.12, -0.30, 1.1), "lh": V(-0.03, -0.46, 1.2), "rfist": 0.95, "lfist": 0.9,
+            "lean": 3.0, "hp": 8.0, "tyaw": -8.0}
+    t = Keys(base, [
+        (0, dict(idle)),
+        (3, {"rh": V(-0.12, -0.34, 1.05), "lh": V(-0.03, -0.52, 1.12), "lean": 8.0}),     # desce a ponta
+        (8, {"rh": V(-0.14, -0.18, 1.32), "lh": V(-0.05, -0.30, 1.62), "lean": -14.0, "hp": -6.0,
+             "pel": rig.rest_head["root"] + V(0, 0.06, -0.04)}),
+        (22, {"rh": V(-0.13, -0.30, 1.18), "lh": V(-0.02, -0.46, 1.42), "lean": -6.0, "hp": 4.0}),
+    ])
+
+    def dirs(s, f):
+        return _rod_dirs(0.65 + 0.7 * smooth(min(f, 8) / 8.0) - 0.3 * smooth(max(f - 8, 0) / 14.0))
+    bake(rig, "fish_hookset", t, step=1, dirs=dirs)
+
+
+def fish_fight(rig):
+    """Briga: bombeia a vara — inclina para trás erguendo a ponta (traz o peixe) e desce
+    inclinando para a frente enquanto recolhe a linha na manivela."""
+    base = standing(rig)
+    ga = rig.ground_ankle
+    base.update({"rfist": 0.95, "lfist": 0.95, "tyaw": -6.0,
+                 "lf": V(0.16, -0.16, ga), "rf": V(-0.14, 0.18, ga)})
+    frames = 72
+    t = Keys(base, [(0, {}), (frames, {})])
+
+    def extra(s, f):
+        a = 2 * math.pi * f / frames
+        k = 0.5 - 0.5 * math.cos(a)            # 0 = vara baixa, 1 = vara erguida
+        s["lean"] = 6.0 - 20.0 * k
+        s["hp"] = 6.0 - 8.0 * k
+        s["pel"] = rig.rest_head["root"] + V(0, 0.02 + 0.06 * k, -0.03 - 0.02 * k)
+        s["lh"] = V(-0.02, -0.50 + 0.12 * k, 1.26 + 0.36 * k)
+        # direita: gira a manivela na descida, segura firme na subida
+        crank = math.sin(a * 4) * (1.0 - k)
+        s["rh"] = V(-0.13, -0.32 + 0.04 * crank, 1.14 + 0.08 * k + 0.04 * math.cos(a * 4) * (1.0 - k))
+
+    def dirs(s, f):
+        k = 0.5 - 0.5 * math.cos(2 * math.pi * f / frames)
+        return _rod_dirs(0.75 + 0.8 * k)
+    bake(rig, "fish_fight", t, cyclic=True, step=2, extra=extra, dirs=dirs)
+
+
+def fish_hold(rig):
+    """Segurando o peixe para olhar/foto: a esquerda por baixo da barriga, a direita no rabo."""
+    base = standing(rig)
+    base.update({"lh": V(0.16, -0.40, 1.16), "rh": V(-0.20, -0.36, 1.12), "lfist": 0.55, "rfist": 0.85,
+                 "lean": 4.0, "hp": 16.0, "tyaw": 0.0})
+    frames = 90
+    t = Keys(base, [(0, {}), (frames, {})])
+
+    def extra(s, f):
+        b = _breath(f, 45)
+        sw = math.sin(2 * math.pi * f / frames)
+        s["lh"] = V(0.16, -0.40, 1.16 + 0.01 * b + 0.01 * sw)
+        s["rh"] = V(-0.20, -0.36, 1.12 + 0.01 * b - 0.01 * sw)
+        s["hy"] = 6.0 * sw
+
+    def dirs(s, f):
+        return {"L": (D(-0.3, -0.4, 0.8), D(-1.0, 0.0, 0.0)), "R": (D(0.3, -0.6, -0.5), D(0.0, -1.0, 0.2))}
+    bake(rig, "fish_hold", t, cyclic=True, step=2, extra=extra, dirs=dirs)
+
+
+def fish_release(rig):
+    """Soltar: agacha na beira, desce o peixe até a água, segura um instante e abre as mãos."""
+    base = standing(rig)
+    base.update({"lh": V(0.16, -0.40, 1.16), "rh": V(-0.20, -0.36, 1.12), "lfist": 0.55, "rfist": 0.85})
+    sq = _squat(rig, 1.1)
+    t = Keys(base, [
+        (0, {}),
+        (18, dict(sq, lh=V(0.14, -0.72, 0.18), rh=V(-0.18, -0.70, 0.16), lean=44.0)),
+        (40, {"lh": V(0.14, -0.74, 0.12), "rh": V(-0.18, -0.72, 0.10)}),
+        (46, {"lfist": 0.05, "rfist": 0.05, "lh": V(0.16, -0.70, 0.20), "rh": V(-0.20, -0.68, 0.20)}),
+        (68, dict(standing(rig), lh=None, rh=None, lfist=0.22, rfist=0.22)),
+    ])
+
+    def dirs(s, f):
+        return {"L": (D(-0.3, -0.5, -0.8), D(-1.0, 0.0, 0.0)), "R": (D(0.3, -0.6, -0.5), D(0.0, -1.0, 0.2))}
+    bake(rig, "fish_release", t, step=1, dirs=dirs)
+
+
 # ================================================================ mapa em primeira pessoa
 
 def map_open(rig):
@@ -1515,5 +1715,7 @@ def create_all(rig):
                talk_gesture, cheer, laugh, startle, sad_idle, play_lute, hang_laundry, hold_tray, carry_crate,
                shield_head, kneel_work, kneel_inspect, hammer_stake, pull_lever, examine_object, brush_horse,
                push_heavy, sit_ground, skin_cut, skin_pull, carve_meat, skewer_meat, roast_stick, spit_turn,
-               fish_idle, fish_reel, fish_cast, fish_catch, map_open, map_read):
+               fish_idle, fish_reel, fish_cast, fish_catch, map_open, map_read,
+               cooler_lift, carry_cooler, cooler_put, cooler_load, cooler_unload,
+               fish_hookset, fish_fight, fish_hold, fish_release):
         fn(rig)

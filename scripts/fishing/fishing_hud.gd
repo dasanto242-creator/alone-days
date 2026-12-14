@@ -13,6 +13,12 @@ var _btn_minus: Button
 var _btn_plus: Button
 var _btn_setup: Button
 var _btn_exit: Button
+var _btn_left: Button       # vara para a esquerda (segure)
+var _btn_right: Button      # vara para a direita (segure)
+var _btn_pump: Button       # bombear
+var _btn_twitch: Button     # toque na isca artificial
+var _btn_rest: Button       # apoiar a vara no suporte
+var _dir_label: Label       # para onde o peixe está correndo
 var _power: ProgressBar
 var _tension: ProgressBar
 var _info: Label
@@ -49,6 +55,34 @@ func _ready() -> void:
 			fishing._lose("Cortou a linha", true)
 		else:
 			fishing.finish(""))
+	# briga: vara de lado (pressão lateral) e bombear
+	_btn_left = _round_btn("RodLeft", "◀\nVARA", Vector2(0, 0), 110.0, 18)
+	_btn_left.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_btn_left.offset_left = 40
+	_btn_left.offset_top = -190
+	_btn_left.offset_right = 150
+	_btn_left.offset_bottom = -80
+	_btn_left.button_down.connect(func() -> void: fishing._side_btn = -1.0)
+	_btn_left.button_up.connect(func() -> void: fishing._side_btn = 0.0)
+	_btn_right = _round_btn("RodRight", "VARA\n▶", Vector2(0, 0), 110.0, 18)
+	_btn_right.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
+	_btn_right.offset_left = 170
+	_btn_right.offset_top = -190
+	_btn_right.offset_right = 280
+	_btn_right.offset_bottom = -80
+	_btn_right.button_down.connect(func() -> void: fishing._side_btn = 1.0)
+	_btn_right.button_up.connect(func() -> void: fishing._side_btn = 0.0)
+	_btn_pump = _round_btn("Pump", "BOMBEAR", Vector2(-480, -190), 120.0, 17)
+	_btn_pump.pressed.connect(func() -> void: fishing.pump())
+	_btn_twitch = _round_btn("Twitch", "TOQUE\nNA ISCA", Vector2(-480, -190), 120.0, 16)
+	_btn_twitch.pressed.connect(func() -> void: fishing.twitch())
+	_btn_rest = _small_btn("Rest", "Apoiar a vara", Vector2(-640, -110))
+	_btn_rest.pressed.connect(func() -> void: fishing.rest_rod())
+	_dir_label = _label(Vector2(-200, 160), 22)
+	_dir_label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	_dir_label.position = Vector2(-200, 160)
+	_dir_label.size = Vector2(400, 30)
+	_dir_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	# força do arremesso
 	_power = _bar(Vector2(-360, -400), Vector2(240, 16), Color(0.95, 0.8, 0.3))
 	# tensão (topo, centro)
@@ -165,6 +199,15 @@ func on_state(s: int) -> void:
 	_btn_reel.visible = st in [Fishing.St.WAIT, Fishing.St.FIGHT, Fishing.St.LAND]
 	_btn_main.visible = st in [Fishing.St.READY, Fishing.St.WAIT, Fishing.St.LURE, Fishing.St.FIGHT, Fishing.St.LAND]
 	_btn_exit.visible = st != Fishing.St.HOLD and st != Fishing.St.CAST
+	var fighting := st in [Fishing.St.FIGHT, Fishing.St.LAND]
+	_btn_left.visible = fighting
+	_btn_right.visible = fighting
+	_btn_pump.visible = st == Fishing.St.FIGHT
+	_btn_twitch.visible = st == Fishing.St.LURE
+	_btn_rest.visible = st == Fishing.St.WAIT and FishingRig.terminal in ["bottom", "float"]
+	_dir_label.visible = st == Fishing.St.FIGHT
+	if not fighting:
+		fishing._side_btn = 0.0
 	_btn_exit.text = "Cortar a linha" if st == Fishing.St.FIGHT else "Guardar a vara"
 	match st:
 		Fishing.St.READY:
@@ -178,12 +221,12 @@ func on_state(s: int) -> void:
 		Fishing.St.LURE:
 			_main_mode = "lure"
 			_btn_main.text = "RECOLHER\n(trabalhar a isca)"
-			hint("Recolha trabalhando a isca · ataque: FISGAR")
+			hint("Recolha, dê toques e pausas na isca · ataque: FISGAR")
 		Fishing.St.FIGHT:
 			_main_mode = "reel"
 			_btn_main.text = "RECOLHER\n(segure)"
 			_btn_reel.visible = false
-			hint("Peixe na linha!")
+			hint("Peixe na linha! Vara para o lado contrário da corrida · BOMBEAR e recolher")
 		Fishing.St.LAND:
 			_main_mode = "land"
 			_btn_main.text = "TIRAR DA\nÁGUA"
@@ -238,8 +281,32 @@ func _process(delta: float) -> void:
 		_info.text = "Linha fora: %.0f m · Fricção %d%% (%.1f kg)" % [fishing.line_out, roundi(fishing.drag * 100.0),
 			float(fishing.rig.get("drag_max", 3.0)) * fishing.drag]
 		_info.visible = true
+		# para onde ele corre (e para que lado puxar)
+		var lat := float(fishing.fish.get("lateral", 0.0))
+		var mode := String(fishing.fish.get("mode", ""))
+		if mode == "run" and absf(lat) > 0.35:
+			var good := (lat > 0.0 and fishing.rod_side < -0.3) or (lat < 0.0 and fishing.rod_side > 0.3)
+			_dir_label.text = ("◀◀ correndo" if lat < 0.0 else "correndo ▶▶") + ("  ✓ virando a cabeça" if good else "  — puxe para o outro lado")
+			_dir_label.modulate = Color(0.6, 1.0, 0.6) if good else Color(1.0, 0.85, 0.5)
+		elif mode == "jump":
+			_dir_label.text = "SALTOU! Pare de recolher"
+			_dir_label.modulate = Color(1.0, 0.6, 0.4)
+		elif mode == "dive":
+			_dir_label.text = "Mergulhando — bombeie para tirar do fundo"
+			_dir_label.modulate = Color(0.7, 0.85, 1.0)
+		elif mode == "tired":
+			_dir_label.text = "Cansado — recolha!"
+			_dir_label.modulate = Color(0.6, 1.0, 0.6)
+		else:
+			_dir_label.text = ""
+		if fishing._pump_t >= 0.0 and fishing._pump_t < 0.9:
+			_btn_pump.modulate = Color(0.6, 1.0, 0.6)
+		else:
+			_btn_pump.modulate = Color(1, 1, 1)
 	elif fishing.state in [Fishing.St.WAIT, Fishing.St.LURE]:
 		_info.text = "%s · %.0f m" % [FishSpecies.WATER_NAMES.get(fishing.water, "água").capitalize(), fishing.line_out]
+		if fishing.state == Fishing.St.LURE and fishing.lure_action > 0.3:
+			_info.text += " · isca viva na água!"
 		_info.visible = true
 	else:
 		_info.visible = false

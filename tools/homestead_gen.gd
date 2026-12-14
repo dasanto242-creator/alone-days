@@ -65,7 +65,8 @@ func T(x: float, y: float, z: float, yaw := 0.0) -> Transform3D:
 
 
 func box(b: WP.Batch, key: String, size: Vector3, t: Transform3D, collide := false) -> void:
-	wp.box(b, key, size, t, collide)
+	# paredes da casa do rancho são sólidas (antes dava para atravessar e a câmera não via o cômodo)
+	wp.box(b, key, size, t, collide or (key == "plaster" and size.y >= 0.5))
 
 
 func cyl(b: WP.Batch, key: String, top: float, bottom: float, h: float, t: Transform3D, segs := 12) -> void:

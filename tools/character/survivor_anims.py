@@ -1166,7 +1166,7 @@ def _wheel_point(angle_deg):
 
 
 SEATED_PELVIS = Vector((0.0, 0.15, -0.45))
-FLOOR_Z = 0.31 - CAR.SEAT[2]
+FLOOR_Z = CAR.FLOOR - CAR.SEAT[2]
 
 
 def seated_base(rig, yaw=0.0, lean=-12.0, roll=0.0):
@@ -1218,8 +1218,10 @@ def car_enter_pose(rig, f):
     gz = ground + rig.ground_ankle
     fz = FLOOR_Z + rig.ground_ankle + 0.02
     # pé direito: chão de fora -> entra no carro (passo) -> pedal
-    rf = keyed([(0, (ex.x - 0.11, ex.y, gz)), (12, (ex.x - 0.11, ex.y - 0.05, gz)),
-                (17, (0.3, -0.05, max(gz, fz) + 0.25)), (22, (0.0, -0.4, fz)), (56, (-0.16, -0.62, fz))], f)
+    step = ground + CAR.STEP_Z + rig.ground_ankle
+    rf = keyed([(0, (ex.x - 0.11, ex.y, gz)), (10, (ex.x - 0.11, ex.y - 0.05, gz)),
+                (14, (ex.x * 0.55, -0.02, step)), (18, (0.3, -0.05, max(gz, fz) + 0.18)),
+                (22, (0.0, -0.4, fz)), (56, (-0.16, -0.62, fz))], f)
     # pé esquerdo: fica fora até sentar, depois sobe e entra
     lf = keyed([(0, (ex.x + 0.11, ex.y, gz)), (30, (ex.x - 0.05, ex.y - 0.2, gz)),
                 (35, (0.45, -0.3, fz + 0.35)), (40, (0.14, -0.6, fz)), (56, (0.14, -0.6, fz))], f)
@@ -1242,7 +1244,7 @@ def car_enter_pose(rig, f):
         rh = _wheel_point(60.0)
     rig.hand("R", rh, fist=0.8)
     # mão esquerda: apoio no teto ao abaixar -> puxa a porta pela maçaneta interna -> volante
-    roof = _car((-0.7, CAR.SEAT[1] + 0.05, 1.5))
+    roof = _car((CAR.ROOF_GRAB[0], CAR.SEAT[1] + 0.05, CAR.ROOF_GRAB[1]))
     inner = _car(_rot_door((-0.8, -0.3, 0.86), door))
     rest_l = rig.shoulder_pos("L") + rig.chest_vec(Vector((0.08, -0.05, -0.55)))
     if f <= 12:

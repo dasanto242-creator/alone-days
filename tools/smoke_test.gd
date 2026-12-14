@@ -1557,7 +1557,11 @@ func _run_v11_barco() -> void:
 	_check("Barcos nos píeres e deques (%d)" % boats.size(), boats.size() >= 2)
 	if boats.is_empty():
 		return
+	# o do lago fundo (o do rio fica colado no barranco, com correnteza)
 	var b := boats[0] as Boat
+	for bb in boats:
+		if String(bb.name) == "Boat1":
+			b = bb as Boat
 	await get_tree().create_timer(1.5).timeout
 	var lv := Waters.level_at(b.global_position)
 	_check("Barco boiando (%.2f m do nível da água)" % (b.global_position.y - lv), b.in_water and absf(b.global_position.y - lv) < 0.4)
@@ -1610,8 +1614,15 @@ func _run_v11_barco() -> void:
 	var f := Fishing.current
 	_check("Em pé no barco pescando", f != null and _player.get("_boat_stage") == "fish")
 	if f:
-		f.release_cast(0.5)
-		await _until(func() -> bool: return f.state == Fishing.St.WAIT, 4.0)
+		# perto do barranco a água pode ser rasa para um lado: tenta outra força/direção (como o jogador faria)
+		for attempt in 4:
+			await _until(func() -> bool: return f.state == Fishing.St.READY, 3.0)
+			if attempt > 0:
+				_rig.set("_yaw_deg", float(_rig.get("_yaw_deg")) + 90.0)
+			f.release_cast([0.5, 0.3, 0.5, 0.7][attempt])
+			await _until(func() -> bool: return f.state in [Fishing.St.WAIT, Fishing.St.READY], 4.0)
+			if f.state == Fishing.St.WAIT:
+				break
 		_check("Arremessou do barco", f.state == Fishing.St.WAIT)
 		f._start_fight("tucunare", 1.5, 40.0)
 		f.set_drag(0.5)

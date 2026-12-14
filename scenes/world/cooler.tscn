@@ -5,9 +5,9 @@
 [sub_resource type="BoxShape3D" id="BoxShape3D_dt15p"]
 size = Vector3(0.74, 0.44, 0.44)
 
-[node name="Cooler" type="RigidBody3D" unique_id=519814740]
+[node name="Cooler" type="RigidBody3D" unique_id=1757630005]
 script = ExtResource("1_8kkyp")
 
-[node name="Shape" type="CollisionShape3D" parent="." unique_id=543817458]
+[node name="Shape" type="CollisionShape3D" parent="." unique_id=1839903148]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.22, 0)
 shape = SubResource("BoxShape3D_dt15p")

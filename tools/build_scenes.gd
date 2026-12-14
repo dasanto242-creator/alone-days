@@ -601,19 +601,23 @@ func _place_boats(root: Node) -> void:
 			continue
 		dir = dir.normalized()
 		var side := dir.cross(Vector3.UP).normalized()
+		# amarrado AO LADO do deque/píer (para descer nas tábuas), onde já tem uns 45 cm de fundo
+		var reach := 5.0 if String(sp.kind) == "deck" else 10.0
 		var spot := Vector3.INF
-		for k in 40:
-			var p := at + dir * (2.0 + k * 0.5) + side * 2.6
-			if lvl - wg.height(p.x, p.z) > 0.9:
+		var k := reach
+		while k >= 1.0:
+			var p := at + dir * k + side * 2.1
+			if lvl - wg.height(p.x, p.z) > 0.45:
 				spot = p
 				break
+			k -= 0.5
 		if spot == Vector3.INF:
 			continue
 		var b := (load(BOAT_SCENE) as PackedScene).instantiate(PackedScene.GEN_EDIT_STATE_INSTANCE) as Node3D
 		b.name = "Boat%d" % n
 		b.set("start_anchored", true)
 		root.add_child(b)
-		b.global_transform = Transform3D(Basis.looking_at(side, Vector3.UP), Vector3(spot.x, lvl - 0.1, spot.z))
+		b.global_transform = Transform3D(Basis.looking_at(dir, Vector3.UP), Vector3(spot.x, lvl - 0.1, spot.z))   # paralelo ao deque
 		print("barco %d em %s (%s)" % [n, String(sp.name), str(spot.round())])
 		n += 1
 

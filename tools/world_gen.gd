@@ -818,6 +818,11 @@ func surface_mat(name: String, tex: String, tile_m: float, roughness := 0.9, tin
 	m.normal_texture = _tex(tex + "_normal")
 	m.normal_scale = 1.0
 	m.roughness = roughness
+	# texturas novas do chão guardam a aspereza no alfa (pedra lisa x fresta áspera)
+	if tex in ["grass", "dirt", "rock", "sand", "mud", "gravel"]:
+		m.roughness = 1.0
+		m.roughness_texture = m.albedo_texture
+		m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_ALPHA
 	m.uv1_triplanar = true
 	m.uv1_world_triplanar = true
 	m.uv1_triplanar_sharpness = 4.0
@@ -830,7 +835,7 @@ func make_materials() -> void:
 	var t := ShaderMaterial.new()
 	t.shader = load("res://shaders/terrain.gdshader")
 	for s in ["grass_albedo", "grass_normal", "dirt_albedo", "dirt_normal", "rock_albedo", "rock_normal", "snow_albedo", "macro_noise",
-			"sand_albedo", "sand_normal"]:
+			"sand_albedo", "sand_normal", "mud_albedo", "mud_normal", "gravel_albedo", "gravel_normal"]:
 		t.set_shader_parameter(s, _tex(s))
 	_save_mat("terrain", t)
 	var needles := ShaderMaterial.new()
@@ -1347,6 +1352,10 @@ func _mmi(name: String, mesh: Mesh, xforms: Array, vis_begin: float, vis_end: fl
 	mmi.visibility_range_begin = vis_begin
 	mmi.visibility_range_end = vis_end
 	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# o perfil gráfico ajusta distância e sombra destes detalhes (River._apply_detail)
+	mmi.add_to_group("shore_detail", true)
+	mmi.set_meta("base_end", vis_end)
+	mmi.set_meta("shadows", shadows)
 	return mmi
 
 

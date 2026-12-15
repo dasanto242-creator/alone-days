@@ -254,6 +254,7 @@ func _process_impl(delta: float) -> void:
 	snow = move_toward(snow, target_snow, delta * (0.25 if snowland > 0.35 else 0.05))
 	wetness = move_toward(wetness, rain * (0.0 if in_desert else 1.0) * (1.0 - snow * 0.8), delta * (0.02 if rain > wetness else 0.006))
 	RenderingServer.global_shader_parameter_set("wetness", wetness)
+	RenderingServer.global_shader_parameter_set("rain_amount", clampf(rain, 0.0, 1.0) if snow <= 0.2 else 0.0)
 	RenderingServer.global_shader_parameter_set("snow_cover", maxf(snow, 0.0) * 0.8)
 	RenderingServer.global_shader_parameter_set("weather_wind", wind)
 	RenderingServer.global_shader_parameter_set("wind_dir", wind_dir())
@@ -400,7 +401,7 @@ func _emitter(mesh_size: Vector2, mat: Material, amount: int, life: float, box: 
 
 func _build_fx() -> void:
 	var q: int = GameSettings.quality
-	var scale: float = [0.35, 0.65, 1.0][q]
+	var scale: float = [0.35, 0.65, 1.0, 1.0][q]
 	_rain_mat = _drop_material(Color(0.75, 0.8, 0.88, 0.45), true)
 	_precip = _emitter(Vector2(0.02, 0.7), _rain_mat, int(900 * scale), 0.9,
 		Vector3(16, 1, 16))

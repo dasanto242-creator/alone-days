@@ -618,6 +618,8 @@ func _vehicle_process(delta: float) -> void:
 			if Input.is_action_just_pressed("car_lights"):
 				vehicle.toggle_lights()
 			vehicle.set_horn(Input.is_action_pressed("car_horn"))
+			if Input.is_action_just_pressed("camera_view") and _camera_rig:
+				_camera_rig.toggle_cockpit()
 			if Input.is_action_just_pressed("interact"):
 				exit_vehicle()
 			var prompt := "Sair" if vehicle.kmh <= 6.0 else ""

@@ -211,6 +211,7 @@ func _make_visuals() -> void:
 	_lure = _make_lure(FishingRig.bait)
 	_lure.visible = false
 	add_child(_lure)
+	_make_reel()
 	# anel de mira na água
 	_aim_ring = MeshInstance3D.new()
 	var tm := TorusMesh.new()
@@ -348,24 +349,201 @@ func _draw_rod() -> void:
 	_rod_mesh.surface_end()
 
 
+## Linha com física de verdade (corda de Verlet): presa na ponta da vara e na boia/isca, cai com
+## o peso, faz barriga quando está frouxa, estica reta sob tensão, balança no vento e, dentro
+## d'água, afunda devagar e é arrastada pela correnteza. Durante o arremesso a linha sai da ponta
+## acompanhando a isca no ar.
+const LINE_N := 22
+var _lp := PackedVector3Array()
+var _lp_old := PackedVector3Array()
+var _line_reset := true
+var _reel_click_t := 0.0
+
+
+func _sim_line(delta: float) -> void:
+	var a := _rod_tip()
+	var b := _bob_pos + Vector3.UP * (0.04 if FishingRig.terminal == "float" else 0.0)
+	if _line_reset or _lp.size() != LINE_N:
+		_lp.resize(LINE_N)
+		_lp_old.resize(LINE_N)
+		for i in LINE_N:
+			_lp[i] = a.lerp(b, float(i) / (LINE_N - 1))
+			_lp_old[i] = _lp[i]
+		_line_reset = false
+	var dist := a.distance_to(b)
+	# comprimento da linha solta entre a ponta e a isca: com tensão fica reta (e até estica um
+	# pouco a mono); frouxa, sobra linha e ela forma barriga
+	var heavy := maxf(float(fish.get("kg", 1.0)) * 0.6 + 0.4, 0.4)
+	var slack := clampf(1.0 - tension / heavy, 0.0, 1.0)
+	if state == St.CAST:
+		slack = 0.35
+	elif state == St.LURE and (Input.is_action_pressed("fish_reel") or reeling):
+		slack *= 0.25
+	var length := dist * (1.0 + 0.045 * slack) + 0.15 * slack
+	var seg := length / (LINE_N - 1)
+	var wt := WorldTime.instance
+	var wind := Vector3(0.6, 0, 0.3) * ((wt.wind if wt else 0.2) * 0.8 + 0.1) * (0.6 + 0.4 * sin(_t * 1.7))
+	var dt := minf(delta, 1.0 / 30.0)
+	var lvl := level if level != 0.0 else b.y
+	for i in range(1, LINE_N - 1):
+		var p := _lp[i]
+		var v := (p - _lp_old[i]) * 0.985
+		var acc := Vector3.DOWN * 3.2 + wind
+		if p.y < lvl:
+			# dentro d'água: afunda devagar, freia muito e vai com a correnteza
+			v *= 0.82
+			acc = Vector3.DOWN * 0.35 + Waters.current_at(p) * 2.0
+		_lp_old[i] = p
+		_lp[i] = p + v + acc * dt * dt
+	_lp[0] = a
+	_lp[LINE_N - 1] = b
+	for _it in 10:
+		for i in LINE_N - 1:
+			var d := _lp[i + 1] - _lp[i]
+			var l := d.length()
+			if l < 0.0001:
+				continue
+			var diff := (l - seg) / l
+			var w0 := 0.0 if i == 0 else 0.5
+			var w1 := 0.0 if i + 1 == LINE_N - 1 else 0.5
+			var tot := w0 + w1
+			if tot <= 0.0:
+				continue
+			_lp[i] += d * diff * (w0 / tot)
+			_lp[i + 1] -= d * diff * (w1 / tot)
+		_lp[0] = a
+		_lp[LINE_N - 1] = b
+	# a linha não atravessa o fundo do rio nem a margem (fica sobre a água/chão)
+	for i in range(1, LINE_N - 1):
+		if _lp[i].y > lvl + 0.3:
+			continue
+		var gy := Waters.ground_at(_lp[i].x, _lp[i].z)
+		if _lp[i].y < gy + 0.02:
+			_lp[i].y = gy + 0.02
+
+
 func _draw_line() -> void:
 	_line_mesh.clear_surfaces()
 	if state in [St.READY, St.HOLD, St.DONE]:
+		_line_reset = true
 		return
-	var a := _rod_tip()
-	var b := _bob_pos + Vector3.UP * (0.04 if FishingRig.terminal == "float" else 0.0)
-	# barriga da linha: frouxa sem tensão, reta esticada
-	var slack := clampf(1.0 - tension / maxf(float(fish.get("kg", 1.0)) * 0.6 + 0.4, 0.4), 0.0, 1.0)
-	var sag := a.distance_to(b) * 0.06 * slack
-	if state == St.CAST:
-		sag = 0.0
+	_sim_line(get_process_delta_time())
 	_line_mesh.surface_begin(Mesh.PRIMITIVE_LINE_STRIP)
-	for i in 17:
-		var k := i / 16.0
-		var p := a.lerp(b, k)
-		p.y -= sin(k * PI) * sag
+	for p in _lp:
 		_line_mesh.surface_add_vertex(p)
 	_line_mesh.surface_end()
+
+
+## Molinete de verdade embaixo da vara: corpo, carretel com linha, alça e manivela que gira
+## quando recolhe (e mais rápido quando o peixe puxa linha da fricção, girando o carretel).
+var _reel: Node3D
+var _reel_crank: Node3D
+var _reel_spool: Node3D
+
+
+func _make_reel() -> void:
+	_reel = Node3D.new()
+	_reel.name = "Reel"
+	add_child(_reel)
+	var dark := StandardMaterial3D.new()
+	dark.albedo_color = Color(0.09, 0.09, 0.1)
+	dark.metallic = 0.6
+	dark.roughness = 0.35
+	var gold := StandardMaterial3D.new()
+	gold.albedo_color = Color(0.72, 0.56, 0.25)
+	gold.metallic = 0.9
+	gold.roughness = 0.25
+	var line_m := StandardMaterial3D.new()
+	var ln := FishingGear.get_gear(FishingRig.line)
+	line_m.albedo_color = Color(0.85, 0.85, 0.8) if float(ln.get("stretch", 1.0)) > 0.5 else Color(0.3, 0.7, 0.3)
+	line_m.roughness = 0.5
+	var parts: Array = [
+		# [malha, material, posição, rotação]
+		[_cyl(0.022, 0.02, 0.07), dark, Vector3(0, -0.045, 0), Vector3.ZERO],              # pé
+		[_cyl(0.034, 0.034, 0.05), dark, Vector3(0, -0.1, 0.0), Vector3(PI / 2, 0, 0)],    # corpo
+	]
+	for d in parts:
+		var mi := MeshInstance3D.new()
+		mi.mesh = d[0]
+		mi.material_override = d[1]
+		mi.position = d[2]
+		mi.rotation = d[3]
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_reel.add_child(mi)
+	_reel_spool = Node3D.new()
+	_reel_spool.position = Vector3(0, -0.1, -0.045)
+	_reel.add_child(_reel_spool)
+	for d in [[_cyl(0.03, 0.03, 0.03), line_m], [_cyl(0.036, 0.036, 0.006), gold]]:
+		var sp := MeshInstance3D.new()
+		sp.mesh = d[0]
+		sp.material_override = d[1]
+		sp.rotation = Vector3(PI / 2, 0, 0)
+		sp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_reel_spool.add_child(sp)
+	_reel_crank = Node3D.new()
+	_reel_crank.position = Vector3(0.04, -0.1, 0.0)
+	_reel.add_child(_reel_crank)
+	var arm := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = Vector3(0.008, 0.06, 0.01)
+	arm.mesh = bm
+	arm.material_override = gold
+	arm.position = Vector3(0.0, 0.03, 0)
+	_reel_crank.add_child(arm)
+	var knob := MeshInstance3D.new()
+	knob.mesh = _cyl(0.008, 0.008, 0.025)
+	knob.material_override = dark
+	knob.rotation = Vector3(0, 0, PI / 2)
+	knob.position = Vector3(0.016, 0.06, 0)
+	_reel_crank.add_child(knob)
+
+
+static func _cyl(top: float, bottom: float, h: float) -> CylinderMesh:
+	var c := CylinderMesh.new()
+	c.top_radius = top
+	c.bottom_radius = bottom
+	c.height = h
+	c.radial_segments = 12
+	c.rings = 1
+	return c
+
+
+func _update_reel(delta: float) -> void:
+	if _reel == null:
+		return
+	_reel.visible = not rested and state != St.HOLD
+	if not _reel.visible:
+		return
+	var base := _rod_base()
+	var dir := -base.basis.z.normalized()
+	var up := base.basis.y.normalized()
+	# o molinete fica ~35 cm acima do cabo, embaixo da vara
+	var at := base.origin + dir * 0.0
+	var b := Basis.looking_at(dir, up)
+	_reel.global_transform = Transform3D(b, at)
+	var reel_on := (Input.is_action_pressed("fish_reel") or reeling) and state in [St.WAIT, St.LURE, St.FIGHT]
+	if reel_on:
+		_reel_crank.rotate_object_local(Vector3.RIGHT, -delta * 9.0)
+	# fricção cedendo: carretel gira para trás
+	if state == St.FIGHT and tension >= float(rig.get("drag_max", 4.0)) * drag * 0.98:
+		_reel_spool.rotate_object_local(Vector3.FORWARD, delta * 18.0)
+
+
+## Som do molinete (catraca ao recolher) e da linha estalando/rangendo perto do limite.
+func _gear_sounds(delta: float) -> void:
+	var reel_on := Input.is_action_pressed("fish_reel") or reeling
+	if reel_on and state in [St.WAIT, St.LURE, St.FIGHT]:
+		_reel_click_t -= delta
+		if _reel_click_t <= 0.0:
+			var ld := clampf(tension / maxf(float(rig.get("line_kg", 5.0)), 0.5), 0.0, 1.0)
+			_reel_click_t = lerpf(0.16, 0.26, ld)
+			Sfx.play_3d_pitch(&"reel_crank", _rod_tip(), -22.0 + ld * 4.0, lerpf(1.25, 0.85, ld))
+	else:
+		_reel_click_t = 0.0
+	if state == St.FIGHT:
+		var near := tension / maxf(float(rig.get("line_kg", 5.0)), 0.5)
+		if near > 0.82 and randf() < delta * 3.0 * near:
+			Sfx.play_3d_pitch(&"tree_creak", _rod_tip(), -24.0 + near * 6.0, randf_range(2.2, 2.8))
 
 
 # ---------------------------------------------------------------- laço principal
@@ -403,6 +581,8 @@ func _process(delta: float) -> void:
 	_lure.global_position = _bob_pos
 	_draw_rod()
 	_draw_line()
+	_gear_sounds(delta)
+	_update_reel(delta)
 
 
 ## Mira: o alvo fica na direção da câmera, à distância da força (ou da metade, antes de carregar).
@@ -507,8 +687,11 @@ func _fly() -> void:
 	Sfx.play_3d(&"whoosh", from, -10.0)
 	var tw := create_tween()
 	tw.tween_method(func(k: float) -> void:
-		var p := from.lerp(target, k)
-		p.y += sin(k * PI) * arc
+		# a isca sai rápida e vai perdendo velocidade (arrasto do ar e da linha saindo do carretel):
+		# o pico do arco vem antes da metade e a queda final é mais íngreme
+		var kh := 1.0 - pow(1.0 - k, 1.7)
+		var p := from.lerp(target, kh)
+		p.y = lerpf(from.y, target.y, k * k) + sin(pow(k, 0.8) * PI) * arc
 		_bob_pos = p
 		line_out = from.distance_to(p), 0.0, 1.0, dur)
 	tw.tween_callback(_land)

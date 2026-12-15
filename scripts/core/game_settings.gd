@@ -2,7 +2,7 @@ extends Node
 ## Configurações do jogador (autoload "GameSettings").
 ## Guarda qualidade gráfica, limite de FPS, sensibilidade e vibração em user://settings.cfg.
 
-enum Quality { LOW, MEDIUM, HIGH }
+enum Quality { LOW, MEDIUM, HIGH, ULTRA }
 
 const SETTINGS_PATH := "user://settings.cfg"
 const SETTINGS_VERSION := 2
@@ -10,7 +10,7 @@ const SETTINGS_VERSION := 2
 const FPS_OPTIONS: Array[int] = [0, 30, 45, 60]
 const AUTO_WINDOW := 3.0
 const AUTO_MIN_FPS := 52.0
-const QUALITY_NAMES: Array[String] = ["Baixo", "Médio", "Alto"]
+const QUALITY_NAMES: Array[String] = ["Baixo", "Médio", "Alto", "Ultra"]
 
 var quality: int = Quality.MEDIUM
 var fps_limit: int = 0
@@ -34,8 +34,8 @@ var aim_assist: bool = true
 var dynamic_scale := 1.0
 var _dyn_time := 0.0
 var _dyn_frames := 0
-const RES_SCALE := [0.62, 0.78, 1.0]
-const RES_MIN := [0.5, 0.58, 0.7]
+const RES_SCALE := [0.62, 0.78, 0.9, 1.0]
+const RES_MIN := [0.5, 0.58, 0.7, 0.8]
 
 
 func _ready() -> void:
@@ -59,7 +59,7 @@ func _ready() -> void:
 
 
 func set_quality(level: int) -> void:
-	quality = clampi(level, Quality.LOW, Quality.HIGH)
+	quality = clampi(level, Quality.LOW, Quality.ULTRA)
 	apply()
 	save()
 
@@ -106,6 +106,13 @@ func _process(delta: float) -> void:
 ## folgado (acima de 40, sem limite de 30) devolve aos poucos.
 var _dyn_low := 0
 var _dyn_high := 0
+var _dyn_floor := 0
+var _auto_dropped := false
+
+
+## Só depois de uns segundos de jogo (carregar o mundo e compilar shaders trava no começo).
+func _played_long() -> bool:
+	return Time.get_ticks_msec() > 45000 and get_tree().get_first_node_in_group("player") != null
 
 
 func _dynamic_resolution(delta: float) -> void:
@@ -123,6 +130,19 @@ func _dynamic_resolution(delta: float) -> void:
 	# 2 janelas seguidas lentas (4 s) ou 3 folgadas (6 s), e em passos maiores
 	_dyn_low = _dyn_low + 1 if fps < 26.0 else 0
 	_dyn_high = _dyn_high + 1 if fps > 40.0 else 0
+	# já no mínimo do perfil e ainda travando (< 20 FPS por ~10 s): no Baixo desce mais um
+	# degrau de resolução; nos outros perfis cai um nível de qualidade (uma vez, com aviso)
+	_dyn_floor = _dyn_floor + 1 if (fps < 20.0 and cur <= lo + 0.01) else 0
+	if _dyn_floor >= 5 and not _auto_dropped and OS.has_feature("mobile") and _played_long():
+		_dyn_floor = 0
+		if quality > Quality.LOW:
+			_auto_dropped = true
+			set_quality(quality - 1)
+			Events.notify.emit("Gráficos em %s para o jogo ficar liso (dá para mudar em Opções)" % QUALITY_NAMES[quality])
+			return
+		elif cur > 0.41:
+			get_viewport().scaling_3d_scale = 0.4
+			return
 	if _dyn_low >= 2 and cur > lo + 0.01:
 		_dyn_low = 0
 		get_viewport().scaling_3d_scale = maxf(cur - 0.1, lo)
@@ -135,10 +155,13 @@ func apply() -> void:
 	Engine.max_fps = auto_fps if fps_limit == 0 else fps_limit
 	var viewport := get_viewport()
 	viewport.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
-	viewport.msaa_3d = Viewport.MSAA_DISABLED
+	# Ultra: borda serrilhada suavizada (MSAA 2x) com resolução cheia
+	viewport.msaa_3d = Viewport.MSAA_2X if quality == Quality.ULTRA else Viewport.MSAA_DISABLED
+	viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if quality == Quality.HIGH else Viewport.SCREEN_SPACE_AA_DISABLED
 	viewport.scaling_3d_scale = RES_SCALE[quality]
-	viewport.mesh_lod_threshold = [4.0, 2.0, 1.0][quality]
-	# terreno: Baixo = 3 leituras de textura sem relevo; Médio = relevo; Alto = tudo
+	viewport.mesh_lod_threshold = [4.0, 2.0, 1.2, 0.8][quality]
+	# terreno/água: Baixo = poucas leituras de textura sem relevo; Médio = relevo; Alto = tudo;
+	# Ultra = água com refração e detalhes extras
 	RenderingServer.global_shader_parameter_set(&"gfx_detail", float(quality))
 	_apply_audio()
 	Events.quality_changed.emit(quality)
@@ -200,7 +223,7 @@ func _load() -> int:
 	var cfg := ConfigFile.new()
 	if cfg.load(SETTINGS_PATH) != OK:
 		return 0
-	quality = clampi(cfg.get_value("graphics", "quality", quality), Quality.LOW, Quality.HIGH)
+	quality = clampi(cfg.get_value("graphics", "quality", quality), Quality.LOW, Quality.ULTRA)
 	fps_limit = cfg.get_value("graphics", "fps_limit", fps_limit)
 	if not fps_limit in FPS_OPTIONS:
 		fps_limit = 0

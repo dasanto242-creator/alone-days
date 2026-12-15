@@ -53,6 +53,19 @@ var _ceiling := INF          # altura livre acima do pivô (m)
 var _side := 1.0             # ombro: 1 direita, -1 esquerda (troca quando a parede encosta)
 var _side_t := 0.0
 var _player_hidden := false
+## Câmera de dentro da cabine (primeira pessoa no banco do motorista). Liga/desliga no botão
+## "Câmera" (tecla V). O olhar é livre (±110° para os lados), e volta para a frente andando.
+static var cockpit_active := false
+var cockpit := false
+var _ck_yaw := 0.0
+var _ck_pitch := -6.0
+var _ck_idle := 0.0
+
+
+func toggle_cockpit() -> void:
+	cockpit = not cockpit
+	_ck_yaw = 0.0
+	_ck_pitch = -6.0
 
 @onready var _yaw: Node3D = $Yaw
 @onready var _pitch: Node3D = $Yaw/Pitch
@@ -204,6 +217,12 @@ func _process_impl(delta: float) -> void:
 		look.y = -look.y
 	_yaw_deg = wrapf(_yaw_deg - look.x, -180.0, 180.0)
 	_pitch_deg = clampf(_pitch_deg - look.y, min_pitch, max_pitch)
+	cockpit_active = cockpit and _dragon != null and is_instance_valid(_dragon) and _dragon.has_method("cockpit_eye")
+	if cockpit_active:
+		_cockpit_process(look, delta)
+		return
+	if not global_basis.is_equal_approx(Basis()):
+		global_basis = Basis()
 	if _dragon and is_instance_valid(_dragon):
 		_look_idle = 0.0 if look.length_squared() > 0.0001 else _look_idle + delta
 		var flying: bool = _dragon.is_flying()
@@ -237,6 +256,7 @@ func _process_impl(delta: float) -> void:
 		_arm.spring_length = lerpf(_arm.spring_length, _dragon.camera_distance() + clampf(spd2 * 0.18, 0.0, 6.0), td)
 		_arm.position.x = lerpf(_arm.position.x, 0.0, td)
 		_camera.fov = lerpf(_camera.fov, _base_fov + clampf((spd2 - 10.0) * 0.45, 0.0, 14.0), td)
+		_camera.near = 0.05
 		return
 
 	if _target:
@@ -283,3 +303,27 @@ func _process_impl(delta: float) -> void:
 			_camera.cull_mask &= ~PLAYER_LAYER
 		else:
 			_camera.cull_mask |= PLAYER_LAYER
+
+
+
+## Primeira pessoa no banco: a câmera fica nos olhos do motorista (cabeça do personagem, um
+## pouco à frente para não ver o próprio rosto), presa à caminhonete (balança junto).
+func _cockpit_process(look: Vector2, delta: float) -> void:
+	var eye: Transform3D = _dragon.cockpit_eye()
+	_ck_idle = 0.0 if look.length_squared() > 0.0001 else _ck_idle + delta
+	_ck_yaw = clampf(_ck_yaw - look.x, -110.0, 110.0)
+	_ck_pitch = clampf(_ck_pitch - look.y, -42.0, 30.0)
+	if _ck_idle > 1.5 and float(_dragon.speed_kmh()) > 8.0:
+		_ck_yaw = lerpf(_ck_yaw, 0.0, 1.0 - exp(-1.5 * delta))
+		_ck_pitch = lerpf(_ck_pitch, -6.0, 1.0 - exp(-1.5 * delta))
+	global_transform = eye
+	_yaw.rotation.y = deg_to_rad(_ck_yaw)
+	_pitch.rotation.x = deg_to_rad(_ck_pitch)
+	_arm.spring_length = 0.0
+	_arm.position.x = 0.0
+	_camera.fov = lerpf(_camera.fov, 74.0, 1.0 - exp(-6.0 * delta))
+	_camera.near = 0.02
+	_camera.far = _base_far
+	_trauma = maxf(_trauma - delta * 2.4, 0.0)
+	_camera.h_offset = randf_range(-1.0, 1.0) * 0.03 * _trauma
+	_camera.v_offset = randf_range(-1.0, 1.0) * 0.03 * _trauma

@@ -165,6 +165,16 @@ func _new_game() -> void:
 
 ## O que mudou em cada versão (a mais nova em cima).
 const NEWS := [
+	["1.2.0", [
+		"HUD da pesca corrigido: nada mais sai da tela no canto de cima à esquerda; painel central organizado (tensão em kg, linha, fricção, direção do peixe, dicas) dentro da área segura, em qualquer tamanho de celular (entalhe, 4:3, telas largas)",
+		"Desempenho: diagnóstico do que pesa na tela (terreno, água, NPCs, sombras, pedras da margem) e cortes onde não aparece; novo nível ULTRA; Baixo e Médio mais leves (NPCs, bichos e pedras da margem desenhados mais perto, sem sombras nas pedras pequenas)",
+		"Chão novo em alta resolução: capim, terra de mata com folhas e gravetos, rocha com placas e liquens, areia, lama e cascalho; a beira d'água mistura cascalho, lama e areia molhada",
+		"Água: gotas de chuva fazem anéis na superfície; no Ultra, transparência pela profundidade e refração do fundo",
+		"Caminhonete: câmera de DENTRO da cabine (botão Câmera / tecla V) com olhar livre, velocímetro e conta-giros funcionando, som abafado com o vidro fechado",
+		"Rastros dos pneus no chão (lama, areia, neve, terra molhada) seguindo cada roda e sumindo com o tempo e com a chuva; lama e poeira grudam na lataria e nos pneus, e a água do rio lava",
+		"Linha de pesca com física: barriga quando frouxa, reta esticada, balança no vento, afunda e vai com a correnteza; arremesso com trajetória real; molinete de verdade na vara, com manivela girando e carretel soltando linha na fricção",
+		"Sons: catraca do molinete recolhendo, linha rangendo perto de arrebentar, vento nas folhas, peixes pulando na água (mais no começo da manhã e no fim da tarde)",
+	]],
 	["1.1.0", [
 		"BARCO de alumínio com motor de popa nos deques e píeres: sobe da margem, pilota pela cana do leme, solta a âncora e pesca em pé no meio do lago ou do rio; o cooler vai junto",
 		"Barco boia de verdade: balança com a marola e o vento, a correnteza empurra e deixa esteira; motor e água com som",

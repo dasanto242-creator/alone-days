@@ -4,7 +4,7 @@ extends Node
 ## SMOKE_ONLY=pesca,cooler (seções, para depurar). Simula teclado e toques reais e confere o jogo.
 
 ## Seções da pesca (v1.0), na ordem em que rodam depois dos testes básicos.
-const PESCA_SECTIONS: Array[String] = ["mundo", "caminhonete", "cooler", "pesca", "ciclo", "carreira", "v11_camera", "v11_som", "v11_pesca", "v11_barco"]
+const PESCA_SECTIONS: Array[String] = ["mundo", "caminhonete", "cooler", "pesca", "ciclo", "carreira", "v11_camera", "v11_som", "v11_pesca", "v11_barco", "v12_hud", "v12_qualidade", "v12_cabine", "v12_ambiente"]
 
 var _passed := 0
 var _failed := 0
@@ -1661,3 +1661,151 @@ func _run_v11_barco() -> void:
 	SaveGame.apply(snap)
 	await _frames(5)
 	_check("Barco salvo no lugar", b.global_position.distance_to(pos) < 0.5)
+
+
+
+# ---------------------------------------------------------------- v1.2
+
+func _run_v12_hud() -> void:
+	print("\n-- v1.2 HUD da pesca dentro da tela (várias resoluções) --")
+	_prep_player()
+	for sz in [Vector2i(1280, 720), Vector2i(2400, 1080), Vector2i(1024, 768), Vector2i(2960, 1440), Vector2i(1600, 720)]:
+		var svc := SubViewportContainer.new()
+		var sv := SubViewport.new()
+		sv.size = sz
+		sv.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		svc.add_child(sv)
+		_hud.add_child(svc)
+		var hud := FishingHud.new()
+		sv.add_child(hud)
+		await _frames(2)
+		hud.on_state(Fishing.St.FIGHT)
+		hud.hint("Peixe na linha! Vara para o lado contrário da corrida · BOMBEAR e recolher")
+		(hud.get("_info") as Label).text = "Tucunaré-açu · 32 m de linha · fricção 4.2 kg · desgaste 40%"
+		(hud.get("_dir_label") as Label).text = "◀ correndo para a esquerda"
+		hud.call("_layout")
+		await _frames(3)
+		var screen := Rect2(Vector2.ZERO, Vector2(sz))
+		var out: Array[String] = []
+		var rects: Array = []
+		for c in hud.find_children("*", "Control", true, false):
+			var ctl := c as Control
+			if not ctl.is_visible_in_tree() or ctl.size.x < 2.0 or ctl is Container and not (ctl is PanelContainer):
+				continue
+			var r := ctl.get_global_rect()
+			if not screen.encloses(r.grow(-1.0)):
+				out.append("%s %s" % [ctl.name, r])
+			if ctl is Button:
+				rects.append([ctl.name, r])
+		var overlap: Array[String] = []
+		for i in rects.size():
+			for j in range(i + 1, rects.size()):
+				var a: Rect2 = rects[i][1]
+				var b: Rect2 = rects[j][1]
+				if a.grow(-2.0).intersects(b.grow(-2.0)):
+					overlap.append("%s×%s" % [rects[i][0], rects[j][0]])
+		_check("HUD de pesca inteiro na tela em %dx%d %s" % [sz.x, sz.y, out], out.is_empty())
+		_check("Botões da pesca sem sobreposição em %dx%d %s" % [sz.x, sz.y, overlap], overlap.is_empty())
+		svc.queue_free()
+		await _frames(1)
+
+
+func _run_v12_qualidade() -> void:
+	print("\n-- v1.2 Presets gráficos (Baixo/Médio/Alto/Ultra) --")
+	var before := GameSettings.quality
+	_check("Quatro níveis de qualidade", GameSettings.QUALITY_NAMES.size() == 4 and GameSettings.QUALITY_NAMES[3] == "Ultra")
+	var dists: Array[float] = []
+	for q in 4:
+		GameSettings.set_quality(q)
+		await _frames(3)
+		var mi: GeometryInstance3D = null
+		for n in get_tree().get_nodes_in_group("villagers") + get_tree().get_nodes_in_group("animals") + get_tree().get_nodes_in_group("shore_detail"):
+			if n is GeometryInstance3D:
+				mi = n
+			else:
+				var gs: Array = (n as Node).find_children("*", "GeometryInstance3D", true, false)
+				mi = gs[0] if not gs.is_empty() else null
+			if mi:
+				break
+		dists.append(mi.visibility_range_end if mi else -1.0)
+	_check("Distância de desenho cresce com a qualidade %s" % [dists], dists[0] > 0.0 and dists[0] < dists[1] and dists[1] < dists[2] and dists[2] < dists[3])
+	var river := get_tree().get_first_node_in_group("river")
+	var hq := false
+	if river:
+		var wm := river.get("_water_mat") as ShaderMaterial
+		hq = wm != null and String(wm.shader.resource_path).ends_with("water_hq.gdshader")
+	_check("Água com refração/profundidade no Ultra", hq)
+	GameSettings.set_quality(0)
+	await _frames(2)
+	_check("Baixo: sombras desligadas nas pedras da margem", get_tree().get_nodes_in_group("shore_detail")
+		.all(func(n: Node) -> bool: return (n as GeometryInstance3D).cast_shadow == GeometryInstance3D.SHADOW_CASTING_SETTING_OFF))
+	GameSettings.set_quality(before)
+	await _frames(2)
+
+
+func _run_v12_cabine() -> void:
+	print("\n-- v1.2 Cabine, painel, rastros e sujeira --")
+	_prep_player()
+	if WorldTime.instance:
+		WorldTime.instance.set_weather(WorldTime.W.CLEAR, true)
+	var truck := _world.get_node("Truck") as Truck
+	var site := get_tree().get_first_node_in_group("homestead") as Node3D
+	await _truck_to(truck, site.global_transform * Vector3(-12.5, 0, -5.0), site.rotation.y)
+	_teleport(truck.exit_position() + Vector3.UP * 0.2, 0.0)
+	await _frames(4)
+	_player.enter_vehicle(truck)
+	await _until(func() -> bool: return _player.get("_vehicle_stage") == "drive", 6.0)
+	await _frames(10)
+	_check("Botão Câmera aparece dirigindo", _hud.find_child("ViewButton", true, false) != null
+		and (_hud.find_child("ViewButton", true, false) as Control).is_visible_in_tree())
+	Input.action_press("camera_view")
+	await _frames(2)
+	Input.action_release("camera_view")
+	await _frames(6)
+	var cam := get_viewport().get_camera_3d()
+	var local := truck.global_transform.affine_inverse() * cam.global_position
+	_check("Câmera de dentro: nos olhos do motorista (%.2f, %.2f, %.2f)" % [local.x, local.y, local.z],
+		CameraRig.cockpit_active and absf(local.x) < 0.9 and local.y > 1.1 and local.y < 1.75 and absf(local.z) < 1.4)
+	var layers: Array = truck.get("_eng_layers")
+	await get_tree().create_timer(1.2).timeout
+	_check("Som abafado dentro da cabine (%.0f Hz)" % (layers[0] as AudioStreamPlayer3D).attenuation_filter_cutoff_hz,
+		(layers[0] as AudioStreamPlayer3D).attenuation_filter_cutoff_hz < 6000.0)
+	var needles: Array = truck.get("_needles")
+	var rest0: float = (needles[1] as Node3D).rotation.z
+	Input.action_press("car_gas")
+	await get_tree().create_timer(4.0).timeout
+	_check("Velocímetro e conta-giros funcionam (%.0f km/h, %.0f rpm)" % [truck.kmh, truck.rpm],
+		needles.size() == 2 and absf((needles[0] as Node3D).rotation.z - deg_to_rad(120.0)) > 0.1 and absf((needles[1] as Node3D).rotation.z - rest0) > 0.05)
+	Input.action_release("car_gas")
+	_check("Rastros dos pneus seguindo as rodas (%d pontos)" % truck.track_points(), truck.track_points() > 8)
+	var trk := truck.get_node("TireTracks") as MeshInstance3D
+	_check("Rastro desenhado no chão", trk.mesh != null and (trk.mesh as ArrayMesh).get_surface_count() > 0)
+	_check("Poeira/barro acumulando na lataria (lama %.3f, poeira %.3f)" % [truck.mud_level, truck.dust_level], truck.mud_level + truck.dust_level > 0.0)
+	var dirty := false
+	var model := truck.get_node("Model") as Node3D
+	for mi in model.find_children("*", "MeshInstance3D", true, false):
+		var m := mi as MeshInstance3D
+		for i in m.get_surface_override_material_count():
+			var om := m.get_surface_override_material(i) as StandardMaterial3D
+			if om and om.next_pass is ShaderMaterial:
+				dirty = true
+	_check("Camada de sujeira na pintura e nos pneus", dirty)
+	Input.action_press("camera_view")
+	await _frames(2)
+	Input.action_release("camera_view")
+	await _frames(6)
+	_check("Câmera volta para fora", not CameraRig.cockpit_active)
+	Input.action_press("car_brake")
+	await _until(func() -> bool: return truck.kmh < 1.0, 8.0)
+	Input.action_release("car_brake")
+	_player.exit_vehicle()
+	await _until(func() -> bool: return _player.vehicle == null, 6.0)
+	await _frames(4)
+	_check("Fora da caminhonete a câmera não fica na cabine", not CameraRig.cockpit_active)
+
+
+func _run_v12_ambiente() -> void:
+	print("\n-- v1.2 Sons do ambiente e linha de pesca --")
+	var amb := get_tree().get_first_node_in_group("ambience")
+	_check("Vento nas folhas como som de fundo", amb != null and (amb.get("_beds") as Dictionary).has("wind_soft_loop"))
+	_check("Chuva na água (parâmetro global)", ProjectSettings.has_setting("shader_globals/rain_amount"))

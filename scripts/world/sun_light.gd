@@ -26,3 +26,8 @@ func _apply(level: int) -> void:
 			directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 			directional_shadow_max_distance = 50.0
 			RenderingServer.directional_shadow_atlas_set_size(4096, true)
+		_:
+			# Ultra: 4 divisões até 90 m (árvores do outro lado do rio também fazem sombra)
+			directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
+			directional_shadow_max_distance = 90.0
+			RenderingServer.directional_shadow_atlas_set_size(4096, true)

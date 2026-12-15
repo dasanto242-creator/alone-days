@@ -255,6 +255,8 @@ func _make_lights() -> void:
 		_fogs.append(f)
 	_make_exhaust()
 	_paint_finish()
+	_make_needles()
+	_make_tracks()
 
 
 ## Fumaça do escapamento: fiapo cinza parado, mais forte acelerando, baforada escura na partida.
@@ -331,11 +333,75 @@ func _paint_finish() -> void:
 				c.clearcoat = 0.75
 				c.clearcoat_roughness = 0.12
 				c.roughness = 0.38
+				c.next_pass = _dirt_mat()
 				m.set_surface_override_material(i, c)
 			elif nm.begins_with("chrome") or nm.begins_with("rim"):
 				var c2 := mat.duplicate() as StandardMaterial3D
 				c2.metallic_specular = 0.8
+				c2.next_pass = _dirt_mat()
 				m.set_surface_override_material(i, c2)
+			elif nm.begins_with("tire") or nm.begins_with("trim"):
+				var c3 := mat.duplicate() as StandardMaterial3D
+				c3.next_pass = _dirt_mat()
+				m.set_surface_override_material(i, c3)
+
+
+## Sujeira da carroceria (um material compartilhado por todas as peças pintadas).
+var _dirt: ShaderMaterial
+var mud_level := 0.0      # 0..1, sobe em lama/areia molhada, cai na água e com chuva forte
+var dust_level := 0.0     # 0..1, poeira em estrada de terra seca
+var _tracks: TireTracks
+var _ground_y := 0.0
+
+
+func _dirt_mat() -> ShaderMaterial:
+	if _dirt == null:
+		_dirt = ShaderMaterial.new()
+		_dirt.shader = preload("res://shaders/vehicle_dirt.gdshader")
+		_dirt.render_priority = 1
+	return _dirt
+
+
+func _update_dirt(delta: float) -> void:
+	if _dirt == null:
+		return
+	var wt := WorldTime.instance
+	var rain := wt.rain if wt else 0.0
+	var spd := clampf(kmh / 40.0, 0.0, 1.0)
+	var mud_in := 0.0
+	var dust_in := 0.0
+	var wash := 0.0
+	for w in _wheels:
+		if not w.contact:
+			continue
+		match int(w.surface):
+			Locomotion.Surface.MUD:
+				mud_in += 0.25
+			Locomotion.Surface.SAND:
+				mud_in += 0.05 * rain
+				dust_in += 0.12 * (1.0 - rain)
+			Locomotion.Surface.DIRT, Locomotion.Surface.GRASS:
+				mud_in += 0.06 * rain
+				dust_in += 0.08 * (1.0 - rain)
+			Locomotion.Surface.WATER:
+				wash += 0.25
+	mud_level = clampf(mud_level + (mud_in * (0.3 + spd) * 0.03 - wash * spd * 0.05 - rain * 0.0015) * delta * 4.0, 0.0, 1.0)
+	dust_level = clampf(dust_level + (dust_in * spd * 0.02 - (rain * 0.02 + wash * 0.08)) * delta * 4.0, 0.0, 1.0)
+	_dirt.set_shader_parameter("ground_y", _ground_y)
+	_dirt.set_shader_parameter("mud", mud_level)
+	_dirt.set_shader_parameter("dust", dust_level)
+	_dirt.set_shader_parameter("wet", clampf(rain + wash * 2.0, 0.0, 1.0))
+
+
+func _make_tracks() -> void:
+	_tracks = TireTracks.new()
+	_tracks.name = "TireTracks"
+	add_child(_tracks)
+	_tracks.setup(_wheels.size())
+
+
+func track_points() -> int:
+	return _tracks.point_count() if _tracks else 0
 
 
 # ---------------------------------------------------------------- pontos
@@ -434,6 +500,79 @@ func set_lights(on: bool) -> void:
 	for s in _heads:
 		s.visible = on
 	Sfx.play_3d(&"ui_click", global_position + Vector3.UP, -8.0)
+
+
+## Olhos do motorista (para a câmera de dentro): cabeça do personagem, um palmo à frente,
+## virado para a frente da caminhonete.
+func cockpit_eye() -> Transform3D:
+	# altura dos olhos de quem está sentado no banco (assento + tronco); a cabeça do personagem
+	# só é usada quando está numa pose sentada plausível (acompanha o balanço do corpo)
+	var local := Vector3(-0.42, 1.47, 0.08)
+	if driver and driver.has_method("animator"):
+		var h := global_transform.affine_inverse() * (driver.animator() as SurvivorAnimator).head_position()
+		if h.y > 1.25 and h.y < 1.66 and absf(h.x + 0.42) < 0.25:
+			local = h + Vector3.UP * 0.02
+	return Transform3D(global_basis, global_transform * (local + Vector3.FORWARD * 0.16))
+
+
+# ---------------------------------------------------------------- painel (ponteiros)
+
+var _needles: Array[Node3D] = []      # [velocímetro, conta-giros]
+var _cabin_k := 0.0                   # 0 = câmera de fora, 1 = dentro (som abafado)
+
+
+## Ponteiros vermelhos acesos sobre os dois relógios do painel (posição do modelo).
+func _make_needles() -> void:
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(1.0, 0.25, 0.1)
+	mat.emission_enabled = true
+	mat.emission = Color(1.0, 0.25, 0.08)
+	mat.emission_energy_multiplier = 1.6
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	# relógios: Blender (x, 0.555, piso + 0.62), inclinados 10° para cima, de frente para o motorista
+	for x in [-0.51, -0.33]:
+		var pivot := Node3D.new()
+		pivot.name = "Needle"
+		add_child(pivot)
+		pivot.position = Vector3(x, 0.74 + 0.62, -0.555 + 0.012)
+		pivot.rotation = Vector3(deg_to_rad(-10.0), 0, 0)
+		var n := MeshInstance3D.new()
+		var b := BoxMesh.new()
+		b.size = Vector3(0.006, 0.055, 0.003)
+		n.mesh = b
+		n.material_override = mat
+		n.position = Vector3(0, 0.024, 0.004)
+		n.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		n.visibility_range_end = 12.0
+		var hub := Node3D.new()
+		pivot.add_child(hub)
+		hub.add_child(n)
+		_needles.append(hub)
+
+
+func _update_dash(delta: float) -> void:
+	if _needles.size() < 2:
+		return
+	# velocímetro 0–160 km/h e conta-giros 0–4500 rpm, de -120° a +120°
+	var on := _engine_on and driver != null
+	var sp := clampf(kmh / 160.0, 0.0, 1.0)
+	var rv := clampf((rpm if on else 0.0) / 4500.0, 0.0, 1.0)
+	var a0 := deg_to_rad(120.0 - 240.0 * sp)
+	var a1 := deg_to_rad(120.0 - 240.0 * rv)
+	_needles[0].rotation.z = lerp_angle(_needles[0].rotation.z, a0, 1.0 - exp(-10.0 * delta))
+	_needles[1].rotation.z = lerp_angle(_needles[1].rotation.z, a1, 1.0 - exp(-12.0 * delta))
+	# som de dentro da cabine: motor e pneus abafados (vidro fechado), vento quase some
+	var inside := driver != null and CameraRig.cockpit_active
+	_cabin_k = move_toward(_cabin_k, 1.0 if inside else 0.0, delta * 3.0)
+	var cut := lerpf(20500.0, 1400.0, _cabin_k)
+	for p in _eng_layers:
+		p.attenuation_filter_cutoff_hz = cut * 1.6
+	for k in _road:
+		(_road[k] as AudioStreamPlayer3D).attenuation_filter_cutoff_hz = cut
+	if _wind:
+		_wind.attenuation_filter_cutoff_hz = cut * 0.7
+	if _turbo:
+		_turbo.attenuation_filter_cutoff_hz = cut * 2.0
 
 
 ## Buzina de dois tons: toca enquanto segura (assusta bicho e chama atenção do povo).
@@ -568,6 +707,8 @@ func _physics_process(delta: float) -> void:
 		var hit := space.intersect_ray(q)
 		w.contact = not hit.is_empty()
 		if not w.contact:
+			if _tracks:
+				_tracks.lift(_wheels.find(w))
 			w.length = lerpf(w.length, suspension_rest, 1.0 - exp(-10.0 * delta))
 			w.load = 0.0
 			compress[w.name] = 0.0
@@ -588,6 +729,10 @@ func _physics_process(delta: float) -> void:
 		w.load = spring
 		var contact: Vector3 = hit.position
 		var normal: Vector3 = hit.normal
+		_ground_y = lerpf(_ground_y, contact.y, 0.25)
+		if _tracks and int(w.surface) != Locomotion.Surface.WATER:
+			var ws: float = (linear_velocity + angular_velocity.cross(contact - global_position)).length()
+			_tracks.touch(_wheels.find(w), contact, normal, global_basis.x, int(w.surface), rain, ws)
 		apply_force(normal * spring, contact - global_position)
 		var basis_w := global_basis
 		if w.front:
@@ -648,6 +793,8 @@ func _physics_process(delta: float) -> void:
 	_update_visuals(delta, steer_angle)
 	_update_fx(delta)
 	_update_audio(delta)
+	_update_dash(delta)
+	_update_dirt(delta)
 
 
 func _find_wheel(n: String) -> Dictionary:

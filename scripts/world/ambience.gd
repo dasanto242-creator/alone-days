@@ -25,7 +25,7 @@ var current_mode := ""
 
 func _ready() -> void:
 	add_to_group("ambience")
-	for n in ["swamp_loop", "desert_wind_loop", "crickets_loop"]:
+	for n in ["swamp_loop", "desert_wind_loop", "crickets_loop", "wind_soft_loop"]:
 		var p := AudioStreamPlayer.new()
 		p.stream = Biomes.loop_stream(n)
 		p.volume_db = -80.0
@@ -61,8 +61,43 @@ func _process_impl(delta: float) -> void:
 	_bed_target("swamp_loop", bio.g * (1.0 - night * 0.2), -8.0)
 	_bed_target("desert_wind_loop", bio.r * 0.9, -10.0)
 	_bed_target("crickets_loop", 0.0 if cave else night * (1.0 - bio.r) * (1.0 - bio.g * 0.5), -12.0)
+	# folhas: vento passando nas copas (mais forte com vento e longe do deserto/neve)
+	var wt := WorldTime.instance
+	var wind := wt.wind if wt else 0.2
+	var leafy := (1.0 - bio.r) * (1.0 - Biomes.snowland(p)) * clampf(1.0 - bio.b, 0.3, 1.0)
+	_bed_target("wind_soft_loop", 0.0 if cave else leafy * clampf(0.25 + wind * 0.9, 0.0, 1.0), -14.0)
+	_fish_jumps(p, night, cave)
 	_oneshots(p, night, bio, cave)
 	_music_logic(p, night, cave)
+
+
+## Peixe pulando/batendo na superfície perto do jogador (mais no fim da tarde e de manhã cedo,
+## quando eles comem): ouve o "tchibum", vê a onda — e fica sabendo onde tem peixe.
+var _jump_t := 8.0
+
+
+func _fish_jumps(p: Vector3, night: float, cave: bool) -> void:
+	_jump_t -= 0.5
+	if _jump_t > 0.0 or cave:
+		return
+	var h := WorldTime.instance.hour if WorldTime.instance else 12.0
+	var feeding := 1.0 if (h > 5.0 and h < 8.5) or (h > 16.5 and h < 19.5) else 0.35
+	_jump_t = randf_range(6.0, 16.0) / feeding
+	for _try in 6:
+		var a := randf() * TAU
+		var r := randf_range(8.0, 34.0)
+		var q := p + Vector3(cos(a) * r, 0.0, sin(a) * r)
+		if Waters.depth_at(q.x, q.z) < 0.6:
+			continue
+		var lv := Waters.level_at(q)
+		if is_nan(lv):
+			continue
+		q.y = lv
+		var river := get_tree().get_first_node_in_group("river")
+		if river:
+			river.add_ripple(q, randf_range(0.5, 1.0))
+		Sfx.play_3d_pitch(&"water_splash", q, randf_range(-20.0, -13.0) - night * 3.0, randf_range(1.15, 1.6))
+		return
 
 
 func _bed_target(n: String, k: float, top_db: float) -> void:

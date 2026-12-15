@@ -80,9 +80,8 @@ func _ready() -> void:
 	home = global_position
 	_visual = $Visual
 	_anim = _visual.find_child("AnimationPlayer", true, false) as AnimationPlayer
-	for g in _visual.find_children("*", "GeometryInstance3D", true, false):
-		(g as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if species != "deer" or young \
-			else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	_apply_quality(GameSettings.quality)
+	Events.quality_changed.connect(_apply_quality)
 	_set_state(S.GRAZE if species != "wolf" else S.WANDER)
 	_howl_t = randf_range(10.0, 60.0)
 	_thirst = randf_range(90.0, 260.0)
@@ -743,3 +742,14 @@ func head_point() -> Vector3:
 ## Raio da cabeça para o tiro na cabeça (bicho grande, cabeça grande).
 func head_radius() -> float:
 	return 0.17 * _visual.scale.x
+
+
+
+## Distância de desenho e sombra conforme o perfil gráfico (refaz ao trocar a qualidade).
+func _apply_quality(level: int) -> void:
+	var vis_end: float = [70.0, 100.0, 150.0, 220.0][clampi(level, 0, 3)]
+	for g in _visual.find_children("*", "GeometryInstance3D", true, false):
+		(g as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if species != "deer" or young \
+			or level == 0 else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		(g as GeometryInstance3D).visibility_range_end = vis_end
+		(g as GeometryInstance3D).visibility_range_end_margin = 10.0

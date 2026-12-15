@@ -10,8 +10,8 @@ func _ready() -> void:
 
 
 func _apply(level: int) -> void:
-	var near: float = [34.0, 55.0, 100.0][level]
-	var far: float = [420.0, 750.0, 1100.0][level]
+	var near: float = [34.0, 55.0, 100.0, 140.0][level]
+	var far: float = [420.0, 750.0, 1100.0, 1400.0][level]
 	var groups: Array = []
 	for chunk in get_children():
 		if chunk.name == "Near":
@@ -26,10 +26,10 @@ func _apply(level: int) -> void:
 			if c.name.begins_with("Pines") or c.name.begins_with("Oaks") or c.name.begins_with("Dead"):
 				mmi.visibility_range_end = near * (1.2 if c.name.begins_with("Oaks") else (2.0 if c.name.begins_with("Dead") else 1.0))
 				# sombra dos pinheiros só no Alto (é a parte mais cara da sombra)
-				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if level == 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if level >= 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			elif c.name == "Far" or c.name == "FarOak":
 				mmi.visibility_range_begin = near * (1.2 if c.name == "FarOak" else 1.0) - 10.0
 				mmi.visibility_range_end = far
 			elif c.name.begins_with("Rocks"):
 				mmi.visibility_range_end = far * 0.45
-				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if level == 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+				mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if level >= 2 else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

@@ -46,3 +46,24 @@ static func box(color: Color, radius := 6, border := Color.TRANSPARENT, margin :
 		s.border_color = border
 		s.set_border_width_all(2)
 	return s
+
+
+## Margens seguras da tela em pixels da interface (esquerda, topo, direita, baixo): entalhe da
+## câmera, bordas arredondadas e barra de gestos, mais uma folga mínima para nada encostar na borda.
+static func safe_margins(vp: Viewport) -> Vector4:
+	var pad := 14.0
+	var out := Vector4(pad, pad, pad, pad)
+	if vp == null:
+		return out
+	var window_size := Vector2(DisplayServer.window_get_size())
+	var safe := Rect2(DisplayServer.get_display_safe_area())
+	if not OS.has_feature("mobile") or window_size.x <= 0.0 or safe.size.x <= 0.0:
+		return out
+	var k := vp.get_visible_rect().size / window_size
+	# no celular, cantos arredondados quase nunca entram na área segura: folga maior dos lados
+	var side := 30.0
+	out.x = maxf(maxf(safe.position.x, 0.0) * k.x, side)
+	out.y = maxf(maxf(safe.position.y, 0.0) * k.y, pad)
+	out.z = maxf(maxf(window_size.x - safe.end.x, 0.0) * k.x, side)
+	out.w = maxf(maxf(window_size.y - safe.end.y, 0.0) * k.y, pad)
+	return out

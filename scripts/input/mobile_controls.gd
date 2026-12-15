@@ -34,6 +34,7 @@ var _target_label: Label
 @onready var _lights_button: ActionButton = %LightsButton
 @onready var _horn_button: ActionButton = get_node_or_null("%HornButton") as ActionButton
 var _in_boat := false
+@onready var _view_button: ActionButton = get_node_or_null("%ViewButton") as ActionButton
 ## "foot" (a pé), "drive" (dirigindo), "fish" (pescando: a tela da pesca tem os botões dela),
 ## "carry" (carregando o cooler: sem pular nem correr)
 var mode := "foot"
@@ -94,6 +95,8 @@ func _apply_mode() -> void:
 	_set_button_visible(_lights_button, drive)
 	if _horn_button:
 		_set_button_visible(_horn_button, drive and not _in_boat)
+	if _view_button:
+		_set_button_visible(_view_button, drive and not _in_boat)
 	if mode == "fish":
 		_set_button_visible(_interact_button, false)
 		_set_button_visible(_alt_button, false)
@@ -222,18 +225,8 @@ func _on_player_movement_state_changed(is_crouching: bool, is_sprinting: bool) -
 
 ## Afasta os controles do entalhe (notch) e das bordas arredondadas da tela.
 func _apply_safe_area() -> void:
-	if not OS.has_feature("mobile"):
-		return
-	var window_size := Vector2(DisplayServer.window_get_size())
-	var safe := Rect2(DisplayServer.get_display_safe_area())
-	if window_size.x <= 0.0 or safe.size.x <= 0.0:
-		return
-	var scale_factor := get_viewport_rect().size / window_size
-	var left := maxf(safe.position.x, 0.0) * scale_factor.x
-	var top := maxf(safe.position.y, 0.0) * scale_factor.y
-	var right := maxf(window_size.x - safe.end.x, 0.0) * scale_factor.x
-	var bottom := maxf(window_size.y - safe.end.y, 0.0) * scale_factor.y
-	_safe_area.offset_left = left
-	_safe_area.offset_top = top
-	_safe_area.offset_right = -right
-	_safe_area.offset_bottom = -bottom
+	var m := UiTheme.safe_margins(get_viewport()) - Vector4(14, 14, 14, 14)
+	_safe_area.offset_left = maxf(m.x, 0.0)
+	_safe_area.offset_top = maxf(m.y, 0.0)
+	_safe_area.offset_right = -maxf(m.z, 0.0)
+	_safe_area.offset_bottom = -maxf(m.w, 0.0)

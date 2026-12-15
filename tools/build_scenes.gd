@@ -332,6 +332,7 @@ func _build_hud() -> Node:
 	_button(safe, "BrakeButton", "car_brake", "Freio / Ré", 46.0, Vector2(-250, -82))
 	_button(safe, "LightsButton", "car_lights", "Faróis", 30.0, Vector2(-80, -262))
 	_button(safe, "HornButton", "car_horn", "Buzina", 30.0, Vector2(-180, -262))
+	_button(safe, "ViewButton", "camera_view", "Câmera", 30.0, Vector2(-280, -262))
 	var stats_hud := _node(Control, "SurvivalHud", safe, "res://scripts/ui/survival_hud.gd") as Control
 	stats_hud.anchor_left = 1.0
 	stats_hud.anchor_right = 1.0
@@ -408,6 +409,8 @@ func _build_hud() -> Node:
 	clock.position = Vector2(16, 230)
 	clock.size = Vector2(212, 24)
 	clock.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	clock.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	clock.clip_text = true
 	clock.add_theme_font_size_override("font_size", 14)
 	clock.add_theme_color_override("font_color", Color(0.95, 0.93, 0.86))
 	clock.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.8))

@@ -6,7 +6,8 @@
 [resource]
 albedo_color = Color(0.46, 0.44, 0.42, 1)
 albedo_texture = ExtResource("1_do3ge")
-roughness = 0.88
+roughness_texture = ExtResource("1_do3ge")
+roughness_texture_channel = 3
 normal_enabled = true
 normal_texture = ExtResource("2_3pu1u")
 uv1_triplanar = true

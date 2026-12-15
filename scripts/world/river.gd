@@ -31,6 +31,8 @@ var _spray_t := 0.0
 
 func _ready() -> void:
 	add_to_group("river")
+	Events.quality_changed.connect(_apply_detail)
+	_apply_detail.call_deferred(GameSettings.quality)
 	_build_grid()
 	_sound = AudioStreamPlayer3D.new()
 	var st: AudioStream = Sfx.stream(&"river_loop")
@@ -53,6 +55,21 @@ func _ready() -> void:
 func register_material(m: ShaderMaterial) -> void:
 	if m != _water_mat and not _other_mats.has(m):
 		_other_mats.append(m)
+		_set_water_shader(m, GameSettings.quality >= GameSettings.Quality.ULTRA)
+
+
+const WATER_SHADER := preload("res://shaders/water.gdshader")
+const WATER_HQ_SHADER := preload("res://shaders/water_hq.gdshader")
+
+
+func _set_water_shader(m: ShaderMaterial, hq: bool) -> void:
+	if m == null or m.shader == null:
+		return
+	var p := m.shader.resource_path
+	if p.ends_with("water.gdshader") or p.ends_with("water_hq.gdshader"):
+		var want: Shader = WATER_HQ_SHADER if hq else WATER_SHADER
+		if m.shader != want:
+			m.shader = want
 
 
 ## Onda circular na superfície (força ~0,3 parado na água, 1 passo, 1,5+ respingo com espuma).
@@ -298,3 +315,22 @@ func _scan_bodies(dt: float) -> void:
 			_was_wet.erase(k)
 			_emit.erase(k)
 
+
+
+
+## Seixos e pedras das margens: no Baixo/Médio aparecem mais perto e sem sombra (no Baixo eram ~15%
+## do tempo de GPU num ponto de pesca); no Ultra vão mais longe.
+func _apply_detail(level: int) -> void:
+	# Ultra: água com refração e profundidade real (lê a tela: mais cara)
+	var hq := level >= GameSettings.Quality.ULTRA
+	_set_water_shader(_water_mat, hq)
+	for m in _other_mats:
+		_set_water_shader(m, hq)
+	var k: float = [0.55, 0.75, 1.0, 1.3][level]
+	for n in get_tree().get_nodes_in_group("shore_detail"):
+		var mmi := n as MultiMeshInstance3D
+		if mmi == null or not mmi.has_meta("base_end"):
+			continue
+		mmi.visibility_range_end = float(mmi.get_meta("base_end")) * k
+		var sh := bool(mmi.get_meta("shadows")) and level >= 2
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if sh else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF

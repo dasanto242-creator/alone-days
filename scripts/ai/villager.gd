@@ -120,8 +120,8 @@ func _ready() -> void:
 	_anim = _visual as SurvivorAnimator
 	_visual.rotation.y = face_yaw if role != Role.WANDER else randf() * TAU
 	_anim.tint_jacket(jacket_tint, 0.0, -1.0, true)
-	for g in _visual.find_children("*", "GeometryInstance3D", true, false):
-		(g as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_apply_quality(GameSettings.quality)
+	Events.quality_changed.connect(_apply_quality)
 	_inv.base_capacity = 99.0
 	if role in [Role.GUARD, Role.ESCORT]:
 		for id in [&"jacket", &"sword", &"shield"]:
@@ -1668,3 +1668,14 @@ func _warm_up(delta: float) -> Vector3:
 	_turn_to(to, delta, 3.0)
 	_set_job_pose(&"warm_hands")
 	return Vector3.ZERO
+
+
+
+## Longe, a pessoa (malha animada, cara no celular) some do desenho conforme o perfil gráfico;
+## refaz na hora quando o jogador troca a qualidade.
+func _apply_quality(level: int) -> void:
+	var vis_end: float = [55.0, 85.0, 130.0, 180.0][clampi(level, 0, 3)]
+	for g in _visual.find_children("*", "GeometryInstance3D", true, false):
+		(g as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		(g as GeometryInstance3D).visibility_range_end = vis_end
+		(g as GeometryInstance3D).visibility_range_end_margin = 8.0

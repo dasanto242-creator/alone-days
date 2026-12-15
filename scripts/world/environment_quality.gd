@@ -41,10 +41,19 @@ func _process(delta: float) -> void:
 func _apply(level: int) -> void:
 	if environment == null:
 		return
-	environment.glow_enabled = level == GameSettings.Quality.HIGH
+	environment.glow_enabled = level >= GameSettings.Quality.HIGH
 	# contraste/saturação vão no mesmo passo do tonemap (quase de graça): ligados em todos os
 	# perfis — sem eles o Baixo ficava acinzentado e "apagado" de dia
 	environment.adjustment_enabled = true
 	environment.adjustment_contrast = 1.08
 	environment.adjustment_saturation = 1.1
-	environment.fog_aerial_perspective = 0.55 if level == GameSettings.Quality.HIGH else 0.0
+	environment.fog_aerial_perspective = 0.55 if level >= GameSettings.Quality.HIGH else 0.0
+	# Alto/Ultra: o sol "acende" a névoa na direção dele (nascer e pôr do sol com brilho no ar)
+	environment.fog_sun_scatter = [0.0, 0.08, 0.2, 0.28][level]
+	# Ultra: brilho mais suave e espalhado (luz do sol na água e nas nuvens)
+	if level >= GameSettings.Quality.ULTRA:
+		environment.glow_bloom = 0.06
+		environment.glow_intensity = 0.7
+	else:
+		environment.glow_bloom = 0.0
+		environment.glow_intensity = 0.55

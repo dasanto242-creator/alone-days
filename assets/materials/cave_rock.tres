@@ -7,7 +7,8 @@
 cull_mode = 2
 albedo_color = Color(0.6, 0.56, 0.53, 1)
 albedo_texture = ExtResource("1_57371")
-roughness = 0.95
+roughness_texture = ExtResource("1_57371")
+roughness_texture_channel = 3
 normal_enabled = true
 normal_texture = ExtResource("2_2huak")
 uv1_scale = Vector3(0.3125, 0.3125, 0.3125)

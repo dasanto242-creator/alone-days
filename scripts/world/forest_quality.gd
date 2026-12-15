@@ -11,7 +11,7 @@ func _ready() -> void:
 
 func _apply(level: int) -> void:
 	var near: float = [34.0, 55.0, 100.0, 140.0][level]
-	var far: float = [420.0, 750.0, 1100.0, 1400.0][level]
+	var far: float = [300.0, 600.0, 1100.0, 1400.0][level]
 	var groups: Array = []
 	for chunk in get_children():
 		if chunk.name == "Near":

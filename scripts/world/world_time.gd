@@ -44,6 +44,9 @@ var _sun: DirectionalLight3D
 var _env: Environment
 var _sky_mat: ShaderMaterial
 var _precip: CPUParticles3D
+var _splash: CPUParticles3D       # pingos estourando na água (gotinhas pulando)
+var _water_lv := NAN
+var _water_t := 0.0
 var _snowfx: CPUParticles3D
 var _sandfx: CPUParticles3D
 var _leaves: CPUParticles3D
@@ -351,6 +354,11 @@ func _apply_light_x(_delta: float, update_sky: bool) -> void:
 		hor = hor.lerp(Color(0.6, 0.62, 0.64), overcast * 0.6 * (1.0 - night))
 		_sky_mat.set_shader_parameter("zenith", zen)
 		_sky_mat.set_shader_parameter("horizon", hor)
+		# a água reflete estas cores (já em luz linear, como o céu desenha)
+		var zl := zen.srgb_to_linear()
+		var hl := hor.srgb_to_linear()
+		RenderingServer.global_shader_parameter_set("sky_zenith_col", Vector3(zl.r, zl.g, zl.b))
+		RenderingServer.global_shader_parameter_set("sky_horizon_col", Vector3(hl.r, hl.g, hl.b))
 		_sky_mat.set_shader_parameter("night", night)
 		_sky_mat.set_shader_parameter("sunset", twilight * (1.0 - overcast * 0.7))
 		_sky_mat.set_shader_parameter("storm", clampf(storm * 0.8 + overcast * 0.3, 0.0, 1.0))
@@ -362,6 +370,21 @@ func _apply_light_x(_delta: float, update_sky: bool) -> void:
 
 
 # ---------------------------------------------------------------- partículas e som
+
+const RAIN_SPEED := 14.5
+const RAIN_LIFE := 0.9
+
+
+## Nível da água mais perto de `p` (procura num raio de ~12 m); NAN se não tiver água.
+func _near_water_level(p: Vector3) -> float:
+	for o in [Vector3.ZERO, Vector3(8, 0, 0), Vector3(-8, 0, 0), Vector3(0, 0, 8), Vector3(0, 0, -8), Vector3(12, 0, 12), Vector3(-12, 0, -12)]:
+		var q: Vector3 = p + o
+		if Waters.depth_at(q.x, q.z) > 0.15:
+			var lv := Waters.level_at(q)
+			if not is_nan(lv):
+				return lv
+	return NAN
+
 
 func _drop_material(color: Color, billboard_y: bool) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
@@ -407,9 +430,22 @@ func _build_fx() -> void:
 		Vector3(16, 1, 16))
 	_precip.direction = Vector3(0, -1, 0)
 	_precip.spread = 4.0
-	_precip.initial_velocity_min = 13.0
-	_precip.initial_velocity_max = 16.0
+	# velocidade fixa: a gota percorre sempre os mesmos 13 m e some EXATAMENTE na superfície da
+	# água (o emissor fica 13 m acima do nível quando a câmera está perto de rio/lago)
+	_precip.initial_velocity_min = RAIN_SPEED
+	_precip.initial_velocity_max = RAIN_SPEED
+	_precip.emission_box_extents = Vector3(16, 0.05, 16)
 	_precip.gravity = Vector3.ZERO
+	# respingo: 2-3 gotinhas pulando onde a gota bate na água
+	var sm := _drop_material(Color(0.85, 0.9, 0.95, 0.75), false)
+	_splash = _emitter(Vector2(0.025, 0.06), sm, int(260 * scale), 0.3, Vector3(13, 0.02, 13))
+	_splash.direction = Vector3.UP
+	_splash.spread = 28.0
+	_splash.initial_velocity_min = 0.9
+	_splash.initial_velocity_max = 1.7
+	_splash.gravity = Vector3(0, -9.8, 0)
+	_splash.scale_amount_min = 0.6
+	_splash.scale_amount_max = 1.3
 	_snowfx = _emitter(Vector2(0.06, 0.06), _drop_material(Color(1, 1, 1, 0.9), false), int(700 * scale), 6.0,
 		Vector3(18, 1, 18))
 	_snowfx.direction = Vector3(0.3, -1, 0.1)
@@ -507,8 +543,22 @@ func _update_fx(delta: float, in_desert: bool, _high: bool, sand_k: float) -> vo
 	# volta da câmera e atravessaria o telhado — desliga e só se ouve abafada lá fora
 	var roofed := _roofed(cp, delta)
 	var r := 0.0 if (indoor or in_desert or roofed) else rain
-	_precip.global_position = cp + Vector3(0, 9, 0) + cam.global_basis.z * -6.0
-	_precip.emitting = r * (1.0 - snow) > 0.05
+	# nível da água perto (se tiver): a chuva termina nela e estoura em respingos
+	_water_t -= delta
+	if _water_t <= 0.0:
+		_water_t = 0.4
+		_water_lv = _near_water_level(cp + cam.global_basis.z * -8.0)
+	var ahead := cp + cam.global_basis.z * -6.0
+	var raining := r * (1.0 - snow) > 0.05
+	if not is_nan(_water_lv) and cp.y - _water_lv < 9.0:
+		_precip.global_position = Vector3(ahead.x, _water_lv + RAIN_SPEED * RAIN_LIFE, ahead.z)
+	else:
+		_precip.global_position = cp + Vector3(0, 9, 0) + cam.global_basis.z * -6.0
+	_precip.emitting = raining
+	_splash.emitting = raining and not is_nan(_water_lv) and cp.y - _water_lv < 9.0
+	if _splash.emitting:
+		var sp := cp + cam.global_basis.z * -9.0
+		_splash.global_position = Vector3(sp.x, _water_lv + 0.02, sp.z)
 	_precip.direction = Vector3(wind * 0.25, -1, 0.05).normalized()
 	_snowfx.global_position = cp + Vector3(0, 7, 0) + cam.global_basis.z * -6.0
 	_snowfx.emitting = r * snow > 0.05

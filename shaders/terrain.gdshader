@@ -159,13 +159,18 @@ void fragment() {
 		vec3 gavg = textureLod(grass_albedo, vec2(0.5), 12.0).rgb;
 		vec3 lg = mix(gavg, gt, 0.5) * 1.12 * mix(0.92, 1.08, lm);
 		float lslope = 1.0 - clamp(wnorm.y, 0.0, 1.0);
-		vec3 lr = texture(rock_albedo, wpos.xz * rock_scale).rgb * 0.75;
-		if (lslope > 0.3) {
-			// encosta íngreme: textura projetada de lado (não estica nos paredões)
-			vec3 an = abs(wnorm);
-			lr = (an.x > an.z ? texture(rock_albedo, wpos.zy * rock_scale).rgb : texture(rock_albedo, wpos.xy * rock_scale).rgb) * 0.75;
-		}
 		float lrock = clamp(smoothstep(0.3, 0.48, lslope) + smoothstep(70.0, 110.0, wpos.y) * 0.4, 0.0, 1.0);
+		// rocha só é lida onde aparece (no capim plano economiza a leitura)
+		vec3 lr = vec3(0.4, 0.38, 0.35);
+		if (lrock > 0.001) {
+			if (lslope > 0.3) {
+				// encosta íngreme: textura projetada de lado (não estica nos paredões)
+				vec3 an = abs(wnorm);
+				lr = (an.x > an.z ? texture(rock_albedo, wpos.zy * rock_scale).rgb : texture(rock_albedo, wpos.xy * rock_scale).rgb) * 0.75;
+			} else {
+				lr = texture(rock_albedo, wpos.xz * rock_scale).rgb * 0.75;
+			}
+		}
 		vec3 lc = mix(lg, lr, lrock);
 		float lsnow = smoothstep(snow_line - 18.0 + lm * 30.0, snow_line + lm * 30.0, wpos.y) * smoothstep(0.75, 0.45, lslope);
 		lsnow = max(lsnow, snowland_k(wpos, lm) * smoothstep(0.8, 0.5, lslope));

@@ -24,9 +24,7 @@ var _tension: ProgressBar
 var _info: Label
 var _hint: Label
 var _hint_t := 0.0
-var _card: PanelContainer
-var _card_text: RichTextLabel
-var _card_btns: HBoxContainer
+var _card: CatchCard
 var _main_mode := ""
 
 
@@ -114,48 +112,69 @@ var _drag_label: Label
 var _act_row: HBoxContainer
 
 
-## Painel do topo (centro): tensão da linha com o valor em kg, linha/fricção, direção do peixe e
-## a dica. Largura acompanha a tela; textos longos quebram ou ganham "…" — nunca saem da tela.
+## Topo (centro), COMPACTO: uma pílula fina com a barra de tensão e os kg (ou, esperando, só
+## "Lago · 32 m"); embaixo, em letra pequena e sem caixa, linha/fricção, a direção do peixe e a dica
+## (que some sozinha). Antes era uma caixa larga e alta que tampava a água.
+var _top_pill: PanelContainer
+var _pill_row: HBoxContainer
+var _sub: Label
+
+
 func _build_top() -> void:
 	_top = PanelContainer.new()
 	_top.name = "TopPanel"
 	_top.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_top.add_theme_stylebox_override("panel", UiTheme.box(Color(0.03, 0.05, 0.06, 0.55), 12, Color.TRANSPARENT, 0.0))
+	_top.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	_safe.add_child(_top)
 	_top_box = VBoxContainer.new()
-	_top_box.add_theme_constant_override("separation", 4)
+	_top_box.add_theme_constant_override("separation", 2)
+	_top_box.alignment = BoxContainer.ALIGNMENT_BEGIN
 	_top.add_child(_top_box)
+	_top_pill = PanelContainer.new()
+	_top_pill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_top_pill.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var ps := UiTheme.box(Color(0.02, 0.04, 0.05, 0.6), 16, Color.TRANSPARENT, 0.0)
+	ps.content_margin_left = 14
+	ps.content_margin_right = 14
+	ps.content_margin_top = 5
+	ps.content_margin_bottom = 5
+	_top_pill.add_theme_stylebox_override("panel", ps)
+	_top_box.add_child(_top_pill)
+	_pill_row = HBoxContainer.new()
+	_pill_row.add_theme_constant_override("separation", 10)
+	_pill_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_top_pill.add_child(_pill_row)
 	_tension_row = HBoxContainer.new()
-	_tension_row.add_theme_constant_override("separation", 10)
-	_top_box.add_child(_tension_row)
-	var tl := _plain_label(17)
-	tl.text = "Tensão"
-	_tension_row.add_child(tl)
+	_tension_row.add_theme_constant_override("separation", 8)
+	_tension_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_pill_row.add_child(_tension_row)
 	_tension = ProgressBar.new()
 	_tension.max_value = 1.0
 	_tension.show_percentage = false
-	_tension.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_tension.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	_tension.custom_minimum_size = Vector2(80, 16)
+	_tension.custom_minimum_size = Vector2(170, 9)
 	_tension.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_tension.add_theme_stylebox_override("background", UiTheme.box(Color(0, 0, 0, 0.5), 6, Color.TRANSPARENT, 0.0))
-	_tension.add_theme_stylebox_override("fill", UiTheme.box(Color(0.5, 0.8, 0.45), 6, Color.TRANSPARENT, 0.0))
+	_tension.add_theme_stylebox_override("background", UiTheme.box(Color(1, 1, 1, 0.14), 5, Color.TRANSPARENT, 0.0))
+	_tension.add_theme_stylebox_override("fill", UiTheme.box(Color(0.5, 0.8, 0.45), 5, Color.TRANSPARENT, 0.0))
 	_tension_row.add_child(_tension)
-	_tension_val = _plain_label(17)
-	_tension_val.custom_minimum_size = Vector2(118, 0)
-	_tension_val.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_tension_val = _plain_label(15)
+	_tension_val.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_tension_val.custom_minimum_size = Vector2(92, 0)
 	_tension_row.add_child(_tension_val)
-	_info = _plain_label(16)
-	_info.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_info = _plain_label(15)
+	_info.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_info.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-	_info.clip_text = true
-	_top_box.add_child(_info)
-	_dir_label = _plain_label(20)
+	_pill_row.add_child(_info)
+	_sub = _plain_label(13)
+	_sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_sub.modulate = Color(1, 1, 1, 0.85)
+	_top_box.add_child(_sub)
+	_dir_label = _plain_label(15)
 	_dir_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_dir_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	_dir_label.clip_text = true
 	_top_box.add_child(_dir_label)
-	_hint = _plain_label(18)
+	_hint = _plain_label(14)
 	_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_hint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_hint.max_lines_visible = 2
@@ -181,7 +200,7 @@ func _layout() -> void:
 	_safe.offset_right = -m.z
 	_safe.offset_bottom = -m.w
 	var w := _safe.size.x if _safe.size.x > 0.0 else get_viewport().get_visible_rect().size.x - m.x - m.z
-	var pw := clampf(w * 0.5, 340.0, 640.0)
+	var pw := clampf(w * 0.4, 300.0, 520.0)
 	pw = minf(pw, w - 24.0)
 	_top.anchor_left = 0.5
 	_top.anchor_right = 0.5
@@ -191,18 +210,20 @@ func _layout() -> void:
 	_top.offset_right = pw * 0.5
 	_top.offset_top = _top_y()
 	_top.offset_bottom = _top.offset_top
-	_card.anchor_left = 0.5
-	_card.anchor_right = 0.5
+	# ficha da captura do lado direito, centrada na altura (o pescador fica livre no meio)
+	var cw := clampf(w * 0.36, 360.0, 470.0)
+	cw = minf(cw, w - 24.0)
+	_card.anchor_left = 1.0
+	_card.anchor_right = 1.0
 	_card.anchor_top = 0.5
 	_card.anchor_bottom = 0.5
-	var cw := minf(560.0, w - 24.0)
 	_card.custom_minimum_size = Vector2(cw, 0)
-	_card_text.custom_minimum_size = Vector2(cw - 40.0, 0)
-	_card.offset_left = -cw * 0.5
-	_card.offset_right = cw * 0.5
-	_card.offset_top = -200.0
-	_card.offset_bottom = -200.0
-	_card.grow_vertical = Control.GROW_DIRECTION_END
+	_card.offset_left = -cw - 8.0
+	_card.offset_right = -8.0
+	_card.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_card.offset_top = 0.0
+	_card.offset_bottom = 0.0
+	_card.grow_vertical = Control.GROW_DIRECTION_BOTH
 	# tela estreita (4:3, celular dobrável): os botões de fricção sobem para não encostar nos da vara
 	var narrow := w < 1060.0
 	_place_br(_drag_row, Vector2(-720, -84) if not narrow else Vector2(-360, -262), Vector2(360, 52))
@@ -279,28 +300,11 @@ func _round_btn(n: String, text: String, from_corner: Vector2, size: float, font
 
 
 func _make_card() -> void:
-	_card = PanelContainer.new()
-	_card.name = "CatchCard"
-	_card.custom_minimum_size = Vector2(560, 0)
-	_card.add_theme_stylebox_override("panel", UiTheme.box(Color(0.06, 0.08, 0.09, 0.88), 14, Color(0.7, 0.85, 0.95, 0.6), 2.0))
-	_card.add_to_group("touch_blocker")
-	_card.visible = false
+	_card = CatchCard.new()
 	_safe.add_child(_card)
-	var vb := VBoxContainer.new()
-	vb.add_theme_constant_override("separation", 10)
-	_card.add_child(vb)
-	_card_text = RichTextLabel.new()
-	_card_text.bbcode_enabled = true
-	_card_text.fit_content = true
-	_card_text.scroll_active = false
-	_card_text.custom_minimum_size = Vector2(520, 0)
-	_card_text.add_theme_font_size_override("normal_font_size", 18)
-	_card_text.add_theme_font_size_override("bold_font_size", 26)
-	vb.add_child(_card_text)
-	_card_btns = HBoxContainer.new()
-	_card_btns.add_theme_constant_override("separation", 10)
-	_card_btns.alignment = BoxContainer.ALIGNMENT_CENTER
-	vb.add_child(_card_btns)
+	_card.keep_pressed.connect(func() -> void: fishing.keep_fish())
+	_card.release_pressed.connect(func() -> void: fishing.release_fish())
+	_card.bait_pressed.connect(func() -> void: fishing.make_livebait())
 
 
 func on_state(s: int) -> void:
@@ -319,7 +323,7 @@ func on_state(s: int) -> void:
 	_btn_twitch.visible = st == Fishing.St.LURE
 	_btn_rest.visible = st == Fishing.St.WAIT and FishingRig.terminal in ["bottom", "float"]
 	_dir_label.visible = st == Fishing.St.FIGHT
-	if not fighting:
+	if not fighting and fishing:
 		fishing._side_btn = 0.0
 	_btn_exit.text = "Cortar a linha" if st == Fishing.St.FIGHT else "Guardar a vara"
 	match st:
@@ -370,6 +374,25 @@ func _on_main_up() -> void:
 			fishing.set_reeling(false)
 
 
+## Peixe beliscando: o botão principal pulsa (anel claro) — dá para ver de relance a hora de
+## fisgar sem texto grande no meio da tela.
+var _pulse_t := 0.0
+
+
+func _bite_pulse(delta: float) -> void:
+	var biting := fishing.state in [Fishing.St.WAIT, Fishing.St.LURE] and not fishing._bite.is_empty()
+	if biting:
+		_pulse_t += delta
+		var k := 0.5 + 0.5 * sin(_pulse_t * 12.0)
+		_btn_main.modulate = Color(1.0, 1.0, 1.0).lerp(Color(1.0, 0.85, 0.35), k)
+		_btn_main.pivot_offset = _btn_main.size * 0.5
+		_btn_main.scale = Vector2.ONE * (1.0 + 0.07 * k)
+	elif _pulse_t > 0.0:
+		_pulse_t = 0.0
+		_btn_main.modulate = Color.WHITE
+		_btn_main.scale = Vector2.ONE
+
+
 func hint(t: String) -> void:
 	_hint.text = t
 	_hint_t = 4.0
@@ -382,13 +405,18 @@ func _process(delta: float) -> void:
 		_dir_label.text = ""
 	_hint_t -= delta
 	_hint.modulate.a = clampf(_hint_t, 0.0, 1.0)
+	_hint.visible = _hint_t > 0.0 and _hint.text != ""
+	_dir_label.visible = _dir_label.text != ""
+	_sub.visible = _tension_row.visible
+	_bite_pulse(delta)
 	_power.value = fishing.power
 	if _main_mode == "lure" and not fishing._bite.is_empty():
 		_btn_main.text = "FISGAR!"
 	elif _main_mode == "lure":
 		_btn_main.text = "RECOLHER\n(trabalhar a isca)"
 	_drag_label.text = "%d%%" % roundi(fishing.drag * 100.0)
-	_top.visible = _tension_row.visible or _info.visible or _hint.modulate.a > 0.02 or _dir_label.text != ""
+	_top_pill.visible = _tension_row.visible or _info.visible
+	_top.visible = _top_pill.visible or _hint.visible or _dir_label.visible
 	if _top.visible:
 		var ty := _top_y()
 		if absf(ty - _top.offset_top) > 1.0:
@@ -398,11 +426,11 @@ func _process(delta: float) -> void:
 		var lim := float(fishing.rig.get("break_kg", 5.0))
 		var k := clampf(fishing.tension / maxf(lim, 0.1), 0.0, 1.2)
 		_tension.value = k
-		_tension_val.text = "%.1f / %.1f kg" % [fishing.tension, lim]
+		_tension_val.text = "%s / %s kg" % [CatchCard._num(fishing.tension), CatchCard._num(lim)]
 		var hot := k > 0.8
 		(_tension.get_theme_stylebox("fill") as StyleBoxFlat).bg_color = Color(0.92, 0.22, 0.12) if hot else (Color(0.95, 0.7, 0.25) if k > 0.6 else Color(0.5, 0.8, 0.45))
-		_info.text = "Linha fora %.0f m  ·  Fricção %.1f kg" % [fishing.line_out, float(fishing.rig.get("drag_max", 3.0)) * fishing.drag]
-		_info.visible = true
+		_sub.text = "linha %.0f m  ·  fricção %s kg" % [fishing.line_out, CatchCard._num(float(fishing.rig.get("drag_max", 3.0)) * fishing.drag)]
+		_info.visible = false
 		# para onde ele corre (e para que lado puxar)
 		var lat := float(fishing.fish.get("lateral", 0.0))
 		var mode := String(fishing.fish.get("mode", ""))
@@ -435,36 +463,12 @@ func _process(delta: float) -> void:
 
 
 func show_catch(c: Dictionary) -> void:
-	var d := FishSpecies.get_data(StringName(c.id))
 	var best: Dictionary = CatchLog.records.get(String(c.id), {})
 	var rec := not best.is_empty() and is_equal_approx(float(best.get("kg", -1.0)), float(c.kg))
-	var kg_txt := ("%.2f kg" % float(c.kg)) if bool(c.get("exact", false)) else ("~%.1f kg (sem balança)" % float(c.kg_shown))
-	var ml := FishSpecies.min_length(StringName(c.id))
-	var under := ml > 0.0 and float(c.cm) < ml
-	var hh := float(c.hour)
-	_card_text.text = "[b]%s[/b]   [i]%s[/i]\n%s · %.1f cm%s\n%s · dia %d, %02d:%02d\n%s%s" % [
-		String(d.get("name", c.id)), String(d.get("sci", "")), kg_txt, float(c.cm),
-		("  [color=#ffd060]★ recorde pessoal[/color]" if rec else ""), String(c.place), int(c.day), int(hh),
-		int(fmod(hh, 1.0) * 60.0), ("[color=#ff8a6a]Abaixo da medida mínima (%d cm): solte![/color]\n" % int(ml)) if under else "",
-		"Valor estimado na peixaria: R$ %d" % FishSpecies.value(StringName(c.id), float(c.kg), 1.0) if not under else ""]
-	for b in _card_btns.get_children():
-		b.queue_free()
-	_card_btn("Guardar no cooler", func() -> void: fishing.keep_fish())
-	_card_btn("Soltar", func() -> void: fishing.release_fish())
-	if String(c.id) == "lambari":
-		_card_btn("Isca viva", func() -> void: fishing.make_livebait())
-	_card.visible = true
+	_layout()
+	_card.show_catch(c, rec)
 	Sfx.play_2d(&"fish_flop", -8.0)
 
 
-func _card_btn(t: String, cb: Callable) -> void:
-	var b := Button.new()
-	b.text = t
-	b.custom_minimum_size = Vector2(160, 56)
-	b.add_theme_font_size_override("font_size", 18)
-	b.pressed.connect(cb)
-	_card_btns.add_child(b)
-
-
 func hide_catch() -> void:
-	_card.visible = false
+	_card.hide_card()

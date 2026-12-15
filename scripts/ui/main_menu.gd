@@ -165,6 +165,13 @@ func _new_game() -> void:
 
 ## O que mudou em cada versão (a mais nova em cima).
 const NEWS := [
+	["1.3.0", [
+		"ÁGUA NOVA: ondas de verdade (sem o padrão repetido e granulado), rajadas de vento arrepiando a água e trechos de calmaria lisa, reflexo do céu da hora e do clima, margens e morros refletidos no horizonte, brilho do sol nas ondas e cristas mais claras",
+		"Chuva na água: cada gota termina na superfície, estoura e espirra gotinhas, e abre anéis duplos na água",
+		"Desempenho: a água ficou muito mais leve; no Baixo a resolução 3D desce mais quando o celular sofre, a grama e as pedrinhas aparecem só bem perto e o filtro de textura pesado foi desligado; barcos longe e a caminhonete estacionada não gastam mais física; o painel de desempenho agora mostra CPU e GPU separados",
+		"Caminhonete: estacionada fica travada (freio de mão) e não escorrega mais morro abaixo até o rio; corrigida a lataria que aparecia transparente",
+		"Pesca: ficha do peixe nova, de lado, com o desenho da espécie, peso, comprimento e valor em destaque e botões grandes; painel de tensão pequeno no topo (barra fina e kg); na hora de fisgar o botão pulsa",
+	]],
 	["1.2.0", [
 		"HUD da pesca corrigido: nada mais sai da tela no canto de cima à esquerda; painel central organizado (tensão em kg, linha, fricção, direção do peixe, dicas) dentro da área segura, em qualquer tamanho de celular (entalhe, 4:3, telas largas)",
 		"Desempenho: diagnóstico do que pesa na tela (terreno, água, NPCs, sombras, pedras da margem) e cortes onde não aparece; novo nível ULTRA; Baixo e Médio mais leves (NPCs, bichos e pedras da margem desenhados mais perto, sem sombras nas pedras pequenas)",

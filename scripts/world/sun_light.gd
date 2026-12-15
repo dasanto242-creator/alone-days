@@ -16,7 +16,7 @@ func _apply(level: int) -> void:
 	match level:
 		GameSettings.Quality.LOW:
 			directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
-			directional_shadow_max_distance = 16.0
+			directional_shadow_max_distance = 12.0
 			RenderingServer.directional_shadow_atlas_set_size(1024, true)
 		GameSettings.Quality.MEDIUM:
 			directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL

@@ -4,7 +4,7 @@ extends Node
 ## SMOKE_ONLY=pesca,cooler (seções, para depurar). Simula teclado e toques reais e confere o jogo.
 
 ## Seções da pesca (v1.0), na ordem em que rodam depois dos testes básicos.
-const PESCA_SECTIONS: Array[String] = ["mundo", "caminhonete", "cooler", "pesca", "ciclo", "carreira", "v11_camera", "v11_som", "v11_pesca", "v11_barco", "v12_hud", "v12_qualidade", "v12_cabine", "v12_ambiente"]
+const PESCA_SECTIONS: Array[String] = ["mundo", "caminhonete", "cooler", "pesca", "ciclo", "carreira", "v11_camera", "v11_som", "v11_pesca", "v11_barco", "v12_hud", "v12_qualidade", "v12_cabine", "v12_ambiente", "v13_estaciona", "v13_agua", "v13_ficha"]
 
 var _passed := 0
 var _failed := 0
@@ -1706,6 +1706,8 @@ func _run_v12_hud() -> void:
 					overlap.append("%s×%s" % [rects[i][0], rects[j][0]])
 		_check("HUD de pesca inteiro na tela em %dx%d %s" % [sz.x, sz.y, out], out.is_empty())
 		_check("Botões da pesca sem sobreposição em %dx%d %s" % [sz.x, sz.y, overlap], overlap.is_empty())
+		var top := hud.get("_top") as Control
+		_check("Painel de tensão compacto em %dx%d (%.0f px de altura)" % [sz.x, sz.y, top.size.y], top.size.y < 140.0)
 		svc.queue_free()
 		await _frames(1)
 
@@ -1789,7 +1791,8 @@ func _run_v12_cabine() -> void:
 			var om := m.get_surface_override_material(i) as StandardMaterial3D
 			if om and om.next_pass is ShaderMaterial:
 				dirty = true
-	_check("Camada de sujeira na pintura e nos pneus", dirty)
+	var dm: Array = truck.get("_dirty_mats")
+	_check("Camada de sujeira na pintura e nos pneus (desligada só no Baixo)", dm.size() >= 3 and (dirty or GameSettings.quality == 0))
 	Input.action_press("camera_view")
 	await _frames(2)
 	Input.action_release("camera_view")
@@ -1809,3 +1812,139 @@ func _run_v12_ambiente() -> void:
 	var amb := get_tree().get_first_node_in_group("ambience")
 	_check("Vento nas folhas como som de fundo", amb != null and (amb.get("_beds") as Dictionary).has("wind_soft_loop"))
 	_check("Chuva na água (parâmetro global)", ProjectSettings.has_setting("shader_globals/rain_amount"))
+
+
+
+# ---------------------------------------------------------------- v1.3
+
+func _run_v13_estaciona() -> void:
+	print("\n-- v1.3 Caminhonete estacionada no morro não escorrega --")
+	_prep_player()
+	var truck := _world.get_node("Truck") as Truck
+	var site := get_tree().get_first_node_in_group("homestead") as Node3D
+	# procura um barranco inclinado (12–25°) sem água perto da casa
+	var space := get_tree().root.get_world_3d().direct_space_state
+	var best := Vector3.INF
+	var best_yaw := 0.0
+	var best_slope := 0.0
+	for r in [25.0, 40.0, 60.0, 80.0, 110.0]:
+		for i in 24:
+			var a := TAU * i / 24.0
+			var p: Vector3 = site.global_position + Vector3(sin(a), 0, cos(a)) * r
+			var g0 := Waters.ground_at(p.x, p.z)
+			if is_nan(g0) or Waters.depth_at(p.x, p.z) > 0.0:
+				continue
+			var gx := Waters.ground_at(p.x + 2.0, p.z) - Waters.ground_at(p.x - 2.0, p.z)
+			var gz := Waters.ground_at(p.x, p.z + 2.0) - Waters.ground_at(p.x, p.z - 2.0)
+			var slope := rad_to_deg(atan(Vector2(gx, gz).length() / 4.0))
+			if slope < 12.0 or slope > 25.0:
+				continue
+			var q := PhysicsShapeQueryParameters3D.new()
+			var box := BoxShape3D.new()
+			box.size = Vector3(2.4, 2.0, 5.6)
+			q.shape = box
+			q.transform = Transform3D(Basis(), Vector3(p.x, g0 + 1.6, p.z))
+			q.collision_mask = 1 | 32 | 128
+			if not space.intersect_shape(q, 4).is_empty():
+				continue
+			if slope > best_slope:
+				best = p
+				best_slope = slope
+				best_yaw = atan2(gx, gz)   # de frente para a descida
+		if best != Vector3.INF:
+			break
+	if best == Vector3.INF:
+		_check("Achou um morro para testar", false)
+		return
+	await _truck_to(truck, best, best_yaw)
+	await get_tree().create_timer(3.0).timeout
+	var p0 := truck.global_position
+	await get_tree().create_timer(6.0).timeout
+	var moved := truck.global_position.distance_to(p0)
+	_check("Estacionada num morro de %.0f° fica parada (andou %.2f m em 6 s)" % [best_slope, moved], moved < 0.15)
+	_check("Freio de mão travado (sem gastar física)", truck.parked)
+	# entrar destrava; descer trava de novo
+	_teleport(truck.exit_position() + Vector3.UP * 0.2, 0.0)
+	await _frames(4)
+	_player.enter_vehicle(truck)
+	await _until(func() -> bool: return _player.get("_vehicle_stage") == "drive", 6.0)
+	await _frames(6)
+	_check("Com motorista destrava", not truck.parked and not truck.freeze)
+	_player.exit_vehicle()
+	await _until(func() -> bool: return _player.vehicle == null, 6.0)
+	await get_tree().create_timer(2.5).timeout
+	_check("Saiu: trava de novo", truck.parked)
+	# mover (teleporte/carregar jogo) destrava e assenta no chão novo
+	var spot := _truck_free_spot(site.global_transform * Vector3(-12.5, 0, -5.0), 2.0)
+	await _truck_to(truck, spot, 0.0)
+	await get_tree().create_timer(2.5).timeout
+	var gy := Waters.ground_at(truck.global_position.x, truck.global_position.z)
+	_check("Movida de lugar assenta no chão (%.2f m acima)" % (truck.global_position.y - gy), truck.global_position.y - gy < 1.3)
+
+
+func _run_v13_agua() -> void:
+	print("\n-- v1.3 Água nova e chuva na água --")
+	_check("Água recebe as cores do céu (reflexo)", ProjectSettings.has_setting("shader_globals/sky_zenith_col")
+		and FileAccess.get_file_as_string("res://scripts/world/world_time.gd").contains("\"sky_horizon_col\""))
+	var sh := load("res://shaders/water.gdshader") as Shader
+	_check("Shader da água com reflexo, vento e chuva", sh.code.contains("water_core") and FileAccess.get_file_as_string("res://shaders/water_core.gdshaderinc").contains("rain_drops"))
+	var img := (load("res://assets/textures/world/water_normal.png") as Texture2D).get_image()
+	if img.is_compressed():
+		img.decompress()
+	var amin := 1.0
+	var amax := 0.0
+	for i in 64:
+		var a := img.get_pixel((i * 37) % img.get_width(), (i * 91) % img.get_height()).a
+		amin = minf(amin, a)
+		amax = maxf(amax, a)
+	_check("Mapa de ondas com altura no alfa (%.2f–%.2f)" % [amin, amax], amax - amin > 0.3)
+	# chuva perto do lago: a gota termina na água e estoura em respingos
+	_prep_player()
+	var sp: Node3D = null
+	for s in get_tree().get_nodes_in_group("fishing_spots"):
+		if String(s.get("place_name")).contains("Paredão"):
+			sp = s
+	if sp == null:
+		sp = get_tree().get_first_node_in_group("fishing_spots")
+	_teleport(sp.global_position + Vector3.UP * 0.3, 0.0)
+	var wt := WorldTime.instance
+	wt.set_weather(WorldTime.W.RAIN, true)
+	await get_tree().create_timer(2.5).timeout
+	var precip := wt.get("_precip") as CPUParticles3D
+	var splash := wt.get("_splash") as CPUParticles3D
+	var lv: float = wt.get("_water_lv")
+	_check("Chuva caindo", precip.emitting)
+	_check("Gota termina na superfície da água (nível %.2f, emissor %.2f)" % [lv, precip.global_position.y],
+		not is_nan(lv) and absf(precip.global_position.y - (lv + WorldTime.RAIN_SPEED * WorldTime.RAIN_LIFE)) < 0.05)
+	_check("Respingos na água", splash.emitting and absf(splash.global_position.y - lv) < 0.1)
+	_check("Anéis de chuva na água (chuva %.2f)" % wt.rain, wt.rain > 0.05)
+	wt.set_weather(WorldTime.W.CLEAR, true)
+	await _frames(4)
+
+
+func _run_v13_ficha() -> void:
+	print("\n-- v1.3 Ficha do peixe --")
+	for sz in [Vector2i(1280, 720), Vector2i(2400, 1080), Vector2i(1024, 768)]:
+		var svc := SubViewportContainer.new()
+		var sv := SubViewport.new()
+		sv.size = sz
+		sv.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		svc.add_child(sv)
+		_hud.add_child(svc)
+		var hud := FishingHud.new()
+		sv.add_child(hud)
+		await _frames(2)
+		hud.on_state(Fishing.St.HOLD)
+		hud.show_catch({"id": "pintado", "kg": 6.3, "kg_shown": 6.0, "exact": false, "cm": 72.0, "place": "Barranco da Ponte — rio", "day": 2, "hour": 17.5})
+		await get_tree().create_timer(0.5).timeout
+		var card := hud.get("_card") as Control
+		var r := card.get_global_rect()
+		_check("Ficha inteira na tela em %dx%d %s" % [sz.x, sz.y, r], Rect2(Vector2.ZERO, Vector2(sz)).encloses(r.grow(-1.0)))
+		_check("Ficha do lado direito (não cobre o pescador no meio)", r.position.x > sz.x * 0.45)
+		var names := []
+		for b in card.find_children("*", "Button", true, false):
+			names.append((b as Button).text)
+		_check("Botões Guardar e Soltar %s" % [names], "Guardar no cooler" in names and "Soltar" in names)
+		_check("Desenho do peixe", card.find_children("*", "FishBadge", true, false).size() == 1 or (card as CatchCard).get("_badge") != null)
+		svc.queue_free()
+		await _frames(1)

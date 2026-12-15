@@ -257,6 +257,8 @@ func _make_lights() -> void:
 	_paint_finish()
 	_make_needles()
 	_make_tracks()
+	_apply_dirt_quality(GameSettings.quality)
+	Events.quality_changed.connect(_apply_dirt_quality)
 
 
 ## Fumaça do escapamento: fiapo cinza parado, mais forte acelerando, baforada escura na partida.
@@ -333,21 +335,28 @@ func _paint_finish() -> void:
 				c.clearcoat = 0.75
 				c.clearcoat_roughness = 0.12
 				c.roughness = 0.38
-				c.next_pass = _dirt_mat()
+				_dirty_mats.append(c)
 				m.set_surface_override_material(i, c)
 			elif nm.begins_with("chrome") or nm.begins_with("rim"):
 				var c2 := mat.duplicate() as StandardMaterial3D
 				c2.metallic_specular = 0.8
-				c2.next_pass = _dirt_mat()
+				_dirty_mats.append(c2)
 				m.set_surface_override_material(i, c2)
 			elif nm.begins_with("tire") or nm.begins_with("trim"):
 				var c3 := mat.duplicate() as StandardMaterial3D
-				c3.next_pass = _dirt_mat()
+				_dirty_mats.append(c3)
 				m.set_surface_override_material(i, c3)
 
 
-## Sujeira da carroceria (um material compartilhado por todas as peças pintadas).
+## Sujeira da carroceria (um material compartilhado por todas as peças pintadas). No Baixo fica
+## desligada (é uma segunda passada de desenho em cada peça).
 var _dirt: ShaderMaterial
+var _dirty_mats: Array[StandardMaterial3D] = []
+
+
+func _apply_dirt_quality(level: int) -> void:
+	for m in _dirty_mats:
+		m.next_pass = _dirt_mat() if level >= GameSettings.Quality.MEDIUM else null
 var mud_level := 0.0      # 0..1, sobe em lama/areia molhada, cai na água e com chuva forte
 var dust_level := 0.0     # 0..1, poeira em estrada de terra seca
 var _tracks: TireTracks
@@ -473,6 +482,7 @@ func set_driver(d: Node) -> void:
 		brake = 0.0
 		handbrake = true
 		set_horn(false)
+	_unpark()
 	sleeping = false
 	driver_changed.emit(d)
 
@@ -679,6 +689,8 @@ func _physics_process(delta: float) -> void:
 	kmh = absf(v_fwd) * 3.6
 	pitch_deg = rad_to_deg(asin(clampf(fwd.y, -1.0, 1.0)))
 	_update_controls(delta, v_fwd)
+	if _parked_logic(delta):
+		return
 	if sleeping and driver == null:
 		return
 	var wt := WorldTime.instance
@@ -795,6 +807,54 @@ func _physics_process(delta: float) -> void:
 	_update_audio(delta)
 	_update_dash(delta)
 	_update_dirt(delta)
+
+
+## Estacionada: sem motorista, parada e com as rodas no chão, a caminhonete fica TRAVADA no lugar
+## (freio de mão + engatada). Antes o modelo de atrito só freava a velocidade e não segurava o peso:
+## num morro ela ia escorregando devagar até cair no rio. Travada ela também não gasta física
+## (4 raios por passo) — ajuda o desempenho. Destrava quando alguém entra.
+var parked := false
+var _park_t := 0.0
+var _park_xf := Transform3D()
+
+
+func _parked_logic(delta: float) -> bool:
+	if driver != null:
+		if parked:
+			_unpark()
+		return false
+	if parked:
+		# alguém a moveu (carregar o jogo, guincho, teleporte): destrava, assenta e trava de novo
+		if not global_transform.origin.is_equal_approx(_park_xf.origin) and global_position.distance_to(_park_xf.origin) > 0.05 \
+				or not global_basis.is_equal_approx(_park_xf.basis):
+			_unpark()
+			return false
+		kmh = 0.0
+		return true
+	var on_ground := 0
+	for w in _wheels:
+		if w.contact:
+			on_ground += 1
+	var still := linear_velocity.length() < 0.6 and angular_velocity.length() < 0.4
+	_park_t = _park_t + delta if (still and on_ground >= 3 and water_depth < 0.9) else 0.0
+	if _park_t > 0.5:
+		parked = true
+		linear_velocity = Vector3.ZERO
+		angular_velocity = Vector3.ZERO
+		freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
+		freeze = true
+		_park_xf = global_transform
+		kmh = 0.0
+		return true
+	return false
+
+
+func _unpark() -> void:
+	_park_t = 0.0
+	if parked:
+		parked = false
+		freeze = false
+		sleeping = false
 
 
 func _find_wheel(n: String) -> Dictionary:

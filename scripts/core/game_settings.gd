@@ -34,8 +34,8 @@ var aim_assist: bool = true
 var dynamic_scale := 1.0
 var _dyn_time := 0.0
 var _dyn_frames := 0
-const RES_SCALE := [0.62, 0.78, 0.9, 1.0]
-const RES_MIN := [0.5, 0.58, 0.7, 0.8]
+const RES_SCALE := [0.55, 0.72, 0.9, 1.0]
+const RES_MIN := [0.42, 0.55, 0.7, 0.8]
 
 
 func _ready() -> void:
@@ -54,7 +54,7 @@ func _ready() -> void:
 		# 30 passos de física por segundo bastam (a posição é interpolada entre eles) e
 		# economizam metade da CPU quando o aparelho é fraco
 		Engine.physics_ticks_per_second = 30
-		Engine.max_physics_steps_per_frame = 4
+		Engine.max_physics_steps_per_frame = 2
 	apply()
 
 
@@ -140,8 +140,8 @@ func _dynamic_resolution(delta: float) -> void:
 			set_quality(quality - 1)
 			Events.notify.emit("Gráficos em %s para o jogo ficar liso (dá para mudar em Opções)" % QUALITY_NAMES[quality])
 			return
-		elif cur > 0.41:
-			get_viewport().scaling_3d_scale = 0.4
+		elif cur > 0.39:
+			get_viewport().scaling_3d_scale = 0.38
 			return
 	if _dyn_low >= 2 and cur > lo + 0.01:
 		_dyn_low = 0
@@ -159,6 +159,9 @@ func apply() -> void:
 	viewport.msaa_3d = Viewport.MSAA_2X if quality == Quality.ULTRA else Viewport.MSAA_DISABLED
 	viewport.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if quality == Quality.HIGH else Viewport.SCREEN_SPACE_AA_DISABLED
 	viewport.scaling_3d_scale = RES_SCALE[quality]
+	# filtro anisotrópico (chão nítido de longe) custa leituras extras de textura: fora do Baixo
+	viewport.anisotropic_filtering_level = [Viewport.ANISOTROPY_DISABLED, Viewport.ANISOTROPY_2X,
+		Viewport.ANISOTROPY_4X, Viewport.ANISOTROPY_8X][quality]
 	viewport.mesh_lod_threshold = [4.0, 2.0, 1.2, 0.8][quality]
 	# terreno/água: Baixo = poucas leituras de textura sem relevo; Médio = relevo; Alto = tudo;
 	# Ultra = água com refração e detalhes extras

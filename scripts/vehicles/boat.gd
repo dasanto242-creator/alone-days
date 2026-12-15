@@ -349,7 +349,34 @@ var pitch_deg: float:
 
 # ---------------------------------------------------------------- física
 
+## Barco longe do jogador (e sem ninguém nele) fica parado ancorado sem simular a flutuação a
+## cada passo (4 barcos pelo mundo custavam física o tempo todo). Perto volta a balançar.
+var _far := false
+var _far_t := 0.0
+
+
+func _check_far(delta: float) -> bool:
+	_far_t -= delta
+	if _far_t > 0.0:
+		return _far
+	_far_t = 0.5
+	var pl := get_tree().get_first_node_in_group("player") as Node3D
+	var d := pl.global_position.distance_to(global_position) if pl else 0.0
+	var want := driver == null and linear_velocity.length() < 0.5 and (d > 55.0 or (_far and d > 45.0))
+	if want != _far:
+		_far = want
+		if _far:
+			linear_velocity = Vector3.ZERO
+			angular_velocity = Vector3.ZERO
+			in_water = not is_nan(Waters.level_at(global_position))
+		freeze_mode = RigidBody3D.FREEZE_MODE_STATIC
+		freeze = _far
+	return _far
+
+
 func _physics_process(delta: float) -> void:
+	if _check_far(delta):
+		return
 	_t += delta
 	kmh = linear_velocity.length() * 3.6
 	var submerged := 0

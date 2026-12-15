@@ -26,7 +26,7 @@ func _ready() -> void:
 	add_to_group("ground_cover")
 	_mesh = load(MESH) if ResourceLoader.exists(MESH) else null
 	_flower = load(FLOWER) if ResourceLoader.exists(FLOWER) else null
-	_per = [50, 90, PER_CELL, PER_CELL][GameSettings.quality]
+	_per = [28, 70, PER_CELL, PER_CELL][GameSettings.quality]
 
 
 func _find_heightmap() -> void:

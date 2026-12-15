@@ -1,21 +1,27 @@
-// Água do rio.
-// - Correnteza: ondulação fina (textura de normais) que desce o rio com a velocidade de cada
-//   ponto (mais rápida no meio, mansa no remanso), em duas fases que se revezam (não estica).
-// - Cor pela profundidade (vem da malha): rasa = transparente mostrando o leito; funda = verde-
-//   escuro. Mais opaca e espelhada de lado (Fresnel), brilho do sol nas cristas.
-// - Margem: a água encontra o terreno de verdade (a malha passa por baixo do barranco) e ali
-//   aparece espuma que vai e volta (marolas lambendo a margem).
-// - Ondas de impacto: até 16 círculos (passos, cavalo, flecha, mergulho, vento do dragão)
-//   vindos do jogo; os fortes têm anel de espuma.
-// Sem ler a tela nem a profundidade (leve no celular).
-render_mode blend_mix, depth_draw_opaque, cull_disabled, specular_schlick_ggx;
+// Água (rio, lago, mar, pântano) — v1.3
+// - Ondas: mapa de ONDAS DE VERDADE (espectro com vento dominante, sem emenda) em 2–3 camadas de
+//   tamanhos e direções diferentes. Rio: descem com a correnteza (duas fases, não estica); lago:
+//   andam com o vento. O detalhe fino some com a distância (longe a água vira espelho, sem
+//   "granulado").
+// - Manchas de vento: rajadas passando (faixas onde a água arrepia) e trechos de calmaria lisa —
+//   quebra a repetição, como num lago de verdade.
+// - Reflexo: o CÉU de verdade (cores do céu da hora/clima) pelo ângulo (Fresnel); rente ao
+//   horizonte, o reflexo escuro das margens e morros. Brilho do sol nas cristas (luz do jogo).
+// - Cor do corpo d'água pela profundidade (vem da malha): raso transparente mostrando o leito,
+//   fundo verde-escuro. Cristas um pouco mais claras (luz atravessando a onda).
+// - Margem: espuma que vai e volta; correnteza forte com espuma; anéis de impacto (passos,
+//   isca, peixe pulando) e ANÉIS DE CHUVA com pingos estourando na superfície.
+// Sem ler a tela (leve no celular), exceto no Ultra (refração e profundidade real).
+render_mode blend_mix, depth_draw_opaque, cull_disabled, specular_schlick_ggx, ambient_light_disabled;
 #ifdef WATER_HQ
-// Ultra: lê a tela atrás da água (refração: o fundo tremula) e a profundidade real da cena
-// (a transparência acompanha o quanto de água há entre a superfície e o fundo de verdade)
 uniform sampler2D screen_tex : hint_screen_texture, filter_linear_mipmap;
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest;
 #endif
 global uniform float rain_amount;
+global uniform float gfx_detail;
+global uniform float weather_wind;
+global uniform vec3 sky_zenith_col;
+global uniform vec3 sky_horizon_col;
 
 uniform sampler2D normal_tex : filter_linear_mipmap, repeat_enable;
 uniform sampler2D foam_tex : filter_linear_mipmap, repeat_enable;
@@ -29,7 +35,11 @@ uniform float swell = 1.0;
 uniform float surf = 0.0;
 uniform vec4 ripples[16];
 uniform int ripple_count = 0;
-global uniform float gfx_detail;
+
+varying vec3 wpos;
+varying vec3 along;
+varying float depth;
+varying float speed;
 
 float h21(vec2 p) {
 	p = fract(p * vec2(234.34, 435.345));
@@ -37,33 +47,44 @@ float h21(vec2 p) {
 	return fract(p.x * p.y);
 }
 
-// Chuva: anéis pequenos abrindo em pontos sorteados (grade de células, cada uma com seu tempo).
-vec2 rain_ripples(vec2 p, float amount) {
+// ruído suave barato (só conta, sem textura)
+float vnoise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(h21(i), h21(i + vec2(1.0, 0.0)), f.x), mix(h21(i + vec2(0.0, 1.0)), h21(i + vec2(1.0, 1.0)), f.x), f.y);
+}
+
+// Chuva: em cada célula um pingo cai num ponto sorteado, abre um anel que some; no instante do
+// impacto aparece o "estouro" (ponto claro). Duas grades de tamanhos diferentes.
+vec3 rain_drops(vec2 p, float amount) {
 	vec2 g = vec2(0.0);
+	float dots = 0.0;
 	for (int layer = 0; layer < 2; layer++) {
-		vec2 q = p * (layer == 0 ? 1.7 : 2.6) + float(layer) * 7.3;
+		float sc = layer == 0 ? 1.25 : 2.0;
+		vec2 q = p * sc + float(layer) * 7.3;
 		vec2 id = floor(q);
 		vec2 f = fract(q) - 0.5;
 		float rnd = h21(id + float(layer) * 13.1);
-		vec2 c = (vec2(h21(id + 3.7), h21(id + 9.1)) - 0.5) * 0.6;
-		float t = fract(TIME * (0.9 + rnd * 0.6) + rnd);
-		if (rnd > amount * 1.15) {
+		if (rnd > amount * 1.2) {
 			continue;
 		}
+		vec2 c = (vec2(h21(id + 3.7), h21(id + 9.1)) - 0.5) * 0.5;
+		float t = fract(TIME * (1.1 + rnd * 0.7) + rnd * 7.0);
 		vec2 d = f - c;
 		float r = length(d);
-		float ring = t * 0.45;
+		float ring = t * 0.26;
 		float x = r - ring;
-		float w = exp(-x * x * 900.0) * (1.0 - t) * (1.0 - t);
-		g += d / max(r, 0.001) * sin(x * 70.0) * w;
+		float fade = (1.0 - t) * (1.0 - t);
+		// anel principal + um segundo anel menor atrás (pingo de verdade faz dois)
+		float w = exp(-x * x * 1500.0) * fade;
+		float x2 = r - ring * 0.55;
+		float w2 = exp(-x2 * x2 * 2200.0) * fade * 0.5;
+		g += d / max(r, 0.001) * (sin(x * 120.0) * w + sin(x2 * 160.0) * w2) * 2.2;
+		dots += smoothstep(0.05, 0.0, r) * smoothstep(0.1, 0.0, t);
 	}
-	return g;
+	return vec3(g, dots);
 }
-
-varying vec3 wpos;
-varying vec3 along;
-varying float depth;
-varying float speed;
 
 void vertex() {
 	wpos = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
@@ -72,8 +93,8 @@ void vertex() {
 	speed = COLOR.g * 2.0;
 	// marola larga bem leve (só onde é fundo; na margem a água fica parada no lugar)
 	float k = smoothstep(0.1, 0.6, depth);
-	VERTEX.y += (sin(dot(wpos.xz, vec2(0.45, 0.2)) - TIME * 1.3) * 0.012
-		+ sin(dot(wpos.xz, vec2(-0.25, 0.6)) - TIME * 1.7) * 0.008) * k * swell;
+	VERTEX.y += (sin(dot(wpos.xz, vec2(0.45, 0.2)) - TIME * 1.3) * 0.014
+		+ sin(dot(wpos.xz, vec2(-0.25, 0.6)) - TIME * 1.7) * 0.01) * k * swell;
 	if (swell > 1.5) {
 		// ondulação longa do mar aberto
 		VERTEX.y += (sin(dot(wpos.xz, vec2(0.045, 0.018)) - TIME * 0.55) * 0.1
@@ -81,40 +102,60 @@ void vertex() {
 	}
 }
 
-vec3 nsample(vec2 uv) {
-	vec3 n = texture(normal_tex, uv).rgb * 2.0 - 1.0;
-	return n;
+vec4 nsample(vec2 uv) {
+	vec4 t = texture(normal_tex, uv);
+	return vec4(t.rgb * 2.0 - 1.0, t.a);
 }
 
 void fragment() {
 	vec3 acr = vec3(-along.z, 0.0, along.x);
 	float dist = length(VERTEX);
-	// ---- correnteza em duas fases
-	float cyc = TIME * 0.16;
-	float f0 = fract(cyc);
-	float f1 = fract(cyc + 0.5);
-	float w0 = 1.0 - abs(1.0 - 2.0 * f0);
-	float period = 1.0 / 0.16;
-	vec2 base = UV * 0.16;
-	vec2 fl = vec2(0.0, -speed * period * 0.16);
-	vec3 n0 = nsample(base + fl * f0);
-	vec3 n1 = nsample(base + vec2(0.47, 0.31) + fl * f1);
-	vec3 n = mix(n1, n0, w0);
 	float detail = gfx_detail;
-	if (detail > 1.5) {
-		// segunda oitava (ondas maiores) e um pouco de vento por cima
-		vec3 m0 = nsample(base * 0.43 + vec2(0.13, 0.71) + fl * 0.43 * f0);
-		vec3 m1 = nsample(base * 0.43 + vec2(0.61, 0.07) + fl * 0.43 * f1);
-		n += mix(m1, m0, w0) * 0.8;
-		n += nsample(wpos.xz * 0.11 + TIME * vec2(0.021, 0.013)) * 0.35;
-	} else if (detail > 0.5) {
-		// Médio: só a ondulação larga do vento (1 leitura em vez de 3)
-		n += nsample(wpos.xz * 0.11 + TIME * vec2(0.021, 0.013)) * 0.6;
+	vec3 V = normalize(CAMERA_POSITION_WORLD - wpos);
+	// ---- manchas de vento (rajadas arrepiando e calmarias lisas que andam devagar)
+	vec2 wp2 = wpos.xz;
+	float g1 = vnoise(wp2 * 0.035 + TIME * vec2(0.045, 0.02));
+	float g2 = vnoise(wp2 * 0.09 + vec2(3.1, 7.7) - TIME * vec2(0.02, 0.05));
+	float gust = g1 * 0.65 + g2 * 0.35;
+	float wind_k = mix(0.3, 1.25, smoothstep(0.28, 0.72, gust)) * (0.75 + weather_wind * 0.9);
+	// ---- ondas
+	vec2 base = UV * 0.085;
+	vec4 a;
+	if (speed > 0.06) {
+		// rio: duas fases que se revezam descendo com a correnteza (não estica)
+		float cyc = TIME * 0.16;
+		float f0 = fract(cyc);
+		float f1 = fract(cyc + 0.5);
+		float w0 = 1.0 - abs(1.0 - 2.0 * f0);
+		vec2 fl = vec2(0.0, -speed * 6.25 * 0.085);
+		a = mix(nsample(base + vec2(0.47, 0.31) + fl * f1), nsample(base + fl * f0), w0);
+	} else {
+		// lago: as ondas andam com o vento
+		a = nsample(base + TIME * vec2(0.011, 0.006));
 	}
-	float calm = mix(0.55, 1.0, smoothstep(0.15, 0.9, speed));
-	float ns = normal_strength * calm * mix(1.0, 0.45, smoothstep(30.0, 140.0, dist));
-	vec3 N = normalize(vec3(0.0, 1.0, 0.0) * max(n.z, 0.3) + (acr * n.x + along * n.y) * ns);
-	// ---- ondas de impacto (círculos que abrem e somem)
+	vec2 nxy = a.xy;
+	float crest = a.w;
+	if (detail > 0.5) {
+		// ondas maiores, viradas 63° (o desenho de uma camada não alinha com o da outra)
+		vec2 ub = mat2(vec2(0.454, 0.891), vec2(-0.891, 0.454)) * (UV * 0.033) + TIME * vec2(-0.006, 0.009);
+		vec4 b = nsample(ub);
+		vec2 bxy = mat2(vec2(0.454, -0.891), vec2(0.891, 0.454)) * b.xy;
+		nxy = nxy * 0.75 + bxy * 0.85;
+		crest = crest * 0.5 + b.w * 0.5;
+	}
+	if (detail > 1.5) {
+		// marola fina de perto
+		float near = 1.0 - smoothstep(6.0, 28.0, dist);
+		if (near > 0.0) {
+			vec4 c = nsample(UV * 0.31 + vec2(0.71, 0.13) + TIME * vec2(0.03, -0.02));
+			nxy += c.xy * 0.5 * near;
+		}
+	}
+	float calm = mix(0.6, 1.0, smoothstep(0.15, 0.9, speed));
+	// longe a água fica mais lisa (espelho) e sem "chiado"
+	float far = mix(1.0, 0.28, smoothstep(18.0, 150.0, dist));
+	float ns = normal_strength * 1.35 * calm * far * wind_k;
+	// ---- anéis de impacto (passos, isca, peixe, mergulho)
 	vec2 grad = vec2(0.0);
 	float ring_foam = 0.0;
 	int count = min(ripple_count, detail > 1.5 ? 16 : (detail > 0.5 ? 10 : 8));
@@ -138,61 +179,75 @@ void fragment() {
 			ring_foam += exp(-rd * rd * 3.0) * exp(-age * 1.8) * (st - 1.0) * 0.8;
 		}
 	}
+	// ---- chuva: anéis e estouros (até ~45 m; longe vira só a água arrepiada)
+	float rain_dots = 0.0;
 	if (rain_amount > 0.02) {
-		vec2 rg = rain_ripples(wpos.xz, rain_amount) * (1.0 - smoothstep(25.0, 60.0, dist));
-		grad += rg * 0.6;
+		float rk = 1.0 - smoothstep(28.0, 55.0, dist);
+		if (rk > 0.0) {
+			vec3 rr = rain_drops(wpos.xz, rain_amount);
+			grad += rr.xy * rk;
+			rain_dots = rr.z * rk;
+		}
+		ns *= 1.0 + rain_amount * 0.35;
 	}
-	N = normalize(N - vec3(grad.x, 0.0, grad.y));
+	vec3 N = normalize(vec3(0.0, 1.0, 0.0) + (acr * nxy.x + along * nxy.y) * ns - vec3(grad.x, 0.0, grad.y));
 	NORMAL = normalize((VIEW_MATRIX * vec4(N, 0.0)).xyz);
-	// ---- cor pela profundidade + Fresnel
-	vec3 V = normalize(CAMERA_POSITION_WORLD - wpos);
-	float fres = pow(1.0 - clamp(dot(N, V), 0.0, 1.0), 4.0);
+	// ---- reflexo do céu (e das margens rente ao horizonte)
+	float ndv = clamp(dot(N, V), 0.0, 1.0);
+	float fres = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
+	vec3 R = reflect(-V, N);
+	float ry = clamp(R.y, 0.0, 1.0);
+	vec3 sky = mix(sky_horizon_col, sky_zenith_col, pow(ry, 0.55));
+	float land = (1.0 - smoothstep(0.0, 0.13, ry)) * (swell > 1.5 ? 0.2 : 0.7);
+	sky = mix(sky, sky_horizon_col * vec3(0.3, 0.38, 0.31), land);
+	// ---- cor do corpo d'água pela profundidade
 	float sh = exp(-depth * 2.2);
-	vec3 col = mix(deep_color, mid_color, exp(-depth * 1.1));
-	col = mix(col, shallow_color, sh * 0.7);
-	float alpha = mix(0.9, 0.16, sh);
-	alpha = mix(alpha, 0.97, fres * 0.85);
+	vec3 body = mix(deep_color, mid_color, exp(-depth * 1.1));
+	body = mix(body, shallow_color, sh * 0.7);
+	// luz atravessando a crista da onda (verde-claro), mais forte contra o sol baixo
+	body += mid_color * smoothstep(0.55, 0.95, crest) * 0.35 * (1.0 - sh);
+	float alpha = mix(0.92, 0.18, sh);
+	alpha = mix(alpha, 0.98, fres);
 	// ---- espuma: margem (marolas indo e voltando), correnteza rápida e impactos
-	// (as mesmas duas fases da correnteza: a espuma desce o rio sem esticar)
-	vec2 ffl = vec2(0.0, -speed * period * 0.3);   // (x2 na escala 0,6)
-	float ft = mix(texture(foam_tex, UV * 0.6 + vec2(0.21, 0.0) + ffl * 2.0 * f1).r,
-		texture(foam_tex, UV * 0.6 + ffl * 2.0 * f0).r, w0);
+	float foam = 0.0;
 	float shore = 1.0 - smoothstep(0.0, 0.11, depth);
-	float lap = 0.5 + 0.5 * sin(depth * 34.0 - TIME * 1.9 + ft * 2.5 + wpos.x * 0.15);
-	float foam = shore * (0.2 + 0.8 * lap) * smoothstep(0.2, 0.7, ft + shore * 0.25) * 0.75;
-	if (detail > 0.5) {
-		vec2 ffl2 = vec2(0.0, -speed * period * 0.13);
-		float ft2 = mix(texture(foam_tex, UV * 0.13 + vec2(0.55, 0.3) + ffl2 * f1).r,
-			texture(foam_tex, UV * 0.13 + vec2(0.3, 0.0) + ffl2 * f0).r, w0);
-		foam += smoothstep(0.6, 1.0, ft2) * ft * smoothstep(1.0, 1.8, speed) * 0.25;
+	if (shore > 0.001 || speed > 1.0 || ring_foam > 0.0 || surf > 0.0) {
+		vec2 ffl = vec2(0.0, -speed * 6.25 * 0.3);
+		float ft = texture(foam_tex, UV * 0.6 + ffl * 2.0 * fract(TIME * 0.16)).r;
+		float lap = 0.5 + 0.5 * sin(depth * 34.0 - TIME * 1.9 + ft * 2.5 + wpos.x * 0.15);
+		foam = shore * (0.2 + 0.8 * lap) * smoothstep(0.2, 0.7, ft + shore * 0.25) * 0.75;
+		foam += smoothstep(0.62, 0.95, crest) * ft * smoothstep(1.0, 1.8, speed) * 0.45;
+		if (surf > 0.0) {
+			// ondas quebrando: faixas de espuma correndo para a praia
+			float band = sin(depth * 5.5 - TIME * 1.05 + ft * 1.5 + sin(wpos.z * 0.05) * 1.5);
+			foam += surf * smoothstep(0.7, 1.0, band) * smoothstep(1.35, 0.25, depth) * (0.4 + 0.6 * ft);
+		}
+		foam += ring_foam * (0.4 + 0.6 * ft);
 	}
-	if (surf > 0.0) {
-		// ondas quebrando: faixas de espuma correndo para a praia
-		float band = sin(depth * 5.5 - TIME * 1.05 + ft * 1.5 + sin(wpos.z * 0.05) * 1.5);
-		foam += surf * smoothstep(0.7, 1.0, band) * smoothstep(1.35, 0.25, depth) * (0.4 + 0.6 * ft);
-	}
-	foam += ring_foam * (0.4 + 0.6 * ft);
-	foam = clamp(foam, 0.0, 1.0);
+	foam = clamp(foam + rain_dots * 0.8, 0.0, 1.0);
 	// a linha d'água não tem quina: some suavemente no último centímetro
 	float edge = smoothstep(0.0, 0.04, depth);
+	// luz ambiente do corpo d'água (a água espalha a luz do céu) — o sol entra pelo ALBEDO
+	vec3 amb = body * (sky_horizon_col * 0.55 + sky_zenith_col * 0.25);
 #ifdef WATER_HQ
 	// profundidade de verdade entre a superfície e o que está atrás (pedra, peixe, barranco)
 	float zd = texture(depth_tex, SCREEN_UV).r;
 	vec4 vp = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, zd, 1.0);
 	float scene_z = -vp.z / vp.w;
 	float thick = max(scene_z - (-VERTEX.z), 0.0);
-	vec2 refr_uv = SCREEN_UV + (N.xz) * 0.035 * clamp(thick, 0.0, 1.0) / (1.0 + dist * 0.05);
+	vec2 refr_uv = SCREEN_UV + N.xz * 0.04 * clamp(thick, 0.0, 1.0) / (1.0 + dist * 0.05);
 	vec3 behind = textureLod(screen_tex, refr_uv, 0.0).rgb;
 	float murk = 1.0 - exp(-thick * mix(0.9, 0.45, sh));
-	vec3 body_col = mix(behind * mix(vec3(1.0), shallow_color * 1.6, 0.35), col, clamp(murk * 1.05, 0.0, 1.0));
-	ALBEDO = mix(body_col, foam_color, foam);
-	EMISSION = vec3(0.0);
-	ALPHA = clamp(mix(1.0, 0.98, fres) * smoothstep(0.0, 0.08, thick) * max(edge, 0.3) + foam * 0.2, 0.0, 1.0);
+	vec3 seen = mix(behind * mix(vec3(1.0), shallow_color * 1.6, 0.3), amb, clamp(murk * 1.05, 0.0, 1.0));
+	ALBEDO = mix(body * murk * (1.0 - fres), foam_color, foam);
+	EMISSION = mix(seen * (1.0 - fres) + sky * fres, vec3(0.0), foam);
+	ALPHA = clamp(smoothstep(0.0, 0.06, thick) * max(edge, 0.3) + foam * 0.2, 0.0, 1.0);
 #else
-	ALBEDO = mix(col, foam_color, foam);
+	ALBEDO = mix(body * (1.0 - fres), foam_color, foam);
+	EMISSION = mix(amb * (1.0 - fres) + sky * fres, foam_color * sky_horizon_col * 0.5, foam);
 	ALPHA = clamp(max(alpha, foam * 0.92) * edge, 0.0, 1.0);
 #endif
-	ROUGHNESS = mix(0.035, 0.6, foam);
+	ROUGHNESS = mix(0.04, 0.6, foam);
 	SPECULAR = 0.5;
 	METALLIC = 0.0;
 }

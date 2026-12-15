@@ -10,9 +10,9 @@ func _ready() -> void:
 
 
 func _apply(level: int) -> void:
-	var frac: float = [0.55, 0.8, 1.0, 1.0][level]
-	var fade_start: float = [9.0, 14.0, 18.0, 26.0][level]
-	var fade_end: float = [17.0, 24.0, 30.0, 42.0][level]
+	var frac: float = [0.35, 0.7, 1.0, 1.0][level]
+	var fade_start: float = [6.0, 12.0, 18.0, 26.0][level]
+	var fade_end: float = [12.0, 21.0, 30.0, 42.0][level]
 	var mat_done := {}
 	for cell in get_children():
 		for c in cell.get_children():

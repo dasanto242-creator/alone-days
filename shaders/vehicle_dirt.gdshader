@@ -2,7 +2,9 @@ shader_type spatial;
 // Sujeira acumulada na carroceria: lama sobe de baixo (rodas, para-lamas, saias) e respinga
 // para cima conforme `dirt` cresce; poeira clara cobre por igual em chão seco. Passa por cima
 // da pintura (next_pass), em coordenadas do próprio carro para a lama "andar" junto.
-render_mode blend_mix, depth_draw_never, depth_test_disabled, cull_back;
+// (com teste de profundidade: antes estava desligado e a sujeira aparecia ATRAVÉS da lataria —
+// a caminhonete parecia transparente/fantasma)
+render_mode blend_mix, depth_draw_never, cull_back;
 
 uniform float mud : hint_range(0.0, 1.0) = 0.0;
 uniform float dust : hint_range(0.0, 1.0) = 0.0;
@@ -26,6 +28,8 @@ void vertex() {
 	lp = VERTEX;
 	ln = NORMAL;
 	wy = (MODEL_MATRIX * vec4(VERTEX, 1.0)).y;
+	// 2 mm para fora da superfície: a camada não "briga" com a pintura na profundidade
+	VERTEX += NORMAL * 0.002;
 }
 
 void fragment() {

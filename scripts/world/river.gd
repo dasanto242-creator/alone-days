@@ -215,8 +215,36 @@ func _process(delta: float) -> void:
 	Prof.end(&"river")
 
 
+## O jogador na água: posição/velocidade/direção vão para o shader todo quadro (esteira contínua,
+## sem os "saltos" de um anel por passo). Sai da água: o efeito some em ~0,4 s.
+var _wade_k := 0.0
+var _wade_dir := Vector2(0, 1)
+
+
+func _update_wader(delta: float) -> void:
+	var pl := get_tree().get_first_node_in_group("player") as CharacterBody3D
+	var wet := false
+	var pos := Vector3.ZERO
+	var spd := 0.0
+	if pl and pl.get("vehicle") == null:
+		pos = pl.global_position
+		var lv := surface_at(pos)
+		wet = not is_nan(lv) and pos.y < lv - 0.03 and pos.y > lv - 2.2
+		var v := Vector2(pl.velocity.x, pl.velocity.z)
+		spd = v.length()
+		if spd > 0.2:
+			_wade_dir = _wade_dir.lerp(v / spd, 1.0 - exp(-8.0 * delta)).normalized()
+	var want := 1.0 if wet else 0.0
+	if is_equal_approx(_wade_k, 0.0) and want == 0.0:
+		return
+	_wade_k = move_toward(_wade_k, want, delta * 2.5)
+	RenderingServer.global_shader_parameter_set("wader", Vector4(pos.x, pos.z, spd, _wade_k))
+	RenderingServer.global_shader_parameter_set("wader_dir", Vector4(_wade_dir.x, _wade_dir.y, 0, 0))
+
+
 func _process_impl(delta: float) -> void:
 	_update_ripples(delta)
+	_update_wader(delta)
 	if _near:
 		_scan -= delta
 		if _scan <= 0.0:

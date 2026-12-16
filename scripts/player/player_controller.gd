@@ -202,6 +202,7 @@ func _physics_process_impl(delta: float) -> void:
 		_jump_timer -= delta
 		if _jump_timer < 0.0 and is_on_floor():
 			velocity.y = jump_velocity
+			_jump_splash()
 	if _busy <= 0.0 and _jump_timer < 0.0:
 		_handle_actions()
 
@@ -1223,6 +1224,15 @@ func _footsteps(delta: float, ground_speed: float) -> void:
 		gl.add_print(global_position, (get_node("Visual") as Node3D).rotation.y, _print_left)
 
 
+## Pulou de dentro d'água: os pés saem espirrando (anéis fortes e respingo).
+func _jump_splash() -> void:
+	if _water_depth <= 0.05:
+		return
+	var river := get_tree().get_first_node_in_group("river") as River
+	if river:
+		river.splash(global_position, "land", Vector3(velocity.x, 0, velocity.z), 0.8)
+
+
 ## Volta ao chão: a altura da queda decide a aterrissagem (leve, pesada) e o dano.
 func _on_landed(drop: float) -> void:
 	if drop < 0.25:
@@ -1230,7 +1240,7 @@ func _on_landed(drop: float) -> void:
 	if locomotion:
 		locomotion.on_landed(drop)
 	var river := get_tree().get_first_node_in_group("river") as River
-	if river and river.depth_at(global_position) > 0.05 and drop > 0.6:
+	if river and river.depth_at(global_position) > 0.05 and drop > 0.3:
 		# caiu dentro do rio: coroa d'água, névoa e ondas fortes
 		river.splash(global_position, "land", Vector3.ZERO, clampf(drop / 2.5, 0.6, 1.6))
 		WaterFX.drip(self, 5.0)
@@ -1349,6 +1359,7 @@ func _handle_actions() -> void:
 			if speed > 2.2:
 				# correndo: impulso na hora, numa perna só, levando o embalo para frente
 				velocity.y = jump_velocity * 0.92
+				_jump_splash()
 				_animator.start_jump(true)
 			else:
 				# parado/andando: agacha um instante e então pula

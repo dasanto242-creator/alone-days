@@ -50,6 +50,11 @@ func _ready() -> void:
 		# porque os perfis mudaram); dá para subir no painel
 		quality = Quality.LOW
 		save()
+	# luzes pequenas (lareira, lampiões, lanternas): sombra só no Alto/Ultra e somem de longe
+	get_tree().node_added.connect(_on_node_added)
+	Events.quality_changed.connect(func(_l: int) -> void:
+		for n in get_tree().root.find_children("*", "Light3D", true, false):
+			_tune_light(n as Light3D))
 	if OS.has_feature("mobile"):
 		# 30 passos de física por segundo bastam (a posição é interpolada entre eles) e
 		# economizam metade da CPU quando o aparelho é fraco
@@ -115,7 +120,13 @@ func _played_long() -> bool:
 	return Time.get_ticks_msec() > 45000 and get_tree().get_first_node_in_group("player") != null
 
 
+## Raio-X rodando: a resolução não mexe sozinha (estragaria a medição).
+var hold_resolution := false
+
+
 func _dynamic_resolution(delta: float) -> void:
+	if hold_resolution:
+		return
 	_dyn_time += delta
 	_dyn_frames += 1
 	if _dyn_time < 2.0:
@@ -238,3 +249,23 @@ func _load() -> int:
 	music_volume = cfg.get_value("audio", "music", music_volume)
 	show_perf = cfg.get_value("interface", "show_perf", show_perf)
 	return int(cfg.get_value("graphics", "version", 1))
+
+
+func _on_node_added(n: Node) -> void:
+	if n is OmniLight3D or n is SpotLight3D:
+		_tune_light.call_deferred(n)
+
+
+## Sombra de luz pontual é caríssima (6 desenhos da cena por luz, um para cada lado): só no Alto e
+## Ultra. E toda luz pontual some de longe (antes as dos casebres e da vila contavam no chão todo).
+func _tune_light(l: Light3D) -> void:
+	if not is_instance_valid(l) or l is DirectionalLight3D:
+		return
+	if not l.has_meta("shadow0"):
+		l.set_meta("shadow0", l.shadow_enabled)
+	l.shadow_enabled = bool(l.get_meta("shadow0")) and quality >= Quality.HIGH
+	if not l.distance_fade_enabled:
+		l.distance_fade_enabled = true
+		l.distance_fade_begin = [30.0, 45.0, 70.0, 90.0][quality]
+		l.distance_fade_length = 8.0
+		l.distance_fade_shadow = 20.0

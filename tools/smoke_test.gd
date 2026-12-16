@@ -4,7 +4,7 @@ extends Node
 ## SMOKE_ONLY=pesca,cooler (seções, para depurar). Simula teclado e toques reais e confere o jogo.
 
 ## Seções da pesca (v1.0), na ordem em que rodam depois dos testes básicos.
-const PESCA_SECTIONS: Array[String] = ["mundo", "caminhonete", "cooler", "pesca", "ciclo", "carreira", "v11_camera", "v11_som", "v11_pesca", "v11_barco", "v12_hud", "v12_qualidade", "v12_cabine", "v12_ambiente", "v13_estaciona", "v13_agua", "v13_ficha"]
+const PESCA_SECTIONS: Array[String] = ["mundo", "caminhonete", "cooler", "pesca", "ciclo", "carreira", "v11_camera", "v11_som", "v11_pesca", "v11_barco", "v12_hud", "v12_qualidade", "v12_cabine", "v12_ambiente", "v13_estaciona", "v13_agua", "v13_ficha", "v13_raiox"]
 
 var _passed := 0
 var _failed := 0
@@ -1798,6 +1798,11 @@ func _run_v12_cabine() -> void:
 	Input.action_release("camera_view")
 	await _frames(6)
 	_check("Câmera volta para fora", not CameraRig.cockpit_active)
+	await get_tree().create_timer(1.0).timeout
+	var cuts := []
+	for pl in truck.find_children("*", "AudioStreamPlayer3D", true, false):
+		cuts.append((pl as AudioStreamPlayer3D).attenuation_filter_cutoff_hz)
+	_check("Som dirigindo com filtro válido (máx %.0f Hz; acima de ~20 kHz o jogo ficava mudo)" % cuts.max(), cuts.max() <= 20000.0)
 	Input.action_press("car_brake")
 	await _until(func() -> bool: return truck.kmh < 1.0, 8.0)
 	Input.action_release("car_brake")
@@ -1920,6 +1925,21 @@ func _run_v13_agua() -> void:
 	_check("Anéis de chuva na água (chuva %.2f)" % wt.rain, wt.rain > 0.05)
 	wt.set_weather(WorldTime.W.CLEAR, true)
 	await _frames(4)
+	# o jogador dentro d'água: a água reage (esteira/anéis/espuma seguem ele)
+	var river := get_tree().get_first_node_in_group("river")
+	var deep := sp.global_position
+	var tgt: Vector3 = sp.get("target")
+	for i in 60:
+		var q: Vector3 = sp.global_position.lerp(tgt, i / 60.0)
+		if Waters.depth_at(q.x, q.z) > 0.4:
+			deep = q
+			break
+	_teleport(Vector3(deep.x, Waters.level_at(deep) - 0.4, deep.z), 0.0)
+	await get_tree().create_timer(0.8).timeout
+	_check("Água reage ao jogador andando nela (%.2f)" % float(river.get("_wade_k")), float(river.get("_wade_k")) > 0.5)
+	_teleport(sp.global_position + Vector3.UP * 0.3, 0.0)
+	await get_tree().create_timer(0.8).timeout
+	_check("Saiu da água: efeito some", float(river.get("_wade_k")) < 0.5)
 
 
 func _run_v13_ficha() -> void:
@@ -1948,3 +1968,19 @@ func _run_v13_ficha() -> void:
 		_check("Desenho do peixe", card.find_children("*", "FishBadge", true, false).size() == 1 or (card as CatchCard).get("_badge") != null)
 		svc.queue_free()
 		await _frames(1)
+
+
+
+func _run_v13_raiox() -> void:
+	print("\n-- v1.3.1 Raio-X de desempenho no aparelho --")
+	var x := GpuXray.new()
+	add_child(x)
+	var out := [""]
+	x.finished.connect(func(t: String) -> void: out[0] = t)
+	x.run()
+	await _until(func() -> bool: return out[0] != "", 60.0)
+	_check("Raio-X mede tudo e mostra o resultado", String(out[0]).contains("RAIO-X") and String(out[0]).contains("sem água")
+		and String(out[0]).contains("sem interface"))
+	_check("Raio-X devolve tudo como estava", get_tree().root.find_children("*", "CanvasLayer", true, false).any(func(n: Node) -> bool: return (n as CanvasLayer).visible)
+		and not GameSettings.hold_resolution)
+	x.queue_free()

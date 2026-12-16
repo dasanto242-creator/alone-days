@@ -22,6 +22,9 @@ global uniform float gfx_detail;
 global uniform float weather_wind;
 global uniform vec3 sky_zenith_col;
 global uniform vec3 sky_horizon_col;
+// quem está andando na água (o jogador): x, z, velocidade (m/s), ativo 0..1 / direção x, z
+global uniform vec4 wader;
+global uniform vec4 wader_dir;
 
 uniform sampler2D normal_tex : filter_linear_mipmap, repeat_enable;
 uniform sampler2D foam_tex : filter_linear_mipmap, repeat_enable;
@@ -93,8 +96,8 @@ void vertex() {
 	speed = COLOR.g * 2.0;
 	// marola larga bem leve (só onde é fundo; na margem a água fica parada no lugar)
 	float k = smoothstep(0.1, 0.6, depth);
-	VERTEX.y += (sin(dot(wpos.xz, vec2(0.45, 0.2)) - TIME * 1.3) * 0.014
-		+ sin(dot(wpos.xz, vec2(-0.25, 0.6)) - TIME * 1.7) * 0.01) * k * swell;
+	VERTEX.y += (sin(dot(wpos.xz, vec2(0.45, 0.2)) - TIME * 1.3) * 0.024
+		+ sin(dot(wpos.xz, vec2(-0.25, 0.6)) - TIME * 1.7) * 0.016) * k * swell;
 	if (swell > 1.5) {
 		// ondulação longa do mar aberto
 		VERTEX.y += (sin(dot(wpos.xz, vec2(0.045, 0.018)) - TIME * 0.55) * 0.1
@@ -131,13 +134,13 @@ void fragment() {
 		a = mix(nsample(base + vec2(0.47, 0.31) + fl * f1), nsample(base + fl * f0), w0);
 	} else {
 		// lago: as ondas andam com o vento
-		a = nsample(base + TIME * vec2(0.011, 0.006));
+		a = nsample(base + TIME * vec2(0.026, 0.015));
 	}
 	vec2 nxy = a.xy;
 	float crest = a.w;
 	if (detail > 0.5) {
 		// ondas maiores, viradas 63° (o desenho de uma camada não alinha com o da outra)
-		vec2 ub = mat2(vec2(0.454, 0.891), vec2(-0.891, 0.454)) * (UV * 0.033) + TIME * vec2(-0.006, 0.009);
+		vec2 ub = mat2(vec2(0.454, 0.891), vec2(-0.891, 0.454)) * (UV * 0.033) + TIME * vec2(-0.011, 0.017);
 		vec4 b = nsample(ub);
 		vec2 bxy = mat2(vec2(0.454, -0.891), vec2(0.891, 0.454)) * b.xy;
 		nxy = nxy * 0.75 + bxy * 0.85;
@@ -155,8 +158,19 @@ void fragment() {
 	// longe a água fica mais lisa (espelho) e sem "chiado"
 	float far = mix(1.0, 0.28, smoothstep(18.0, 150.0, dist));
 	float ns = normal_strength * 1.35 * calm * far * wind_k;
-	// ---- anéis de impacto (passos, isca, peixe, mergulho)
+	// ---- ondas de vento que ANDAM (cristas viajando, não só a textura deslizando): três trens de
+	// onda em direções próximas, com velocidades de onda de verdade (as longas correm mais)
 	vec2 grad = vec2(0.0);
+	{
+		float wa = 0.05 * wind_k * far * (1.0 - smoothstep(0.0, 0.6, speed));
+		vec2 k1 = vec2(0.86, 0.5);
+		vec2 k2 = vec2(0.6, 0.8);
+		vec2 k3 = vec2(0.97, -0.25);
+		grad += k1 * cos(dot(wp2, k1) * 2.1 - TIME * 3.1) * wa;
+		grad += k2 * cos(dot(wp2, k2) * 3.3 - TIME * 3.9 + 1.7) * wa * 0.7;
+		grad += k3 * cos(dot(wp2, k3) * 1.3 - TIME * 2.4 + 4.1) * wa * 0.9;
+	}
+	// ---- anéis de impacto (passos, isca, peixe, mergulho)
 	float ring_foam = 0.0;
 	int count = min(ripple_count, detail > 1.5 ? 16 : (detail > 0.5 ? 10 : 8));
 	for (int i = 0; i < count; i++) {
@@ -172,7 +186,7 @@ void fragment() {
 		}
 		float amp = min(st, 1.5) * exp(-age * 1.25) / (1.0 + rd * 0.9);
 		float env = smoothstep(-1.5, -0.15, x) * (1.0 - smoothstep(-0.05, 0.15, x));
-		float slope = cos(x * 15.0) * amp * env * 0.55;
+		float slope = cos(x * 15.0) * amp * env * 1.3;
 		grad += d / max(rd, 0.001) * slope;
 		if (st > 1.0) {
 			ring_foam += smoothstep(0.22, 0.0, abs(x + 0.06)) * exp(-age * 2.6) * (st - 1.0);
@@ -190,7 +204,41 @@ void fragment() {
 		}
 		ns *= 1.0 + rain_amount * 0.35;
 	}
+	// ---- o personagem na água: anéis saindo das pernas (parado), esteira em "V" e água branca
+	// atrás (andando/correndo) e espuma em volta das pernas
+	float wade_foam = 0.0;
+	if (wader.w > 0.01) {
+		vec2 d = wpos.xz - wader.xy;
+		float r = length(d);
+		if (r < 10.0) {
+			float mv = clamp(wader.z / 3.0, 0.0, 1.0);
+			vec2 fw = wader_dir.xy;
+			vec2 side = vec2(-fw.y, fw.x);
+			float sb = -dot(d, fw);          // + atrás, - na frente
+			float l = dot(d, side);
+			// anéis: na frente ficam juntos (proa), atrás se espalham
+			float rr = length(vec2(l, sb * (sb > 0.0 ? mix(1.0, 0.5, mv) : mix(1.0, 1.7, mv))));
+			float ph = rr * 12.0 - TIME * (4.5 + wader.z * 2.5);
+			float env = exp(-rr * mix(1.5, 0.5, mv)) * smoothstep(0.18, 0.4, rr);
+			float amp = (0.28 + mv * 1.3) * wader.w;
+			grad += d / max(r, 0.001) * cos(ph) * env * amp;
+			if (sb > 0.0 && mv > 0.05) {
+				// braços do "V" (ângulo de Kelvin ~19°) que abrem atrás
+				float arm = abs(l) - sb * 0.36;
+				float aw = exp(-arm * arm * 22.0) * exp(-sb * 0.28) * mv * wader.w;
+				grad += side * sign(l) * sin(arm * 26.0 - TIME * 7.0) * aw * 2.0;
+				wade_foam += exp(-l * l * 5.0) * exp(-sb * 0.7) * mv * 0.9 * wader.w;
+				wade_foam += exp(-arm * arm * 40.0) * exp(-sb * 0.45) * mv * 0.45 * wader.w;
+			}
+			// espuma onde as pernas cortam a água
+			wade_foam += smoothstep(0.6, 0.22, r) * (0.45 + mv * 0.6) * wader.w;
+			// anel claro bem rente às pernas (a água subindo na canela)
+			wade_foam += smoothstep(0.06, 0.0, abs(r - 0.3 - 0.03 * sin(TIME * 6.0))) * 0.6 * wader.w;
+		}
+	}
 	vec3 N = normalize(vec3(0.0, 1.0, 0.0) + (acr * nxy.x + along * nxy.y) * ns - vec3(grad.x, 0.0, grad.y));
+	// água mexida (anéis, esteira, chuva) aparece mesmo no raso transparente: brilha e "engrossa"
+	float stir = clamp(length(grad) * 1.6, 0.0, 1.0);
 	NORMAL = normalize((VIEW_MATRIX * vec4(N, 0.0)).xyz);
 	// ---- reflexo do céu (e das margens rente ao horizonte)
 	float ndv = clamp(dot(N, V), 0.0, 1.0);
@@ -207,11 +255,12 @@ void fragment() {
 	// luz atravessando a crista da onda (verde-claro), mais forte contra o sol baixo
 	body += mid_color * smoothstep(0.55, 0.95, crest) * 0.35 * (1.0 - sh);
 	float alpha = mix(0.92, 0.18, sh);
+	alpha = max(alpha, stir * 0.55);
 	alpha = mix(alpha, 0.98, fres);
 	// ---- espuma: margem (marolas indo e voltando), correnteza rápida e impactos
 	float foam = 0.0;
 	float shore = 1.0 - smoothstep(0.0, 0.11, depth);
-	if (shore > 0.001 || speed > 1.0 || ring_foam > 0.0 || surf > 0.0) {
+	if (shore > 0.001 || speed > 1.0 || ring_foam > 0.0 || surf > 0.0 || wade_foam > 0.0) {
 		vec2 ffl = vec2(0.0, -speed * 6.25 * 0.3);
 		float ft = texture(foam_tex, UV * 0.6 + ffl * 2.0 * fract(TIME * 0.16)).r;
 		float lap = 0.5 + 0.5 * sin(depth * 34.0 - TIME * 1.9 + ft * 2.5 + wpos.x * 0.15);
@@ -223,6 +272,7 @@ void fragment() {
 			foam += surf * smoothstep(0.7, 1.0, band) * smoothstep(1.35, 0.25, depth) * (0.4 + 0.6 * ft);
 		}
 		foam += ring_foam * (0.4 + 0.6 * ft);
+		foam += wade_foam * smoothstep(0.25, 0.75, ft + wade_foam * 0.3);
 	}
 	foam = clamp(foam + rain_dots * 0.8, 0.0, 1.0);
 	// a linha d'água não tem quina: some suavemente no último centímetro
@@ -244,7 +294,7 @@ void fragment() {
 	ALPHA = clamp(smoothstep(0.0, 0.06, thick) * max(edge, 0.3) + foam * 0.2, 0.0, 1.0);
 #else
 	ALBEDO = mix(body * (1.0 - fres), foam_color, foam);
-	EMISSION = mix(amb * (1.0 - fres) + sky * fres, foam_color * sky_horizon_col * 0.5, foam);
+	EMISSION = mix(amb * (1.0 - fres) + sky * fres + sky_horizon_col * stir * 0.35, foam_color * sky_horizon_col * 0.5, foam);
 	ALPHA = clamp(max(alpha, foam * 0.92) * edge, 0.0, 1.0);
 #endif
 	ROUGHNESS = mix(0.04, 0.6, foam);

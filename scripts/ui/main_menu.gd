@@ -165,6 +165,13 @@ func _new_game() -> void:
 
 ## O que mudou em cada versão (a mais nova em cima).
 const NEWS := [
+	["1.3.1", [
+		"Som dentro da caminhonete corrigido: dirigindo, o jogo inteiro ficava mudo (motor, ambiente, tudo)",
+		"A água reage ao personagem: parado, marolinhas saindo das pernas; andando e correndo, anéis, esteira em V e água branca atrás; espuma onde as pernas cortam a água; pular de dentro d'água espirra",
+		"Água mais viva: trens de onda que andam de verdade com o vento, ondas mais rápidas e superfície balançando",
+		"Desempenho: luzes pequenas sem sombra fora do Alto/Ultra e apagando de longe; painel de desempenho com tempo de quadro e GPU médios",
+		"Novo botão RAIO-X no painel de desempenho: mede no seu celular o que mais pesa (água, terreno, grama, árvores, sombras, luzes, partículas, céu, névoa, interface, resolução) — tire um print e mande",
+	]],
 	["1.3.0", [
 		"ÁGUA NOVA: ondas de verdade (sem o padrão repetido e granulado), rajadas de vento arrepiando a água e trechos de calmaria lisa, reflexo do céu da hora e do clima, margens e morros refletidos no horizonte, brilho do sol nas ondas e cristas mais claras",
 		"Chuva na água: cada gota termina na superfície, estoura e espirra gotinhas, e abre anéis duplos na água",

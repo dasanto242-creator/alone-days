@@ -377,12 +377,18 @@ const RAIN_LIFE := 0.9
 
 ## Nível da água mais perto de `p` (procura num raio de ~12 m); NAN se não tiver água.
 func _near_water_level(p: Vector3) -> float:
-	for o in [Vector3.ZERO, Vector3(8, 0, 0), Vector3(-8, 0, 0), Vector3(0, 0, 8), Vector3(0, 0, -8), Vector3(12, 0, 12), Vector3(-12, 0, -12)]:
-		var q: Vector3 = p + o
-		if Waters.depth_at(q.x, q.z) > 0.15:
-			var lv := Waters.level_at(q)
-			if not is_nan(lv):
-				return lv
+	if Waters.depth_at(p.x, p.z) > 0.15:
+		var lv0 := Waters.level_at(p)
+		if not is_nan(lv0):
+			return lv0
+	for r in [6.0, 12.0, 18.0]:
+		for i in 8:
+			var a := TAU * i / 8.0
+			var q: Vector3 = p + Vector3(cos(a), 0.0, sin(a)) * r
+			if Waters.depth_at(q.x, q.z) > 0.15:
+				var lv := Waters.level_at(q)
+				if not is_nan(lv):
+					return lv
 	return NAN
 
 
@@ -547,7 +553,7 @@ func _update_fx(delta: float, in_desert: bool, _high: bool, sand_k: float) -> vo
 	_water_t -= delta
 	if _water_t <= 0.0:
 		_water_t = 0.4
-		_water_lv = _near_water_level(cp + cam.global_basis.z * -8.0)
+		_water_lv = _near_water_level(cp + cam.global_basis.z * -4.0)
 	var ahead := cp + cam.global_basis.z * -6.0
 	var raining := r * (1.0 - snow) > 0.05
 	if not is_nan(_water_lv) and cp.y - _water_lv < 9.0:

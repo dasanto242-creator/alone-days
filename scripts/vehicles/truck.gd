@@ -372,8 +372,6 @@ func _dirt_mat() -> ShaderMaterial:
 
 
 func _update_dirt(delta: float) -> void:
-	if _dirt == null:
-		return
 	var wt := WorldTime.instance
 	var rain := wt.rain if wt else 0.0
 	var spd := clampf(kmh / 40.0, 0.0, 1.0)
@@ -396,6 +394,8 @@ func _update_dirt(delta: float) -> void:
 				wash += 0.25
 	mud_level = clampf(mud_level + (mud_in * (0.3 + spd) * 0.03 - wash * spd * 0.05 - rain * 0.0015) * delta * 4.0, 0.0, 1.0)
 	dust_level = clampf(dust_level + (dust_in * spd * 0.02 - (rain * 0.02 + wash * 0.08)) * delta * 4.0, 0.0, 1.0)
+	if _dirt == null:
+		return
 	_dirt.set_shader_parameter("ground_y", _ground_y)
 	_dirt.set_shader_parameter("mud", mud_level)
 	_dirt.set_shader_parameter("dust", dust_level)
@@ -529,6 +529,7 @@ func cockpit_eye() -> Transform3D:
 
 var _needles: Array[Node3D] = []      # [velocímetro, conta-giros]
 var _cabin_k := 0.0                   # 0 = câmera de fora, 1 = dentro (som abafado)
+const CUT_OUT := 16000.0              # corte "aberto" (de fora): som cheio
 
 
 ## Ponteiros vermelhos acesos sobre os dois relógios do painel (posição do modelo).
@@ -574,15 +575,17 @@ func _update_dash(delta: float) -> void:
 	# som de dentro da cabine: motor e pneus abafados (vidro fechado), vento quase some
 	var inside := driver != null and CameraRig.cockpit_active
 	_cabin_k = move_toward(_cabin_k, 1.0 if inside else 0.0, delta * 3.0)
-	var cut := lerpf(20500.0, 1400.0, _cabin_k)
+	# (o corte do filtro fica SEMPRE abaixo de 18 kHz: acima da metade da taxa de amostragem o
+	# filtro do Godot fica instável, solta valores inválidos e o jogo inteiro ficava MUDO dirigindo)
+	var cut := lerpf(CUT_OUT, 1400.0, _cabin_k)
 	for p in _eng_layers:
-		p.attenuation_filter_cutoff_hz = cut * 1.6
+		p.attenuation_filter_cutoff_hz = minf(cut * 1.6, CUT_OUT)
 	for k in _road:
-		(_road[k] as AudioStreamPlayer3D).attenuation_filter_cutoff_hz = cut
+		(_road[k] as AudioStreamPlayer3D).attenuation_filter_cutoff_hz = minf(cut, CUT_OUT)
 	if _wind:
-		_wind.attenuation_filter_cutoff_hz = cut * 0.7
+		_wind.attenuation_filter_cutoff_hz = minf(cut * 0.7, CUT_OUT)
 	if _turbo:
-		_turbo.attenuation_filter_cutoff_hz = cut * 2.0
+		_turbo.attenuation_filter_cutoff_hz = minf(cut * 2.0, CUT_OUT)
 
 
 ## Buzina de dois tons: toca enquanto segura (assusta bicho e chama atenção do povo).
